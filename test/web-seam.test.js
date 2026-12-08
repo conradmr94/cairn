@@ -44,8 +44,8 @@ function importsOf(src) {
   return out;
 }
 
-// PLAN-2026-12-08-2, E1: and the kit (web/kit/), which every theme shares; test/kit.test.js holds it to the same rules.
-// PLAN-2026-12-08-2, E3: a theme no longer reaches the store itself: the kit's entry (web/kit/start.js) makes it, and hands the theme the
+// And the kit (web/kit/), which every theme shares; test/kit.test.js holds it to the same rules.
+// A theme no longer reaches the store itself: the kit's entry (web/kit/start.js) makes it, and hands the theme the
 // store without the command that answers. So a theme's files may import only the theme's own folder and the kit, never web/store.js.
 const allowed = (file) => file.startsWith(PLAIN + path.sep) || file.startsWith(path.join(WEB, "kit") + path.sep);
 
@@ -479,7 +479,7 @@ test("an answer that failed can be tried again; a request that went away cannot 
 });
 
 test("the Allow and Deny buttons and the y/n keys share one guarded path", () => {
-  // PLAN-2026-12-08-2, E2: the session view is the kit's. Every client file (the kit and Plain) is read: an answer is handed on in one
+  // The session view is the kit's. Every client file (the kit and Plain) is read: an answer is handed on in one
   // place only, the kit's session view, behind its guard; and only the kit's session actions (web/kit/actions.js) give it to the store.
   const files = [...listFiles(path.join(WEB, "kit")), ...listFiles(PLAIN)].filter((f) => f.endsWith(".js"));
   const hits = (re) => files.flatMap((f) => (stripComments(fs.readFileSync(f, "utf8")).match(re) ?? []).map(() => path.relative(WEB, f)));
@@ -935,7 +935,7 @@ test("a commands list that cannot be read leaves the adapter's list in use and s
   assert.equal(store.meta.get().error, null);
 });
 
-// ---- E5 of PLAN-2026-12-07: the status through the store (F23, F24, F26, F27) -------------------------------------
+// ---- the status through the store -------------------------------------
 
 test("a background task is stopped through the store: its id goes to the stop route with the token, and nothing else is sent", async (t) => {
   const { store, calls } = recordedStore(t);
@@ -1035,7 +1035,7 @@ test("compact and clear are ordinary prompts: exactly the command, a marker in t
   assert.deepEqual(live.getState(), srv.service.get(id).state);
 });
 
-// ---- PLAN-2026-12-07-2 E4: the session acts through the store (F19 rename and fork, F20 rewind) -------------------
+// ---- the session acts through the store (rename, fork, rewind) -------------------
 
 const promptsOf = (state) => state.items.filter((i) => i.type === "prompt" && i.agentId === null);
 const onDisk = (cwd, name) => (fs.existsSync(path.join(cwd, name)) ? fs.readFileSync(path.join(cwd, name), "utf8") : null);
@@ -1371,7 +1371,7 @@ test("the acts need the launch token: without one nothing is sent and the words 
   assert.equal(calls.length, 0, "nothing was sent without the token");
 });
 
-// ---- PLAN-2026-12-07-2 E4 (after E2's review): the rewind's `expect` and `more`, a changed list, `outside`, `skipped`, `left`, `unchecked`, `failed` ----
+// ---- the rewind's `expect` and `more`, a changed list, `outside`, `skipped`, `left`, `unchecked`, `failed` ----
 // The shapes are the server's (src/session/server.js): a dry run is { files: string[], added, removed, conversation, more?, outside?: string[] };
 // a rewind takes { to, files?, conversation?, expect?, more? } and answers { id, skipped?, left?, unchecked? }; a changed list is a 409 with
 // `changed: true` and the new dry run at the top level. The first group answers from a stand-in; the second runs the real server on the fake.
@@ -1647,7 +1647,7 @@ test("fork: nothing is sent for a model or effort the page does not know", async
 });
 
 // =====================================================================================================
-// PLAN-2026-12-07-2 E5: watching a session another program runs (F18), resuming one that seems held, and the changes view (F28).
+// Watching a session another program runs (F18), resuming one that seems held, and the changes view (F28).
 // The store follows GET /api/past/:id/stream with fetch (the route needs the X-Cairn-Token header, which an EventSource cannot send),
 // folds what it reads as the live stream is folded, and shows the server's own words for every refusal.
 // =====================================================================================================
@@ -2286,7 +2286,7 @@ test("the store source: the watch stream is the only place a stream is read by f
   assert.doesNotMatch(code, /stream\?[^`"']*token|token=/i, "no token in a URL");
 });
 
-// ---- PLAN-2026-12-08, E2: all projects in one window ----------------------------------------------------------------
+// ---- all projects in one window ----------------------------------------------------------------
 
 test("switching leaves the other session running", async (t) => {
   // T5. Session A is working; session B, in another folder, is chosen. A is not stopped or closed, B is shown, and choosing A

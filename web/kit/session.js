@@ -1174,7 +1174,7 @@ export function createSessionView(parts, actions, options = {}) {
   }
 
 
-  // -- the session acts (PLAN-2026-12-07-2, E4): rename and fork (F19), rewind (F20). What each says is acts.js's. The server's
+  // -- the session acts: rename and fork (F19), rewind (F20). What each says is acts.js's. The server's
   //    refusals are shown in its own words, next to what asked. No key here changes anything: the arrows on a prompt's buttons
   //    move the focus, and every change is a button that is pressed (a rewind: after a question that has the focus on its safe
   //    answer, and a second look at the press).
@@ -1600,7 +1600,7 @@ export function createSessionView(parts, actions, options = {}) {
     else if (partial) problem(said); // the new session was opened: the files that were left are still said
   }
 
-  // -- resuming a session another program seems to hold (PLAN-2026-12-07-2, E5; F18). The server refuses such a resume until it is
+  // -- resuming a session another program seems to hold. The server refuses such a resume until it is
   //    confirmed; this is the question that asks. Its safe answer has the focus, its Yes is ignored for 400 ms, and it is looked at
   //    again at the press (the same pattern as the status's questions). The confirmation goes to the server only from pressHeld.
 
@@ -1693,7 +1693,7 @@ export function createSessionView(parts, actions, options = {}) {
     closeHeld(true); // the server's words are in the banner
   }
 
-  // -- the changes (PLAN-2026-12-07-2, E5; F28): what changed in the session's folder, as git says it, for a live session and for a
+  // -- the changes: what changed in the session's folder, as git says it, for a live session and for a
   //    past one being read. Read only: a list, and one file's diff when it is asked for. It is read when it is opened and when Refresh
   //    is pressed, and at no other time. What each line says is changes.js's; the words of a refusal are the server's.
 

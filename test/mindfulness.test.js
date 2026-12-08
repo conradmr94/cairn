@@ -1,4 +1,4 @@
-// PLAN-2026-12-08-2, E4: Mindfulness, the second theme (web/mindfulness/).
+// Mindfulness, the second theme (web/mindfulness/).
 //
 //   T10  the orb: only for a request waiting elsewhere
 //   T11  text is readable: every text colour the stylesheet names, light and dark, at least 7 to 1 against its surface
@@ -435,7 +435,7 @@ test("text is readable", async () => {
   }
 });
 
-// ---- the panels (PLAN-2026-12-08-3, E2) -------------------------------------------------------------------------------------------
+// ---- the panels -------------------------------------------------------------------------------------------
 
 test("the panels are one step away", async (t) => {
   const alpha = stateOf("LA", "/work/alpha", { items: [item("i1", "prompt", "tidy the readme please"), item("i2", "reply", "Tidied.")], phase: "finished" });

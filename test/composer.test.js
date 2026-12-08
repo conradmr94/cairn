@@ -1,4 +1,4 @@
-// PLAN-2026-12-07, E2: the composer, through adapter, state and server. T1 to T5, against the fake adapter
+// The composer, through adapter, state and server. T1 to T5, against the fake adapter
 // and the recordings in test/fixtures/claude-daily/ (`image` and `commands`, E1's fourth spike):
 //   T1 an image goes with the prompt            T2 a bad image is refused
 //   T3 commands come from the SDK               T4 file names stay inside the folder
@@ -31,7 +31,7 @@ const imageRows = parseStream(fs.readFileSync(daily("image", "stream.jsonl"), "u
 const commandRows = parseStream(fs.readFileSync(daily("commands", "stream.jsonl"), "utf8"));
 const commandList = JSON.parse(fs.readFileSync(daily("commands", "commands.json"), "utf8"));
 
-// The recorded user message: the image block, then the text block (docs/sdk-findings.md, fourth spike, 1).
+// The recorded user message: the image block, then the text block.
 const imageUser = imageRows.find((m) => m.type === "user" && m.isReplay === true);
 const IMAGE = imageUser.message.content.find((b) => b.type === "image").source;
 const IMAGE_TEXT = imageUser.message.content.find((b) => b.type === "text").text;
@@ -190,7 +190,7 @@ test("a bad image is refused", async (t) => {
 });
 
 test("a bad image is refused: the limits are exact, and a legal one passes", () => {
-  assert.equal(MAX_IMAGE_BASE64, 5 * 1024 * 1024, "the binary's maxBase64Size (docs/sdk-findings.md, fourth spike)");
+  assert.equal(MAX_IMAGE_BASE64, 5 * 1024 * 1024, "the binary's maxBase64Size");
   assert.ok(MAX_IMAGES >= 1 && MAX_IMAGES <= 20);
   const max = { mediaType: "image/png", base64: "A".repeat(MAX_IMAGE_BASE64) };
   assert.doesNotThrow(() => checkImages([max]));
@@ -308,7 +308,7 @@ test("a bad image is refused: over HTTP, with a reason, and the adapter is never
 
 // ---- T3 -----------------------------------------------------------------------------------------
 
-// The rows of the recorded list that docs/requirements.md ("Out of scope") keeps in the CLI.
+// The rows of the recorded list that stay in the Claude Code CLI.
 const KEPT_IN_CLI = ["doctor", "fast", "mcp"];
 const offered = commandList
   .filter((c) => !KEPT_IN_CLI.includes(c.name))

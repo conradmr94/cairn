@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme: the terminal panel's part (PLAN-2026-12-08-3, E4; F33). One command at a time, run in the
+// The kit's (web/kit/), shared by every theme: the terminal panel's part. One command at a time, run in the
 // session's folder, with its output below. NOT a terminal: no keys reach a running command, so a program that waits for input, or draws
 // on the screen (vim, top, a prompt), cannot be used here; a long-running command holds the panel until it is stopped. It ships no look:
 // a theme places `node` and styles it by the ids and classes below.

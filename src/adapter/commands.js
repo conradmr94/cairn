@@ -1,4 +1,4 @@
-// Slash commands (E2, PLAN-2026-12-07). Pure: no SDK import, no I/O.
+// Slash commands. Pure: no SDK import, no I/O.
 //
 //   slashName(text) -> string | null         the command a prompt starts with, lower case, no slash
 //   checkCommand(text, known?)               throws CliOnlyCommand for a command the requirements keep in the CLI

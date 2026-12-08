@@ -1,4 +1,4 @@
-// PLAN-2026-12-07-2, E3: watching a session another process runs, and the diff of the folder it works in.
+// Watching a session another process runs, and the diff of the folder it works in.
 //   T6 a watched session follows its transcript        T7 a watched session cannot be driven
 //   T8 changes are listed per file                     T9 a file's diff stays inside the folder
 //   T10 no git, no diff

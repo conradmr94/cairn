@@ -1,6 +1,6 @@
 // The Claude adapter and its mapping, against the recorded session (no SDK is loaded).
-// T7 of PLAN-2026-12-06-2 (E2), plus what the plan says the adapter must and must not do.
-// At the end: PLAN-2026-12-06-3 (E2), what the adapter shows of questions, plans and suggestions and
+// What the adapter must and must not do.
+// At the end: what the adapter shows of questions, plans and suggestions and
 // exactly what it gives the SDK back, against the recordings in test/fixtures/claude-answers/.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -496,7 +496,7 @@ test("capabilities cache a failure for a short while, then try again", async () 
 });
 
 // =================================================================================================
-// PLAN-2026-12-06-3, E2: answers, against test/fixtures/claude-answers/.
+// Answers, against test/fixtures/claude-answers/.
 // =================================================================================================
 
 const answersFile = (name, file) => fs.readFileSync(new URL(`./fixtures/claude-answers/${name}/${file}`, import.meta.url), "utf8");
@@ -648,7 +648,7 @@ test("a stopped turn is marked on its end", async (t) => {
   assert.deepEqual(ends.map((e) => e.stopped === true), [false, false, false, false, false, true], "only the interrupted turn says it was stopped");
 });
 
-// PLAN-2026-12-07, E2: the rows of a prompt with an image and of slash commands (the rest is in test/composer.test.js).
+// The rows of a prompt with an image and of slash commands (the rest is in test/composer.test.js).
 test("an image alone, a custom command's XML and a local command's output map to a prompt and a reply, not to unknown", () => {
   const m = createMapper({ sessionId: "s" });
   const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } }; // 8 bytes

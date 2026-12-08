@@ -1,4 +1,4 @@
-// PLAN-2026-12-06-3, E3 fix round: limits and guards around past sessions.
+// Limits and guards around past sessions.
 //  1. ended sessions are kept, but only a few                      (service)
 //  2. a state frame of any size streams whole; a reader that never drains is still cut off   (server)
 //  4. a past session is found by its id however many sessions there are; /api/past can be paged

@@ -37,10 +37,10 @@
 //   "/<local_command>" and "/<local_command_run.command>" (what was typed, and what the SDK resolved it to), and with
 //   `commands` the aliases of that command too.
 //
-// - Session acts (PLAN-2026-12-07-2, E2): `renameSession(title, sessionId)` and `rewindFiles(promptId, { dryRun })` as the SDK's
+// - Session acts: `renameSession(title, sessionId)` and `rewindFiles(promptId, { dryRun })` as the SDK's
 //   query has them. A rename calls `onRename(title, sessionId)` (a test's SDK double stores it) and emits the
-//   `system/session_title_changed` row at once; `renameThrows` makes it throw a TypeError after that (as the SDK was seen to,
-//   docs/sdk-findings.md), `renameRefuses` makes it throw before anything is written. A dry run answers from `rewinds`, a map of prompt id to
+//   `system/session_title_changed` row at once; `renameThrows` makes it throw a TypeError after that (as the SDK was seen to),
+//   `renameRefuses` makes it throw before anything is written. A dry run answers from `rewinds`, a map of prompt id to
 //   the recorded answer ({ canRewind, filesChanged, insertions, deletions }); a prompt id not in it gets the SDK's own "No file
 //   checkpoint found for this message." (canRewind false; a real restore of it throws). A real restore answers the way the SDK did
 //   ({ canRewind: true, skippedLinks: 0 }) and remembers it: a dry run for that prompt after it lists no file.

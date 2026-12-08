@@ -1,4 +1,4 @@
-// PLAN-2026-12-08-2, E3: the list of live sessions (GET /api/sessions) says what a waiting session waits for.
+// The list of live sessions (GET /api/sessions) says what a waiting session waits for.
 //
 //   T9  the list says what a session waits for: `waitingFor`, in words, and nothing else of the request
 //

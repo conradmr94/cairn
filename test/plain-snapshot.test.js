@@ -1,11 +1,11 @@
-// PLAN-2026-12-08-2, T1: a snapshot of Plain's built page, state by state.
+// A snapshot of Plain's built page, state by state.
 //
 // The whole page is built as the browser builds it: index.html on the page stand-in (test/fake-dom.js), then main.js with
 // the real store and the real view, fed by a stand-in server (fetch and EventSource) and a clock that moves only when told.
 // For each state the page's element tree (tags, ids, classes, the attributes that matter, and the text) and the log of every
 // focus() is written out and compared with test/fixtures/plain-snapshot.txt. A difference fails with the lines that differ.
 //
-// The fixture was made from the code as it was before the kit (PLAN-2026-12-08-2, E1 step 2) and is not to be changed by the
+// The fixture was made from the code as it was before the kit and is not to be changed by the
 // work that moves Plain onto the kit: the point is that Plain looks and behaves the same. To write it again on purpose:
 //   CAIRN_WRITE_SNAPSHOT=1 node --test test/plain-snapshot.test.js
 import { test } from "node:test";

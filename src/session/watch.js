@@ -1,4 +1,4 @@
-// Watching a session another process runs (PLAN-2026-12-07-2, E3; F18). cairn only reads it: nothing here writes, sends or opens.
+// Watching a session another process runs. cairn only reads it: nothing here writes, sends or opens.
 //
 //   const watcher = createWatcher({ adapter, pollMs?, maxPollMs?, backoff?, maxWatched?, openGraceMs? })
 //   watcher.open({ sessionId, cwd, customTitle? }) -> Promise<Watch>   reads the session through the adapter and starts a watch (or

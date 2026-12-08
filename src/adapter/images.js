@@ -1,4 +1,4 @@
-// Images sent with a prompt: what cairn accepts, checked before anything is sent (E2, PLAN-2026-12-07). Pure: no I/O,
+// Images sent with a prompt: what cairn accepts, checked before anything is sent. Pure: no I/O,
 // no SDK import, so the mapper (which the browser may import) and the server share it.
 //
 //   checkImages(list?) -> [{ mediaType, base64 }]     throws ImageRefused, with a reason in words
@@ -6,7 +6,7 @@
 //   describeImages(images) -> [{ mediaType, bytes }]  what a `prompt` event and state item carry: never the bytes
 //   base64Bytes(data) -> number                       the size an image decodes to
 //
-// The limits are the ones Claude Code's own binary holds (docs/sdk-findings.md, fourth spike, 1): it takes a user
+// The limits are the ones Claude Code's own binary holds: it takes a user
 // message with image blocks, re-encodes each image and refuses one it cannot bring under `maxBase64Size`
 // (5 MiB, 5242880) at 2000x2000 px. cairn does not decode or resize anything, so the size limit is the only one it
 // can check; a picture that is too large in pixels is shrunk by Claude Code itself (the spike sent a 1500x1250 PNG

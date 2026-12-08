@@ -1,11 +1,11 @@
-// PLAN-2026-12-07-2, E2: the session acts (rename, fork, rewind) through adapter, state and server.
+// The session acts (rename, fork, rewind) through adapter, state and server.
 //   T1 a session is renamed                          T2 a fork leaves the original alone
 //   T3 a rewind says what it will change, then does it   T4 the routes refuse what they should
 //   T5 session acts survive a reload
 // Two rigs. The fake adapter (a spy around it records every call that reaches it) and the Claude adapter over E1's
 // recordings (test/fixtures/claude-sessions/rename-fork and rewind): the replayed query plays the recorded stream, and
-// an SDK double holds the recorded transcripts and answers rename and fork the way the SDK was seen to (docs/sdk-findings.md,
-// fifth spike). Nothing here starts the SDK or a real Claude Code.
+// an SDK double holds the recorded transcripts and answers rename and fork the way the SDK was seen to.
+// Nothing here starts the SDK or a real Claude Code.
 //
 // A fork "at" a prompt holds everything before that prompt (the SDK's cut is inclusive, so cairn cuts at the message before it).
 import test from "node:test";
@@ -821,7 +821,7 @@ test("the routes refuse what they should", async (t) => {
 // ---- T5 -----------------------------------------------------------------------------------------
 
 test("session acts survive a reload", async (t) => {
-  // What a reload from history does not hold (docs/sdk-findings.md, fifth spike, "What a reload shows"):
+  // What a reload from history does not hold:
   //   1. a rewind of files leaves no trace in the transcript, so the `rewound` marker is gone;
   //   2. a fork's transcript does not say it is a fork, so `forkedFrom` is gone;
   //   3. a fork's prompts have new ids, so a prompt id held for the original names nothing in the fork.
@@ -888,7 +888,7 @@ test("session acts survive a reload", async (t) => {
   });
 });
 
-// ---- fix round 1 (PLAN-2026-12-07-2, E2) --------------------------------------------------------------
+// ---- fix round 1 --------------------------------------------------------------
 // What the review of the merged work found. A rewind restores what the user was shown; its answer is checked and reported;
 // nothing is rewound while a background task or a subagent runs, or while another act is in flight; a fork is refused before
 // anything is written; titles are plain text; and the smaller items.

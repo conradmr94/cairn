@@ -1,4 +1,4 @@
-// PLAN-2026-12-08-3, E3: the files panel. Reading only: list a session's folder one level at a time and read a file in it.
+// The files panel. Reading only: list a session's folder one level at a time and read a file in it.
 //   T1 a folder is listed one level at a time           T2 nothing outside the session folder is listed or read
 //   T3 a file is read as text, refused as binary, or served as an image
 //   T4 the file routes are guarded like every other route

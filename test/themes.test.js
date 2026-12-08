@@ -1,4 +1,4 @@
-// PLAN-2026-12-08-2, E3: more than one theme.
+// More than one theme.
 //
 //   T6  the server serves the themes it knows (GET /t/<name>/, and which theme `/` shows)
 //   T7  a theme reaches only the store and the kit: what it imports, and no network call of its own

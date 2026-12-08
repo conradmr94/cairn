@@ -105,7 +105,7 @@
 //   POST /api/sessions/:id/model        { model, effort? }
 //   POST /api/sessions/:id/close        {}  closes the adapter session; it leaves the list and its streams end
 //
-// Session acts (PLAN-2026-12-07-2, E2). All of them need the token and the same Origin and Host rules as the other routes; a
+// Session acts. All of them need the token and the same Origin and Host rules as the other routes; a
 // refusal is decided here or in the service, before the adapter or the SDK is asked to do anything, and none of them sends a
 // prompt or answers a request.
 //   POST /api/sessions/:id/title        { title } -> { title }: renames a live session through its own query. The title is
@@ -154,7 +154,7 @@
 //                                       marker with `failed: true`); if the files were put back and the fork then failed, the error
 //                                       says so. A fork with a bad mode, model or effort is refused with 400 before it is written.
 //
-// Watching and the diff (PLAN-2026-12-07-2, E3). All of these need the token (403 without), as the other past routes do.
+// Watching and the diff. All of these need the token (403 without), as the other past routes do.
 //   GET  /api/past/:id/stream           server-sent events, as /api/sessions/:id/stream, for a past session that another process runs:
 //                                       the first frame is `event: state` (a SessionState with `watching: true`, a `watchNote` that says
 //                                       in words that it cannot be driven from here, and `heldElsewhere` / `heldStatus` when known); then
@@ -189,7 +189,7 @@
 //                                       or is a link that leads out of the folder; 404 for a path that is not in the list; 409 `{ error,
 //                                       reason }` when there is no list to take it from (as above).
 //
-// The files panel (PLAN-2026-12-08-3, E3): read-only, in the session's folder; the folder is the session's own (a live session's, or
+// The files panel: read-only, in the session's folder; the folder is the session's own (a live session's, or
 // the past session's), never a path the page sends. All four need the token and the same Origin and Host rules (403 without, before
 // the session is looked up). 404 for an unknown session, a session with no folder, or a folder that is gone.
 //   GET  /api/sessions/:id/tree?path=   { path, entries: [{ name, kind: "dir" | "file", size?, ignored? }], truncated }: what is in the
@@ -208,7 +208,7 @@
 //                                       its first bytes (an SVG, a text file named .png, ...). The page reads it with the token and
 //                                       shows it as a data: URL: an <img src> sends no header, so it could not ask for it itself.
 //
-// The terminal (PLAN-2026-12-08-3, E4; F33; shell.js). A LIVE session only: a past session has no terminal (404). One command at a time, run
+// The terminal (shell.js). A LIVE session only: a past session has no terminal (404). One command at a time, run
 // in the session's own folder (read here, never from the page), as `$SHELL -lc <command>` (else `/bin/sh -c`), with no terminal and no
 // keyboard, in cairn's environment less the API key variables. Not written to the session's transcript; Claude does not see it. Every
 // route needs `X-Cairn-Token`, and a POST the same Origin and Host rules as the others; nothing is looked up or run before that is checked.
@@ -258,7 +258,7 @@
 // E5 (static files): the one place to add them is `serveStatic()`. It is called for any GET that is not
 // an /api route; return true when it answered. HTML it serves must pass through `renderPage()`.
 //
-// Themes (PLAN-2026-12-08-2, E3): THEMES (web/kit/themes.js, re-exported here) is the one list of them. A new theme is a folder web/<name>/ with an index.html and
+// Themes: THEMES (web/kit/themes.js, re-exported here) is the one list of them. A new theme is a folder web/<name>/ with an index.html and
 // one more name on that list.
 import http from "node:http";
 import fs from "node:fs";

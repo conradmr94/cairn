@@ -1,4 +1,4 @@
-// PLAN-2026-12-08-2, E1: the kit (web/kit/), what every theme shares and nothing of how it looks.
+// The kit (web/kit/), what every theme shares and nothing of how it looks.
 //
 //   T2  the answer rules are the kit's: a page that wires the kit's keys, with a request waiting, keeps every answer-safety case
 //   T3  a theme cannot answer: what a theme is handed has no `answer` command and no way to the launch token
@@ -278,7 +278,7 @@ test("the answer rules are the kit's", async (t) => {
     const main = src(path.join(PLAIN, "main.js"));
     assert.match(src(path.join(KIT, "start.js")), /wireKeys\(\s*document\s*,/, "Plain's page wires the kit's keys"); // E3: through the kit's entry (kit.wire), which holds the call
     assert.doesNotMatch(main, /addEventListener\(\s*["']keydown["']/, "and has no key handler of its own");
-    // PLAN-2026-12-08-2, E2: the session view is the kit's (web/kit/session.js). It takes the rules from its siblings, the kit's own
+    // The session view is the kit's (web/kit/session.js). It takes the rules from its siblings, the kit's own
     // request, typing and guard modules; nothing it loads is a theme's; and it does not decide them itself.
     const view = src(path.join(KIT, "session.js"));
     const graph = importGraph(path.join(KIT, "session.js"));

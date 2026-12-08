@@ -15,7 +15,7 @@
 // A mapper keeps state across messages (which subagent a tool call belongs to, the mode and model
 // last announced), so make one per session and feed it every message in order.
 //
-// The events are the contract in docs/plans/PLAN-2026-12-06-2.md (E2, Deviations): every event has
+// The events are a contract: every event has
 // sessionId, agentId (null = the main agent, else the subagent's task id), parentAgentId (the agent
 // that spawned that agent; null for the main agent and for its direct children), ts and kind.
 //
@@ -39,7 +39,7 @@
 //                                        usage {costUsd, turns}: the result's total_cost_usd (cumulative, the SDK's own) and the
 //                                        model turns counted so far (a local command such as /compact is not one; /clear restarts both)
 //
-// Status (PLAN-2026-12-07, E3):
+// Status:
 //   tasks {tasks: [{id, text, status}]}  the agent's own task list after one of its TaskCreate, TaskUpdate or TaskList calls
 //                                        changed it (a failed call changes nothing; the whole list each time)
 //   background {taskId, taskKind, label, running, startedAt, note?}   a background shell command (or backgrounded agent) started,
@@ -75,7 +75,7 @@ import { base64Bytes } from "./images.js";
 import { commandPrompt } from "./commands.js";
 
 const QUIET_SYSTEM = new Set(["hook_started", "hook_progress", "hook_response", "thinking_tokens", "commands_changed", "task_progress", "task_summary", "post_turn_summary"]);
-/** The id of a prompt a fork or a rewind names: the row's own uuid, which is also its id in the transcript (PLAN-2026-12-07-2, E2). */
+/** The id of a prompt a fork or a rewind names: the row's own uuid, which is also its id in the transcript. */
 const promptIdOf = (m) => (typeof m.uuid === "string" && m.uuid ? { promptId: m.uuid } : {});
 const INTERRUPTED = /^\s*\[Request interrupted by user/;
 const SUMMARY_PREFIX = "This session is being continued from a previous conversation";

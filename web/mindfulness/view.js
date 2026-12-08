@@ -3,7 +3,7 @@
 // bar, the conversation, a request and the rules for answering it, the message box, status, acts, changes, banners) is the kit's
 // (web/kit/session.js); this draws the page around it.
 //
-// Principles (docs/requirements.md section 5): M1 deep focus without worry; M2 a passage the user starts, one project fills the
+// Principles: M1 deep focus without worry; M2 a passage the user starts, one project fills the
 // window; M3 a quiet mark at the edge; M4 the work shown calmly. R1 the agent's step in words at all times; R2 only a blocking stop
 // may interrupt; R3 a request is the kit's complete card; R5 leaving a project says where it stands; R6 quiet must be trustworthy;
 // R7 nothing moves unprompted but the glow and new text; R8 few colours (only the art has any), one column; R9 nothing forced.
@@ -783,7 +783,7 @@ export function createView(actions, kit, own) {
 
   // ---- keys: the theme's own, before the kit's (web/kit/keys.js asks these first) -------------------------------------------
 
-  // ---- the panels beside the conversation (PLAN-2026-12-08-3): changes and background tasks, one click or one key away ---------
+  // ---- the panels beside the conversation: changes and background tasks, one click or one key away ---------
   //      A panel is a place for one of the kit's parts; what the part does is the kit's. One is open at a time. Opening one sends
   //      nothing to the session; the changes are read from git when asked for, as before.
 

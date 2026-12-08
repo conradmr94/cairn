@@ -1,4 +1,4 @@
-// The common event every parser emits. See docs/plans/PLAN-2026-12-04.md (E1).
+// The common event every adapter emits.
 //
 // Event = {
 //   source: "claude" | "codex", sessionId, agentId, parentAgentId | null, ts,

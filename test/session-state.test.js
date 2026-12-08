@@ -451,7 +451,7 @@ test("a queued message that will not be sent leaves the queue and is shown as no
   assert.deepEqual(s.queue, []);
 });
 
-// ---- PLAN-2026-12-06-3, E2: what the answers need from the state -------------------------------
+// ---- what the answers need from the state -------------------------------
 
 test("a request keeps its questions, its plan and its suggestions", () => {
   const questions = [{ question: "Which fruit?", header: "Fruit", options: [{ label: "Apple", description: "a" }, { label: "Pear", description: "b" }], multiSelect: false }];

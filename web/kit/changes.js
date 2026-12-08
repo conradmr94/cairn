@@ -1,5 +1,5 @@
 // The kit's (web/kit/), shared by every theme; web/plain/changes.js passes it on under its old name.
-// What changed in a session's folder, as the page words it (PLAN-2026-12-07-2, E5; F28). Pure: the server's list and a file's diff go
+// What changed in a session's folder, as the page words it. Pure: the server's list and a file's diff go
 // in, words and rows come out, so each rule is tested without a page. The server builds the list with git (src/session/changes.js) and
 // the store fetches it; nothing here runs git, writes anything or builds HTML.
 //
