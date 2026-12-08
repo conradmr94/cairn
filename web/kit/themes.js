@@ -7,7 +7,7 @@ const NAME = /^[a-z][a-z0-9-]*$/;
  * The themes cairn serves, by folder name under web/ (each has an index.html). The one list: the server serves these
  * (src/session/server.js imports it) and a theme's control offers them. A new theme is one more name here.
  */
-export const THEMES = Object.freeze(["plain", "mindfulness"]);
+export const THEMES = Object.freeze(["mindfulness"]);
 
 /**
  * A plain control to change theme: a <nav aria-label="Theme"> holding one link to /t/<name>/ for each name, in the order given, its

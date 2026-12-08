@@ -1,11 +1,10 @@
 // The kit (web/kit/), what every theme shares and nothing of how it looks.
 //
-//   T2  the answer rules are the kit's: a page that wires the kit's keys, with a request waiting, keeps every answer-safety case
+//   T2  the answer rules are the kit's: decided in web/kit/, and every theme wires the kit's keys
 //   T3  a theme cannot answer: what a theme is handed has no `answer` command and no way to the launch token
 //   T4  portfolio: who waits, and where each stands
 //
-// T2 builds Plain's real page (index.html and view.js) on the page stand-in (test/fake-dom.js), wires the kit's keys onto the
-// document with web/kit/keys.js, and presses keys as a browser sends them: keydown on the focused element, bubbling up.
+// T2's answer-safety cases are pressed on every theme's real page in test/themes.test.js (T8); here, that the rules live in the kit.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -14,11 +13,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { loadPage } from "./fake-dom.js";
 import { initialState, reduce } from "../src/session/state.js";
+import { THEMES } from "../web/kit/themes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
 const KIT = path.join(WEB, "kit");
-const PLAIN = path.join(WEB, "plain");
 const kit = (name) => import(pathToFileURL(path.join(KIT, name)).href);
 
 const T0 = Date.UTC(2026, 10, 30, 12, 0, 0);
@@ -27,257 +26,23 @@ const settle = async (n = 4) => {
 };
 const same = (a, b, msg = "") => assert.ok(a === b, `${msg} (got ${inspect(a)}, wanted ${inspect(b)})`);
 
-// ---- a page wired with the kit's keys ----------------------------------------------------------------------------------
+// ---- states and lists for the tests below -------------------------------------------------------------------------------
 
 const live = (id, cwd, extra = {}) => ({ id, sessionId: null, title: `live in ${cwd.split("/").pop()}`, cwd, phase: "working", mode: "default", model: "haiku", effort: null, waiting: 0, ended: false, ...extra });
 const metaOf = (extra = {}) => ({ handle: null, reading: null, watching: false, watchOpening: null, watchOver: null, connection: "none", note: null, attempt: 0, capabilities: { modes: ["default"], models: [{ id: "haiku", label: "Haiku" }] }, sessionCommands: null, sessions: [], past: [], pastLoading: false, pastError: null, notice: null, error: null, ...extra });
 const stateOf = (extra = {}) => ({ ...initialState({}), cwd: "/work/alpha", ...extra });
-const request = (extra = {}) => ({ requestId: "q1", type: "tool", tool: "Bash", input: { command: "ls" }, title: null, description: null, suggestions: [], questions: null, plan: null, agentId: null, ts: null, ...extra });
-const QUESTION = request({ requestId: "q2", type: "question", tool: null, input: null, questions: [{ question: "Which?", header: "Pick", multiSelect: false, options: [{ label: "A", description: "" }, { label: "B", description: "" }] }] });
-const PLAN = request({ requestId: "q3", type: "plan", tool: null, input: null, plan: "1. do it" });
-const OTHER = request({ requestId: "q4", type: "elicitation" });
-const SESSIONS = [live("LA", "/work/alpha"), live("LB", "/work/beta")];
-
-/**
- * Plain's page with the kit's keys on its document. Every action the page asks for is recorded; the clock (Date and
- * performance.now together) moves only when `clock(ms)` is called. The page opens on the session with nothing waiting, and
- * the clock is moved on past the 2 seconds that the page's own first focus moves (into the list, then the message box) count.
- * One page is installed at a time: a second one in a test takes the first one's place.
- */
-let pageNow = null;
-async function wiredPage(t, { narrow = false } = {}) {
-  pageNow?.();
-  t.mock.timers.reset();
-  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: T0 });
-  const savedPerf = Object.getOwnPropertyDescriptor(globalThis, "performance");
-  Object.defineProperty(globalThis, "performance", { value: { now: () => Date.now() - T0 + 1000 }, configurable: true, writable: true });
-  const page = loadPage(fs.readFileSync(path.join(PLAIN, "index.html"), "utf8")).install();
-  page.setNarrow(narrow);
-  const off = () => {
-    if (pageNow !== off) return;
-    pageNow = null;
-    page.uninstall();
-    Object.defineProperty(globalThis, "performance", savedPerf);
-  };
-  pageNow = off;
-  t.after(off);
-  const { createView } = await import("../web/plain/view.js");
-  const { wireKeys } = await kit("keys.js");
-  const calls = [];
-  const actions = new Proxy({}, { get: (_, name) => (...args) => (calls.push([name, ...args]), Promise.resolve({ ok: true })) });
-  const view = createView(actions);
-  wireKeys(page.document, { view, actions });
-  const doc = page.document;
-  const $ = page.$;
-  const p = {
-    doc, $, view, calls,
-    answers: () => calls.filter((c) => c[0] === "answer"),
-    show: (requests, extra = {}) => view.update(stateOf({ phase: requests.length ? "waiting" : "working", requests }), metaOf({ handle: "LA", connection: "live", sessions: SESSIONS, ...extra })),
-    clock: async (ms) => {
-      t.mock.timers.tick(ms);
-      await settle();
-    },
-    /** A key where the cursor is (or on `target`), as a browser sends it. Returns whether the page took it (preventDefault). */
-    press: async (key, mods = {}, target = doc.activeElement ?? doc.body) => {
-      const e = { type: "keydown", bubbles: true, key, code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, target, ...mods };
-      target.dispatchEvent(e);
-      await settle();
-      return e.defaultPrevented === true;
-    },
-  };
-  p.show([]);
-  await p.clock(2500);
-  return p;
-}
 
 test("the answer rules are the kit's", async (t) => {
-  // T2. Every answer-safety case, on a page whose keys are the kit's.
-  await t.test("y allows and n denies a plain tool request, once it has been on screen for half a second", async (st) => {
-    for (const [key, allow] of [["y", true], ["n", false], ["Y", true]]) {
-      const p = await wiredPage(st);
-      p.show([request()]);
-      p.$("log").focus();
-      await p.press(key);
-      assert.deepEqual(p.answers(), [], `${key} at once answers nothing: the request has only just appeared`);
-      await p.clock(499);
-      await p.press(key);
-      assert.deepEqual(p.answers(), [], `${key} at 499 ms answers nothing`);
-      await p.clock(2);
-      assert.equal(await p.press(key), true, "the page takes the key");
-      assert.deepEqual(p.answers(), [["answer", "q1", { allow }]], `${key} answers`);
-      await p.press(key);
-      await p.press(key === "y" ? "n" : "y");
-      assert.equal(p.answers().length, 1, "one answer only, whatever is pressed after");
-    }
-  });
-
-  await t.test("y and n never answer a question, a plan, or a request of a kind the client does not know", async (st) => {
-    for (const r of [QUESTION, PLAN, OTHER]) {
-      const p = await wiredPage(st);
-      p.show([r]);
-      p.$("log").focus();
-      await p.clock(3000);
-      for (const k of ["y", "n", "Enter"]) await p.press(k);
-      assert.deepEqual(p.answers(), [], `${r.type}: nothing answered`);
-    }
-  });
-
-  await t.test("y and n answer nothing with a modifier, held down, or mid-composition", async (st) => {
-    const p = await wiredPage(st);
-    p.show([request()]);
-    p.$("log").focus();
-    await p.clock(3000);
-    for (const mods of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }, { repeat: true }, { isComposing: true }]) {
-      await p.press("y", mods);
-      await p.press("n", mods);
-    }
-    assert.deepEqual(p.answers(), []);
-  });
-
-  await t.test("Enter never answers, wherever the cursor is", async (st) => {
-    const p = await wiredPage(st);
-    p.show([request()]);
-    await p.clock(3000);
-    for (const target of [p.doc.body, p.$("log"), p.$("request"), p.$("prompt")]) {
-      target.focus();
-      await p.press("Enter");
-    }
-    assert.deepEqual(p.answers(), []);
-  });
-
-  await t.test("never while typing in a field: the message box, the list's boxes, the rename form", async (st) => {
-    const p = await wiredPage(st);
-    p.show([request()]);
-    await p.clock(3000);
-    for (const id of ["prompt", "filter", "cwd"]) {
-      p.$(id).focus();
-      await p.press("y");
-      await p.press("n");
-    }
-    p.show([]);
-    p.$("rename").click();
-    const field = p.doc.activeElement;
-    assert.ok(p.$("acts").contains(field) && field.localName === "input", "the rename field has the cursor");
-    p.show([request({ requestId: "q9" })]);
-    await p.clock(3000);
-    await p.press("y");
-    await p.press("n");
-    assert.deepEqual(p.answers(), []);
-  });
-
-  await t.test("never within 2 seconds of a key in the message form; after that, y answers", async (st) => {
-    const p = await wiredPage(st);
-    p.show([request()]);
-    await p.clock(600);
-    p.$("prompt").focus();
-    await p.press("a");
-    p.$("log").focus();
-    await p.press("y");
-    await p.clock(1000);
-    await p.press("y");
-    await p.clock(998);
-    await p.press("n");
-    assert.deepEqual(p.answers(), [], "within 2 s of the key in the box");
-    await p.clock(2);
-    await p.press("y");
-    assert.deepEqual(p.answers(), [["answer", "q1", { allow: true }]]);
-  });
-
-  await t.test("never with the cursor anywhere in the message form, nor anywhere in the list of sessions", async (st) => {
-    const p = await wiredPage(st);
-    p.show([request()], { past: [{ sessionId: "dddddddd-0000-4000-8000-000000000001", cwd: "/work/alpha", title: "an old one", updatedAt: new Date(T0 - 3600_000).toISOString(), liveId: null }] });
-    await p.clock(3000);
-    const formButtons = p.$("promptform").querySelectorAll("button");
-    assert.ok(formButtons.length > 0);
-    const listControls = p.$("sidebar").querySelectorAll("a, button");
-    assert.ok(listControls.length > 0);
-    for (const target of [...formButtons, ...listControls]) {
-      target.focus();
-      await p.press("y", {}, target);
-      await p.press("n", {}, target);
-    }
-    assert.deepEqual(p.answers(), []);
-  });
-
-  await t.test("a request never takes the cursor from a typing place: the message form, the rename form, the whole list", async (st) => {
-    const p = await wiredPage(st);
-    const places = [["the message box", () => p.$("prompt")], ["the filter", () => p.$("filter")], ["the folder box", () => p.$("cwd")], ["the list's refresh", () => p.$("refresh")], ["a row", () => p.$("sidebar").querySelector("a.open")]];
-    let n = 0;
-    for (const [name, find] of places) {
-      p.show([]);
-      find().focus();
-      same(p.doc.activeElement, find(), `${name} has the cursor`);
-      p.show([request({ requestId: `r${++n}` })]);
-      same(p.doc.activeElement, find(), `${name} keeps it when a request arrives`);
-    }
-    p.show([]);
-    p.$("rename").click();
-    const field = p.doc.activeElement;
-    p.show([request({ requestId: "r-acts" })]);
-    same(p.doc.activeElement, field, "the rename form keeps it");
-    // Elsewhere (the conversation), the request takes it.
-    p.show([]);
-    p.$("log").focus();
-    p.show([request({ requestId: "r-log" })]);
-    same(p.doc.activeElement, p.$("request"), "from the conversation, the request takes the cursor");
-    assert.deepEqual(p.answers(), []);
-  });
-
-  await t.test("Ctrl+. goes to the request from anywhere, the message box too, and answers nothing; r does from outside a box", async (st) => {
-    const p = await wiredPage(st);
-    p.show([request()]);
-    p.$("prompt").focus();
-    assert.equal(await p.press(".", { ctrlKey: true }), true);
-    same(p.doc.activeElement, p.$("request"), "Ctrl+. from the message box");
-    p.$("log").focus();
-    await p.press("r");
-    same(p.doc.activeElement, p.$("request"), "r from the conversation");
-    p.$("prompt").focus();
-    await p.press("r");
-    same(p.doc.activeElement, p.$("prompt"), "r in the box is a letter");
-    assert.deepEqual(p.answers(), []);
-  });
-
-  await t.test("a past session's request is never answered by key", async (st) => {
-    const p = await wiredPage(st);
-    p.view.update(stateOf({ phase: "waiting", requests: [request()] }), metaOf({ reading: "dddddddd-0000-4000-8000-000000000002", connection: "past", sessions: SESSIONS }));
-    p.$("log").focus();
-    await p.clock(3000);
-    await p.press("y");
-    await p.press("n");
-    assert.deepEqual(p.answers(), []);
-  });
-
-  await t.test("the other keys the session has are still there: Esc stops a turn, Enter sends from the box, Ctrl+Shift+S folds the list", async (st) => {
-    const p = await wiredPage(st);
-    p.show([]);
-    p.$("log").focus();
-    await p.press("Escape");
-    assert.deepEqual(p.calls.filter((c) => c[0] === "stop").length, 1, "Esc stops the turn");
-    p.$("prompt").focus();
-    p.$("prompt").value = "hello";
-    await p.press("Enter", {}, p.$("prompt"));
-    assert.equal(p.calls.filter((c) => c[0] === "send").length, 1, "Enter sends");
-    assert.ok(p.$("sidebar").checkVisibility());
-    await p.press("S", { ctrlKey: true, shiftKey: true, code: "KeyS" });
-    assert.ok(!p.$("sidebar").checkVisibility(), "folded");
-    await p.press("S", { ctrlKey: true, shiftKey: true, code: "KeyS" });
-    assert.ok(p.$("sidebar").checkVisibility(), "and back");
-    p.$("refresh").focus();
-    await p.press("Escape");
-    assert.equal(p.calls.filter((c) => c[0] === "stop").length, 1, "Esc in the list never stops the turn");
-  });
-
-  await t.test("the rules are decided in the kit, and Plain's page wires the kit's keys", () => {
+  // T2. The answer-safety cases themselves run against every theme's page in test/themes.test.js (T8).
+  await t.test("the rules are decided in the kit, and each theme's page wires the kit's keys", () => {
     const src = (f) => fs.readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
     const keys = src(path.join(KIT, "keys.js"));
     assert.match(keys, /view\.key\(/, "the page's keys go through the view's key, which asks the kit's typing and request rules");
     assert.doesNotMatch(keys, /key\s*===\s*["'][yn]["']/i, "keys.js does not decide on y or n itself");
     assert.doesNotMatch(keys, /keydown[\s\S]{0,600}actions\s*\.\s*(resume|close|answer)/, "no key handler resumes, closes or answers");
     assert.match(src(path.join(KIT, "typing.js")), /from\s+["']\.\/request\.js["']/, "the typing guard asks the kit's own request rules");
-    const main = src(path.join(PLAIN, "main.js"));
-    assert.match(src(path.join(KIT, "start.js")), /wireKeys\(\s*document\s*,/, "Plain's page wires the kit's keys"); // E3: through the kit's entry (kit.wire), which holds the call
-    assert.doesNotMatch(main, /addEventListener\(\s*["']keydown["']/, "and has no key handler of its own");
+    assert.match(src(path.join(KIT, "start.js")), /wireKeys\(\s*document\s*,/, "a theme's page wires the kit's keys"); // E3: through the kit's entry (kit.wire), which holds the call
+    for (const name of THEMES) assert.doesNotMatch(src(path.join(WEB, name, "main.js")), /addEventListener\(\s*["']keydown["']/, `${name} has no key handler of its own`);
     // The session view is the kit's (web/kit/session.js). It takes the rules from its siblings, the kit's own
     // request, typing and guard modules; nothing it loads is a theme's; and it does not decide them itself.
     const view = src(path.join(KIT, "session.js"));
@@ -288,11 +53,6 @@ test("the answer rules are the kit's", async (t) => {
     }
     for (const f of graph) assert.ok(f.startsWith(KIT + path.sep) || f === path.join(WEB, "store.js"), `the view loads ${path.relative(ROOT, f)}, which is not the kit's`);
     assert.doesNotMatch(view, /function\s+(keyCommand|mayTakeFocus|pageKey|createTyping|createAnswerGuard)\b|\bkey\s*===\s*["'][yn]["']/i, "the view decides none of the rules itself");
-    assert.doesNotMatch(src(path.join(PLAIN, "view.js")), /from\s+["']\.\/(request|typing|guard)\.js["']/, "and Plain's view takes none of them from Plain's folder");
-    for (const mod of ["request", "typing", "guard"]) {
-      const old = src(path.join(PLAIN, `${mod}.js`)).trim();
-      assert.match(old, new RegExp(`^export \\* from ["']\\.\\./kit/${mod}\\.js["'];?$`), `web/plain/${mod}.js only passes the kit's on`);
-    }
   });
 });
 
@@ -361,7 +121,7 @@ test("a theme cannot answer", async () => {
 test("portfolio: who waits, and where each stands", async () => {
   // T4. Sessions in three projects, some waiting on the user.
   const P = await kit("portfolio.js");
-  const { phaseWords } = await import("../web/plain/format.js");
+  const { phaseWords } = await import("../web/kit/format.js");
   const sid = (n) => `eeeeeeee-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const iso = (h) => new Date(Date.UTC(2026, 10, 30, 12) - h * 3600_000).toISOString();
   const liveList = [
@@ -420,19 +180,6 @@ test("portfolio: who waits, and where each stands", async () => {
   assert.equal(P.standing(s3).phaseWords.word, "Stopped");
   assert.deepEqual(P.standing(initialState({})), { phaseWords: { word: "Ready", detail: "No message has been sent yet." }, lastAsked: null, lastSaid: null });
 
-  // The bar says the same words: Plain's #phase, drawn from the same state.
-  const page = loadPage(fs.readFileSync(path.join(PLAIN, "index.html"), "utf8")).install();
-  try {
-    const { createView } = await import("../web/plain/view.js");
-    const view = createView(new Proxy({}, { get: () => async () => ({ ok: true }) }));
-    for (const s of [s1, s2, s3]) {
-      // (the stand-in has no layout for a step's folding parts, and the words do not depend on the log)
-      view.update({ ...s, cwd: "/work/alpha", items: s.items.filter((i) => i.type !== "step") }, metaOf({ handle: "LA", connection: "live", sessions: liveList }));
-      assert.equal(page.$("phase").textContent, P.standing(s).phaseWords.word, "the bar and standing agree");
-    }
-  } finally {
-    page.uninstall();
-  }
 });
 
 // ---- T5 --------------------------------------------------------------------------------------------------------------------
@@ -448,16 +195,16 @@ function importGraph(file, seen = new Set()) {
 
 test("the kit builds a session on a bare page", async (t) => {
   // T5. A page with no session markup at all: a body and one container. The kit builds the session's parts, the page puts them
-  // in its container in an order of its own, and states arrive. Nothing from web/plain/ is loaded.
+  // in its container in an order of its own, and states arrive. Nothing from a theme's folder is loaded.
   for (const entry of ["session.js", "keys.js"]) {
-    for (const f of importGraph(path.join(KIT, entry))) assert.ok(!f.startsWith(PLAIN + path.sep), `web/kit/${entry} loads ${path.relative(ROOT, f)}`);
+    for (const f of importGraph(path.join(KIT, entry))) assert.ok(f.startsWith(KIT + path.sep) || f === path.join(WEB, "store.js"), `web/kit/${entry} loads ${path.relative(ROOT, f)}`);
   }
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: T0 });
   const savedPerf = Object.getOwnPropertyDescriptor(globalThis, "performance");
   Object.defineProperty(globalThis, "performance", { value: { now: () => Date.now() - T0 + 1000 }, configurable: true, writable: true });
   const page = loadPage('<!doctype html><html><head><title>bare</title></head><body><div id="theme"></div></body></html>').install();
   // The acts under a prompt use four DOM calls the page stand-in does not have; they are added for this test, as a browser has them
-  // (as test/plain-snapshot.test.js does), and taken away after.
+  // and taken away after.
   const proto = Object.getPrototypeOf(page.document.createElement("div"));
   const added = [];
   for (const [name, desc] of Object.entries({
@@ -564,7 +311,7 @@ const PART_NAMES = ["bar", "pastBar", "watchBar", "agents", "status", "statusSay
 
 /**
  * A bare page (`body` is the theme's own markup) with the kit's session on it, built with `options` and no others. `place` names the
- * parts the theme puts on the page (all, by default); the rest are passed and never placed. Nothing from web/plain/ is loaded.
+ * parts the theme puts on the page (all, by default); the rest are passed and never placed. Nothing from a theme's folder is loaded.
  */
 async function bareSession(t, { body = '<div id="theme"></div>', place = PART_NAMES, options, build = true } = {}) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: T0 });

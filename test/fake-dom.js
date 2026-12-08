@@ -1,6 +1,6 @@
 // A small stand-in for a browser page, for tests that build the plain client's real page and look at what it shows.
 //
-//   const page = loadPage(fs.readFileSync("web/plain/index.html", "utf8"));   // parses the page into a document
+//   const page = loadPage(fs.readFileSync("web/mindfulness/index.html", "utf8"));   // parses the page into a document
 //   page.install();                                                          // sets document, HTMLElement... on globalThis
 //   ...createView(actions)...
 //   page.uninstall();

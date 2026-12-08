@@ -578,6 +578,8 @@ test("a passage changes nothing", async (t) => {
   assert.equal(w.screen(), "overview");
   assert.equal(w.loc.search, "", "the overview's own address");
   assert.deepEqual(w.changes(), [], "coming out stopped, closed and answered nothing");
+  assert.equal(w.$("projpane").hidden, false, "Back opens the session's project page, the screen before it");
+  assert.equal(w.$("proj-title").textContent, "alpha");
   // The project just left says one short line, as every project does: no wall of what was asked and said (show, don't tell).
   const said = w.page.text(w.project("/work/alpha"));
   assert.doesNotMatch(said, /tidy the readme please|The readme is tidied|When you left/, "nothing of the conversation is repeated on the overview");

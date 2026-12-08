@@ -12,7 +12,7 @@
 //
 //   --foreground  serve from this process and stay attached to the terminal, as cairn did before; Ctrl-C stops it.
 //   --port N    listen on this port (default 4378; 0 picks a free one). Always 127.0.0.1.
-//   --theme X   the theme the page at / shows (default plain). Every theme is also at /t/<name>/. A name cairn does not have is
+//   --theme X   the theme the page at / shows (default mindfulness). Every theme is also at /t/<name>/. A name cairn does not have is
 //               refused at start-up, with the names it has.
 //   --fake      use the fake adapter (no Claude Code, no network) to try the interface by hand.
 //   --no-open   do not open the browser.
@@ -79,7 +79,7 @@ async function show(url) {
 }
 
 function parseArgs(argv) {
-  const out = { command: "start", port: 4378, theme: "plain", themeGiven: false, fake: false, open: true, foreground: false, logFile: null };
+  const out = { command: "start", port: 4378, theme: "mindfulness", themeGiven: false, fake: false, open: true, foreground: false, logFile: null };
   if (argv[0] === "stop" || argv[0] === "status") {
     out.command = argv[0];
     argv = argv.slice(1);

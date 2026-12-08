@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme; web/plain/acts.js passes it on under its old name.
+// The kit's (web/kit/), shared by every theme.
 // The session acts as the page words them: rename, fork, and rewind (F19, F20). Pure: text in,
 // text and small records out, so each rule is tested without a page. The store (web/store.js) talks to the server; the
 // view (view.js) puts these words on screen. Nothing here sends, binds a letter key, or builds HTML.

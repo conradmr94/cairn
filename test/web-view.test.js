@@ -1,5 +1,5 @@
 // The request panel's logic (E4): what can be pressed, which keys apply to which request, what answer a
-// click builds. All of it is in pure functions (web/plain/request.js), so it is tested without a page.
+// click builds. All of it is in pure functions (web/kit/request.js), so it is tested without a page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -24,20 +24,21 @@ import {
   planChangesLabel,
   keyHelp,
   TO_REQUEST_CHORD,
-} from "../web/plain/request.js";
+} from "../web/kit/request.js";
 import {
   IMAGE_TYPES, MAX_IMAGES, MAX_IMAGE_BASE64, MAX_TOTAL_IMAGE_BASE64, base64Size, typeWords, sizeWords, chipWords, checkAttach, attachAll, imagesWords,
   composerTrigger, closedPicker, pickerUpdate, pickerDismiss, moveIndex, commandChoices, commandList, insertPick, pickerWords,
   boxKeyAction, escapeAction, createLookup, createAttachments, sendable, pastedImages,
-} from "../web/plain/composer.js";
+} from "../web/kit/composer.js";
 import * as serverImages from "../src/adapter/images.js";
 import {
-  agoWords, folderName, resumeCheck, sessionRows, groupRows, filterRows, latestInFolder, closeCheck, rowWhen, listKey, screenKey, promptState, pageOf, NO_FOLDER,
-} from "../web/plain/sessions.js";
-import { agentList, outNow, outWords, agentsHeading } from "../web/plain/agents.js";
-import * as S from "../web/plain/status.js";
-import { splitActions } from "../web/plain/layout.js";
-import { modelName, resolveModelId } from "../web/plain/format.js";
+  agoWords, folderName, resumeCheck, sessionRows, groupRows, filterRows, latestInFolder, closeCheck, rowWhen, NO_FOLDER,
+} from "../web/kit/portfolio.js";
+import { screenKey, promptState } from "../web/kit/screen.js";
+import { agentList, outNow, outWords, agentsHeading } from "../web/kit/agents.js";
+import * as S from "../web/kit/status.js";
+import { splitActions } from "../web/kit/layout.js";
+import { modelName, resolveModelId } from "../web/kit/format.js";
 import { createMapper } from "../src/adapter/claude-map.js";
 import { createAdapter as createClaude } from "../src/adapter/claude.js";
 import { parseStream } from "../src/adapter/replay-query.js";
@@ -45,7 +46,6 @@ import { initialState, reduce } from "../src/session/state.js";
 import { createReplaySessions, readRows } from "./replay-sessions.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PLAIN = path.join(ROOT, "web", "plain");
 
 // ---- requests as the state carries them (the shapes of src/session/state.js's Request) ---------------
 
@@ -310,43 +310,30 @@ test("a plan is approved, approved with edits accepted, or sent back with an opt
 
 // ---- the view is wired through all of it --------------------------------------------------------------
 
-// The session's markup is the kit's, built with createElement, and Plain places it on its page. The tests that
-// read the page's HTML read it as built: index.html with the kit's parts placed (web/plain/place.js), written out as HTML.
-import { placeSession } from "../web/plain/place.js";
-import { parsePage } from "./fake-dom.js";
-function builtHtml() {
-  const doc = parsePage(fs.readFileSync(path.join(PLAIN, "index.html"), "utf8"));
-  placeSession(doc);
-  const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const VOIDS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
-  const write = (n) => {
-    if (n.nodeType === 3) return esc(n.data);
-    if (n.nodeType !== 1) return "";
-    const attrs = [...new Set(n.attributeNames)].map((k) => [k, n.getAttribute(k)]).filter(([, v]) => v !== null).map(([k, v]) => (v === "" ? ` ${k}` : ` ${k}="${esc(v).replace(/"/g, "&quot;")}"`)).join("");
-    return VOIDS.has(n.localName) ? `<${n.localName}${attrs}>` : `<${n.localName}${attrs}>${n.childNodes.map(write).join("")}</${n.localName}>`;
-  };
-  return `<!doctype html>\n${write(doc.documentElement)}`;
-}
-
-const code = (file) => fs.readFileSync(path.join(PLAIN, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+/** Every folder of client code under web/: the kit and each theme. */
+const CLIENT_DIRS = fs.readdirSync(path.join(ROOT, "web"), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(ROOT, "web", d.name));
+const strippedAt = (file) => fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+/** What a page does with the store: the kit's session actions and every theme's main script, read together. */
+const pageCode = () => [path.join(ROOT, "web", "kit", "actions.js"), ...CLIENT_DIRS.map((d) => path.join(d, "main.js")).filter((f) => fs.existsSync(f))].map(strippedAt).join("\n");
+const code = (file) => fs.readFileSync(path.join(ROOT, "web", "kit", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
 
 test("the view asks request.js before it takes focus or reacts to a key", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   assert.equal((view.match(/\bpanel\.focus\(\)/g) ?? []).length, 1, "one place gives the panel focus");
   assert.match(view, /mayTakeFocus\([\s\S]{0,300}panel\.focus\(\)/, "and only after asking");
-  const main = code("../kit/keys.js"); // The page's key handler moved from main.js to the kit
+  const main = code("keys.js"); // The page's key handler moved from main.js to the kit
   assert.match(main, /keyCommand|view\.answerKey|view\.key/, "the keys are decided by the pure function");
   assert.ok(!/key\s*===\s*["'][yn]["']/i.test(main), "main.js does not decide on y or n itself");
 });
 
 test("the thinking and the stopped mark are drawn", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   assert.match(view, /case\s+["']thinking["']/);
   assert.match(view, /case\s+["']stopped["']/);
 });
 
 // =====================================================================================================
-// E5: the sessions screen and the subagent view. The logic is in web/plain/sessions.js, agents.js and
+// E5: the sessions screen and the subagent view. The logic is in web/kit/portfolio.js, agents.js and
 // format.js, with no page, so it is all tested here.
 // =====================================================================================================
 
@@ -499,19 +486,6 @@ test("the text to search is made once per row, not on every key", () => {
   assert.equal(filterRows(bare, "session 29").length, 13, "29, 129, 229 and 290 to 299");
 });
 
-test("a long list is shown a page at a time, and the rest is counted", () => {
-  const rows = sessionRows({ live: [], past: Array.from({ length: 450 }, (_, i) => past(i + 1)) });
-  const p1 = pageOf(rows, 0, 100);
-  assert.equal(p1.rows.length, 100);
-  assert.deepEqual([p1.hidden, p1.more], [350, true]);
-  const p2 = pageOf(rows, 100, 100);
-  assert.deepEqual([p2.rows.length, p2.hidden], [200, 250]);
-  const all = pageOf(rows, 400, 100);
-  assert.deepEqual([all.rows.length, all.hidden, all.more], [450, 0, false]);
-  assert.equal(pageOf([], 0, 100).rows.length, 0);
-  assert.equal(pageOf(rows, -5, 0).rows.length >= 1, true, "a bad size still shows something");
-});
-
 // ---- continue the latest ------------------------------------------------------------------------------------------
 
 test("continue the latest in a folder is the newest past session there, whatever the filter", () => {
@@ -553,55 +527,6 @@ test("closing a session with a turn running or a request waiting needs a second 
 
 // ---- keys -----------------------------------------------------------------------------------------------------
 
-test("the list's keys: / filters, arrows move, Enter opens; nothing resumes or closes", () => {
-  const ctx = { inField: false, onRow: false, filterHasText: false, isFilter: false };
-  const on = { ...ctx, onRow: true };
-  assert.equal(listKey(key("/"), ctx), "filter");
-  assert.equal(listKey(key("n"), ctx), "new");
-  assert.equal(listKey(key("ArrowDown"), on), "next");
-  assert.equal(listKey(key("j"), on), "next");
-  assert.equal(listKey(key("ArrowUp"), on), "prev");
-  assert.equal(listKey(key("k"), on), "prev");
-  assert.equal(listKey(key("Home"), on), "first");
-  assert.equal(listKey(key("End"), on), "last");
-  assert.equal(listKey(key("Enter"), on), "open");
-  assert.equal(listKey(key("ArrowDown"), ctx), "list", "from nowhere, the arrow goes into the list");
-  assert.equal(listKey(key("Enter"), ctx), null, "Enter on a button or link is the browser's, not ours");
-  assert.equal(listKey(key("Enter", { repeat: true }), on), null);
-  // No letter ever resumes or closes.
-  for (const k of ["r", "c", "x", "d", "Delete", "Backspace", " "]) assert.equal(listKey(key(k), on), null, k);
-  // Modifiers, composition and other fields leave keys alone.
-  // (Ctrl+/ is the one deliberate chord, tested below; every other key with Ctrl stays the browser's.)
-  for (const extra of [{ metaKey: true }, { altKey: true }, { isComposing: true }]) assert.equal(listKey(key("/", extra), ctx), null);
-  for (const k of ["n", "j", "k", "Enter", "ArrowDown"]) assert.equal(listKey(key(k, { ctrlKey: true }), { ...ctx, onRow: true }), null, `Ctrl+${k}`);
-  assert.equal(listKey(key("/"), { ...ctx, inField: true }), null);
-  assert.equal(listKey(key("ArrowDown"), { ...ctx, inField: true }), null);
-  // The filter box: arrow down or Enter goes to the list; Escape clears, then leaves.
-  const f = { inField: true, onRow: false, isFilter: true, filterHasText: true };
-  assert.equal(listKey(key("ArrowDown"), f), "list");
-  assert.equal(listKey(key("Enter"), f), "list");
-  assert.equal(listKey(key("Escape"), f), "clear");
-  assert.equal(listKey(key("Escape"), { ...f, filterHasText: false }), "list");
-  assert.equal(listKey(key("n"), f), null, "letters are typed into the box");
-});
-
-test("the list's keys: Ctrl+/ reaches the filter from anywhere, even from the folder box, which has the focus when the list opens", () => {
-  const ctrlSlash = key("/", { ctrlKey: true });
-  for (const inField of [true, false]) assert.equal(listKey(ctrlSlash, { inField, onRow: false, isFilter: false, filterHasText: false }), "filter", `inField ${inField}`);
-  assert.equal(listKey(ctrlSlash, { inField: true, onRow: false, isFilter: true, filterHasText: true }), "filter");
-  assert.equal(listKey(key("/", { ctrlKey: true, altKey: true }), { inField: true, onRow: false }), null, "no other chord");
-  assert.equal(listKey(key("/", { metaKey: true }), { inField: false, onRow: false }), null, "the browser's own chords are left alone");
-  assert.equal(listKey(key("/"), { inField: true, onRow: false }), null, "a plain / in the folder box is part of a path");
-});
-
-test("the list's keys: Down from an empty folder box goes into the list, and only then", () => {
-  const box = { inField: true, onRow: false, isFilter: false, filterHasText: false };
-  assert.equal(listKey(key("ArrowDown"), { ...box, emptyFolder: true }), "list");
-  assert.equal(listKey(key("ArrowDown"), box), null, "a folder being typed keeps its keys");
-  assert.equal(listKey(key("j"), { ...box, emptyFolder: true }), null, "letters are typed");
-  assert.equal(listKey(key("Enter"), { ...box, emptyFolder: true }), null, "Enter in the box still starts a session");
-});
-
 test("the message box is shut for a past, ended or gone session, and open otherwise (the view applies this before it moves the focus)", () => {
   assert.deepEqual(promptState({ reading: "x", connection: "past" }), { closed: true, placeholder: "" });
   assert.equal(promptState({ reading: null, connection: "ended" }).closed, true);
@@ -611,23 +536,15 @@ test("the message box is shut for a past, ended or gone session, and open otherw
 });
 
 test("the view shuts or opens the message box before it moves the focus into it", () => {
-  // Two renders draw a session: Plain's (the page around the kit's session) and the kit's own (for a theme that
-  // leaves the page to the kit). Each is read on its own, from its first line to its closing brace, and each must shut or open the box
-  // before it moves the focus into it.
-  const renderIn = (file) => {
-    const src = code(file);
-    const at = src.indexOf("  function render() {");
-    assert.ok(at > -1, `${file} has a render`);
-    return src.slice(at, src.indexOf("\n  }\n", at));
-  };
-  const plain = renderIn("view.js");
-  for (const [file, render] of [["view.js", plain], ["../kit/session.js", renderIn("../kit/session.js")]]) {
-    const apply = render.search(/applyPromptState\(\)/);
-    const focus = render.search(/\.prompt\)\.focus\(\)/);
-    assert.ok(apply > -1 && focus > -1 && apply < focus, `${file}: a box that is still shut cannot take the focus`);
-  }
-  const hide = plain.indexOf("nodes.session.hidden = !inSession");
-  assert.ok(hide > -1 && hide < plain.search(/\.prompt\)\.focus\(\)/), "and neither can one that is hidden");
+  // The kit's session render is read from its first line to its closing brace: it must shut or open the box before it moves the
+  // focus into it.
+  const src = code("session.js");
+  const at = src.indexOf("  function render() {");
+  assert.ok(at > -1, "session.js has a render");
+  const render = src.slice(at, src.indexOf("\n  }\n", at));
+  const apply = render.search(/applyPromptState\(\)/);
+  const focus = render.search(/\.prompt\)\.focus\(\)/);
+  assert.ok(apply > -1 && focus > -1 && apply < focus, "a box that is still shut cannot take the focus");
 });
 
 test("the session screen's keys: a goes to the subagents, s back to the sessions", () => {
@@ -765,33 +682,26 @@ test("the subagent list reads the items once, however many subagents there are",
 });
 
 test("the view reuses the subagent list while the agents and items are the same objects (a streamed word changes neither)", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   assert.match(view, /last\.agents === state\.agents && last\.items === state\.items && last\.live === live\) return last\.list/);
 });
 
 // ---- the view is wired as the brief says ------------------------------------------------------------------------
 
 test("resume and close are called only from a click on a deliberate control", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   const calls = [...view.matchAll(/actions\s*\.\s*(resume|close)\s*\(/g)];
   assert.ok(calls.length >= 2, "the view has resume and close controls");
   for (const m of calls) {
     const before = view.slice(Math.max(0, m.index - 400), m.index);
     assert.match(before, /addEventListener\(\s*["']click["']/, `actions.${m[1]} is called inside a click handler`);
   }
-  const main = code("main.js");
-  assert.ok(!/keydown[\s\S]{0,600}actions\s*\.\s*(resume|close)/.test(main), "no key handler resumes or closes");
-  assert.ok(!/store\.commands\.(prompt|answer)/.test(code("sessions.js") + code("../kit/screen.js") + code("../kit/agents.js")), "the pure modules send nothing");
-});
-
-test("a past session is read through the store's read call, which has no prompt box to send from", () => {
-  const html = builtHtml();
-  assert.match(html, /id="pastbar"/);
-  assert.match(html, /class="[^"]*live-only[^"]*"[^>]*>\s*<label for="prompt"|id="promptform"[^>]*class="[^"]*live-only/, "the message form is for live sessions only");
+  assert.ok(!/keydown[\s\S]{0,600}actions\s*\.\s*(resume|close)/.test(code("keys.js")), "no key handler resumes or closes");
+  assert.ok(!/store\.commands\.(prompt|answer)/.test(code("portfolio.js") + code("screen.js") + code("agents.js")), "the pure modules send nothing");
 });
 
 // ======================================================================================================
-// E4: the composer (images, @ file names, slash commands). All of it is decided by web/plain/composer.js.
+// E4: the composer (images, @ file names, slash commands). All of it is decided by web/kit/composer.js.
 // ======================================================================================================
 
 const png = (name = "a.png", bytes = 1000) => ({ name, mediaType: "image/png", bytes });
@@ -1099,6 +1009,8 @@ test("Esc closes a picker that is open and stops the turn only when none is", ()
   assert.equal(esc({ turnActive: false }), null);
   assert.equal(esc({ turnActive: true, inSelect: true }), null, "Esc in a drop-down closes the drop-down");
   assert.equal(esc({ turnActive: true, repeat: true }), null, "a held Esc stops once at most");
+  assert.equal(esc({ turnActive: true, fullScreen: true }), null, "in full screen Esc is the browser's way out, not a stop");
+  assert.equal(esc({ pickerVisible: true, fullScreen: true }), "close-picker");
 });
 
 test("no key that works the picker can answer a request: the request keys are for outside a box, and the picker lives in one", () => {
@@ -1204,37 +1116,18 @@ test("a lookup that throws is an answer in words, not a crash", async () => {
 // ---- how the view is wired -----------------------------------------------------------------------------------------
 
 test("the message box's keys are decided by composer.js, and picking never calls send", () => {
-  const main = code("../kit/keys.js"); // The page's key handler moved from main.js to the kit
+  const main = code("keys.js"); // The page's key handler moved from main.js to the kit
   assert.match(main, /escapeAction\(/, "Esc goes through the pure function");
   assert.match(main, /boxKeyAction|view\.boxKey/, "the box's keys go through the pure function");
-  const ui = code("../kit/composer-ui.js");
+  const ui = code("composer-ui.js");
   assert.match(ui, /boxKeyAction\(/);
   assert.ok(!/actions\s*\.\s*(send|answer|stop|interrupt)\b/.test(ui), "the composer's own code never sends, answers or stops anything");
   assert.ok(!/\.(innerHTML|insertAdjacentHTML)\b/.test(ui));
 });
 
-test("the page has a button to choose an image, a list of attached ones, and a place for what the server refused", () => {
-  const html = builtHtml();
-  assert.match(html, /<button[^>]*id="attach"[^>]*type="button"|<button[^>]*type="button"[^>]*id="attach"/);
-  const input = /<input[^>]*id="attach-input"[^>]*>/.exec(html)?.[0] ?? "";
-  assert.match(input, /type="file"/);
-  assert.match(input, /multiple/);
-  const accept = /accept="([^"]*)"/.exec(input)?.[1] ?? "";
-  assert.deepEqual(accept.split(","), IMAGE_TYPES);
-  assert.match(html, /id="attachments"/);
-  assert.match(html, /id="prompt-problem"[^>]*role="alert"|role="alert"[^>]*id="prompt-problem"/);
-  assert.match(html, /id="picker"/);
-});
-
 test("a chip's remove control is a button, so it is reached with Tab", () => {
-  const ui = code("../kit/composer-ui.js");
+  const ui = code("composer-ui.js");
   assert.match(ui, /el\(\s*["']button["'][^)]*Remove/);
-});
-
-test("the panel and the message box both say how to reach a waiting request without a mouse", () => {
-  assert.match((code("view.js") + code("../kit/session.js")), /TO_REQUEST_CHORD/);
-  const html = builtHtml();
-  assert.match(html, /id="request-hint"/);
 });
 
 test("pastedImages: a pasted picture is taken, a paste with words is left alone", () => {
@@ -1248,8 +1141,8 @@ test("pastedImages: a pasted picture is taken, a paste with words is left alone"
 });
 
 // =====================================================================================================
-// The session's status in the plain client. What each part
-// says is in web/plain/status.js as plain functions, so it is all tested here without a page.
+// The session's status. What each part
+// says is in web/kit/status.js as plain functions, so it is all tested here without a page.
 // =====================================================================================================
 
 
@@ -1446,7 +1339,6 @@ test("no single key stops a task, compacts or clears: every key the page knows g
         keyCommand(e, { request: null, inField: false, inSession: true, ...idle }),
         screenKey(e, { inField: false, inSession: true, hasAgents: true }),
         S.statusKey(e, { inField: false, inSession: true, hasStatus: true }),
-        listKey(e, { inField: false, onRow: true }),
         boxKeyAction(e, { visible: false, count: 0, loading: false }),
       ];
       for (const a of answers) if (a !== null) assert.doesNotMatch(String(a), forbidden, `${k} ${JSON.stringify(mods)} -> ${a}`);
@@ -1505,29 +1397,19 @@ test("the question before each of the three says what it will do, and its button
 
 // ---- the page ------------------------------------------------------------------------------------------------------------
 
-test("the page: the status sits above the conversation, the request below it and before the message box", () => {
-  const html = builtHtml();
-  const at = (s) => html.indexOf(s);
-  for (const id of ["bar", "statuspanel", "log", "request", "promptform"]) assert.ok(at(`id="${id}"`) > 0, id);
-  assert.ok(at('id="bar"') < at('id="statuspanel"') && at('id="statuspanel"') < at('id="log"'), "the status is above the log");
-  assert.ok(at('id="log"') < at('id="request"') && at('id="request"') < at('id="promptform"'));
-  assert.match(html, /<details[^>]*id="statuspanel"/, "it is a closed list that opens with Enter or Space");
-  assert.match(html, /id="limits"/);
-});
-
 test("the page: compaction and clear markers are drawn in the log, in words, from createElement", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   assert.match(view, /case\s+["']compacted["']/);
   assert.match(view, /case\s+["']cleared["']/);
   assert.match(view, /markerWords\(/);
 });
 
 test("the page: stopping a task goes through the store, compact and clear through the prompt, and only after the second press", () => {
-  const main = code("main.js");
+  const main = pageCode();
   assert.match(main, /store\.commands\.stopTask\(/);
   assert.match(main, /store\.commands\.prompt\(/);
-  assert.ok(!/["']\/(compact|clear)["']/.test(main + (code("view.js") + code("../kit/session.js"))), "the two commands are named in status.js alone");
-  const view = (code("view.js") + code("../kit/session.js"));
+  assert.ok(!/["']\/(compact|clear)["']/.test(main + code("session.js")), "the two commands are named in status.js alone");
+  const view = code("session.js");
   assert.match(view, /answerStep\(/);
   assert.match(view, /actions\.stopTask\(/);
   assert.match(view, /actions\.sendCommand\(/);
@@ -1535,30 +1417,17 @@ test("the page: stopping a task goes through the store, compact and clear throug
 });
 
 test("the page: the account's email and organisation are never read anywhere in the client", () => {
-  const KIT_DIR = path.join(ROOT, "web", "kit"); // The kit is client code too
-  const files = [path.join(ROOT, "web", "store.js"), ...[PLAIN, KIT_DIR].flatMap((dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".js") || f.endsWith(".html")).map((f) => path.join(dir, f)))];
+  const files = [path.join(ROOT, "web", "store.js"), ...CLIENT_DIRS.flatMap((dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".js") || f.endsWith(".html")).map((f) => path.join(dir, f)))];
   for (const file of files) {
     const text = fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
     assert.doesNotMatch(text, /\bemail\b|organi[sz]ation|\borgId\b|accountUuid/i, path.relative(ROOT, file));
   }
 });
 
-test("the style: a waiting request has its own scroll area and a footer for its buttons, and the status gives way to it", () => {
-  const css = fs.readFileSync(path.join(PLAIN, "style.css"), "utf8");
-  assert.match(css, /\.request-body\s*\{[^}]*overflow:\s*auto/, "what is long scrolls inside the request, above its buttons");
-  assert.match(css, /\.request-foot\s*\{[^}]*flex:\s*0 0 auto/, "the buttons are a footer that is never scrolled away or covering anything");
-  assert.doesNotMatch(css, /position:\s*sticky/, "no bar floats over the request's own heading or subject");
-  const cap = /body:has\(\.request:not\(\[hidden\]\)\)\s+\.statuspanel\s*\{[^}]*max-height:\s*(\d+)vh/.exec(css);
-  assert.ok(cap, "a rule caps the status while a request is waiting");
-  assert.ok(Number(cap[1]) <= 15, `capped at ${cap[1]}vh`);
-  assert.match(css, /(?:^|\n)\.statuspanel\s*\{[^}]*flex:\s*0 1 auto/, "the status can shrink when the window is short");
-  assert.match(css, /body:has\(\.request:not\(\[hidden\]\)\)\s+\.request\s*\{[^}]*min-height:/, "a waiting request keeps a floor of height, so nothing squeezes it away");
-});
-
 // ---- E4 fix round 1 ------------------------------------------------------------------------------------------------
 // New functions are reached through a namespace (and a dynamic import) so that a missing one fails its own test only.
 
-import * as Cmp from "../web/plain/composer.js";
+import * as Cmp from "../web/kit/composer.js";
 
 /** The smallest page that can carry events: nodes with a parent, bubbling events, and an active element. */
 function fakePage() {
@@ -1598,7 +1467,7 @@ function fakePage() {
 const composerControls = (p) => [["the message box", p.box], ["a choice in the picker", p.option], ["a chip's Remove", p.remove], ["Attach", p.attach], ["Send", p.send]];
 
 test("y and n never answer while focus is anywhere inside the message form", async () => {
-  const { createTyping, pageKey } = await import("../web/plain/typing.js");
+  const { createTyping, pageKey } = await import("../web/kit/typing.js");
   const p = fakePage();
   const typing = createTyping({ form: p.form, doc: p.doc, now: p.now });
   p.at(60_000); // the last key is long ago
@@ -1613,7 +1482,7 @@ test("y and n never answer while focus is anywhere inside the message form", asy
 });
 
 test("the example from the review: press Remove, resume typing, press y: nothing is allowed", async () => {
-  const { createTyping, pageKey } = await import("../web/plain/typing.js");
+  const { createTyping, pageKey } = await import("../web/kit/typing.js");
   const p = fakePage();
   const typing = createTyping({ form: p.form, doc: p.doc, now: p.now });
   const ctx = { typing, request: toolRequest(), inSession: true, isField: (n) => n === p.box };
@@ -1626,7 +1495,7 @@ test("the example from the review: press Remove, resume typing, press y: nothing
 });
 
 test("keys and focus moves inside the form count as box keys for the 2 second window", async () => {
-  const { createTyping, pageKey } = await import("../web/plain/typing.js");
+  const { createTyping, pageKey } = await import("../web/kit/typing.js");
   for (const [what, fire] of [["a key on Remove", (p) => p.remove.dispatch("keydown", { key: "Enter" })], ["input in the box", (p) => p.box.dispatch("input")], ["focus arriving on Attach", (p) => p.attach.dispatch("focusin")], ["a key on Send", (p) => p.send.dispatch("keydown", { key: "Tab" })]]) {
     const p = fakePage();
     const typing = createTyping({ form: p.form, doc: p.doc, now: p.now });
@@ -1642,7 +1511,7 @@ test("keys and focus moves inside the form count as box keys for the 2 second wi
 });
 
 test("a key outside the form does not start the window", async () => {
-  const { createTyping } = await import("../web/plain/typing.js");
+  const { createTyping } = await import("../web/kit/typing.js");
   const p = fakePage();
   const typing = createTyping({ form: p.form, doc: p.doc, now: p.now });
   p.at(5000);
@@ -1661,7 +1530,7 @@ test("keyCommand: a composer control blocks y and n, and leaves r and / alone", 
 });
 
 test("what is passed to mayTakeFocus is whether the box or anything in its form has focus", async () => {
-  const { createTyping } = await import("../web/plain/typing.js");
+  const { createTyping } = await import("../web/kit/typing.js");
   const p = fakePage();
   const typing = createTyping({ form: p.form, doc: p.doc, now: p.now });
   for (const [what, node] of composerControls(p)) {
@@ -1674,20 +1543,20 @@ test("what is passed to mayTakeFocus is whether the box or anything in its form 
     assert.equal(typing.hasFocus(), false);
     assert.equal(mayTakeFocus({ boxFocused: typing.hasFocus() }), true);
   }
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   assert.match(view, /mayTakeFocus\(\s*\{\s*boxFocused:\s*typing\.hasFocus\(\)\s*\}\s*\)/, "the view asks the form's focus, not just the box's");
   assert.ok(!/activeElement\s*===\s*nodes\.prompt/.test(view), "and no longer compares with the box alone");
   assert.match(view, /pageKey\(/, "page keys go through the form-aware function");
 });
 
 test("the stay note no longer says Tab, then r (a picker would take the Tab)", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   assert.ok(!/Tab, then r/.test(view));
   assert.match(view, /class:\s*"stayed"[^\n]*TO_REQUEST_CHORD/);
 });
 
 test("after Remove and after the file chooser closes, the focus returns to the message box", () => {
-  const ui = code("../kit/composer-ui.js");
+  const ui = code("composer-ui.js");
   const remove = /remove\.addEventListener\("click"[\s\S]*?\n {6}\}\);/.exec(ui)?.[0] ?? "";
   assert.match(remove, /nodes\.prompt\.focus\(\)/);
   assert.ok(!/rest\[/.test(remove), "not on to the next Remove");
@@ -1705,9 +1574,9 @@ test("a refused send puts its words back in front of what was typed since, and d
   assert.equal(Cmp.mergeRefused("/doctor", "x", 1).text.startsWith("/doctor"), true);
   assert.equal(Cmp.mergeRefused("", "typed", 5).text, "typed");
   assert.ok(Cmp.mergeRefused("a\n", "b", 0).text.includes("a\n") && Cmp.mergeRefused("a\n", "b", 0).text.includes("b"));
-  const main = code("main.js");
-  assert.ok(!/if\s*\(\s*!box\.value\s*\)/.test(main), "main.js restores whether or not the box is empty");
-  assert.match(code("../kit/composer-ui.js"), /mergeRefused\(/);
+  const main = pageCode();
+  assert.ok(!/if\s*\(\s*!box\.value\s*\)/.test(main), "the page restores whether or not the box is empty");
+  assert.match(code("composer-ui.js"), /mergeRefused\(/);
 });
 
 test("commands: a name that starts with _ goes last, and never first for a bare /", () => {
@@ -1766,9 +1635,9 @@ test("announcements: a text is written only when it changed", () => {
   assert.equal(Cmp.setTextIfChanged(node, "one"), false);
   assert.equal(Cmp.setTextIfChanged(node, "two"), true);
   assert.equal(writes, 2);
-  const ui = code("../kit/composer-ui.js");
+  const ui = code("composer-ui.js");
   assert.match(ui, /setTextIfChanged\(nodes\.pickerWords/);
-  assert.match((code("view.js") + code("../kit/session.js")), /setTextIfChanged\(nodes\.requestHint/);
+  assert.match(code("session.js"), /setTextIfChanged\(nodes\.requestHint/);
 });
 
 test("picker rows are rebuilt only when the rows change; moving the choice updates in place", () => {
@@ -1777,7 +1646,7 @@ test("picker rows are rebuilt only when the rows change; moving the choice updat
   assert.notEqual(Cmp.rowsSignature(a), Cmp.rowsSignature([a[1], a[0]]));
   assert.notEqual(Cmp.rowsSignature(a), Cmp.rowsSignature([a[0]]));
   assert.notEqual(Cmp.rowsSignature(a), Cmp.rowsSignature([a[0], { ...a[1], note: "y" }]));
-  const ui = code("../kit/composer-ui.js");
+  const ui = code("composer-ui.js");
   assert.match(ui, /rowsSignature\(/);
 });
 
@@ -1804,13 +1673,13 @@ test("Esc closes a picker; typing more in that word opens it again, moving the c
   let f = pickerDismiss(Cmp.pickerUpdate(closedPicker, "see @sr", 7));
   assert.equal(Cmp.pickerUpdate(f, "see @src", 8).trigger, null);
   assert.equal(Cmp.pickerUpdate(f, "see @src", 8, { typed: true }).trigger?.kind, "file");
-  assert.match(code("../kit/composer-ui.js"), /typed:\s*true/, "the input event says it was typing");
+  assert.match(code("composer-ui.js"), /typed:\s*true/, "the input event says it was typing");
 });
 
 test("the Attach button's count comes from the limit", () => {
   assert.equal(Cmp.attachLabel(0), "Attach image");
   assert.equal(Cmp.attachLabel(2), `Attach another image (2 of ${MAX_IMAGES})`);
-  assert.ok(!/of 5/.test(code("../kit/composer-ui.js")), "no 5 written into the view");
+  assert.ok(!/of 5/.test(code("composer-ui.js")), "no 5 written into the view");
 });
 
 test("a dropped folder is refused with the word folder, and the images beside it are kept", () => {
@@ -1821,7 +1690,7 @@ test("a dropped folder is refused with the word folder, and the images beside it
   assert.deepEqual(folders, ["photos"]);
   assert.match(Cmp.folderWhy("photos"), /folder/);
   assert.match(Cmp.folderWhy("photos"), /photos/);
-  assert.match(code("../kit/composer-ui.js"), /splitDropped\(/);
+  assert.match(code("composer-ui.js"), /splitDropped\(/);
 });
 
 // =====================================================================================================
@@ -1829,8 +1698,8 @@ test("a dropped folder is refused with the word folder, and the images beside it
 // made safe to show, the confirm step held against a double click, and a page that at least parses.
 // =====================================================================================================
 
-test("every file of the plain client parses: a duplicate declaration or a stray token is a blank page, and shows here", async () => {
-  const files = [path.join(ROOT, "web", "store.js"), ...fs.readdirSync(PLAIN).filter((f) => f.endsWith(".js")).map((f) => path.join(PLAIN, f))];
+test("every file of the client parses: a duplicate declaration or a stray token is a blank page, and shows here", async () => {
+  const files = [path.join(ROOT, "web", "store.js"), ...CLIENT_DIRS.flatMap((dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".js")).map((f) => path.join(dir, f)))];
   assert.ok(files.length >= 10);
   for (const file of files) {
     try {
@@ -1840,17 +1709,6 @@ test("every file of the plain client parses: a duplicate declaration or a stray 
       assert.ok(!(err instanceof SyntaxError), `${path.relative(ROOT, file)}: ${err.message}`);
     }
   }
-});
-
-test("the style: an open status takes up to half the window when nothing waits, and the short-window savings do not wait for a request", () => {
-  const css = fs.readFileSync(path.join(PLAIN, "style.css"), "utf8");
-  const open = /\.statuspanel\[open\]\s*\{[^}]*max-height:\s*(\d+)vh/.exec(css);
-  assert.ok(open && Number(open[1]) >= 45 && Number(open[1]) <= 50, "about half the window");
-  const short = /@media\s*\(max-height:\s*700px\)\s*\{([\s\S]*?)\n\}/.exec(css);
-  assert.ok(short, "a rule for windows under 700px");
-  assert.match(short[1], /(?:^|\n)\s*\.promptform textarea\s*\{[^}]*height/, "the box is two rows, whether or not a request waits");
-  assert.match(short[1], /(?:^|\n)\s*#prompt-help\s*\{[^}]*display:\s*none/, "and its help line waits, whether or not a request waits");
-  assert.match(css, /\.statuspanel:not\(\[open\]\)\s*\{[^}]*overflow:\s*hidden/, "a closed status is one line, with no scrollbar of its own");
 });
 
 test("the request is a body that scrolls and a footer that does not: splitActions", () => {
@@ -1954,23 +1812,12 @@ test("the second press: ignored for 400 ms after the question appears, and check
   assert.deepEqual(S.answerStep(null, { do: "ask", kind: "clear" }, ok).pending, { kind: "clear", id: null });
 });
 
-test("the page: the status does not find its controls with selector strings built from ids, and the question is announced from one place that is set once", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
-  const status = view.slice(view.indexOf("let statusSig"), view.indexOf("function renderRequest"));
-  assert.ok(status.length > 500);
-  assert.doesNotMatch(status, /querySelector\(`\[data-key/, "an id is never put into a selector");
-  assert.doesNotMatch(status, /role:\s*"alert"/, "a rebuilt node would be announced again each time");
-  assert.match(builtHtml(), /id="status-say"[^>]*role="alert"/);
-  assert.match(status, /answerStep\(/);
-  assert.match(status, /statusToggle\(/);
-});
-
 // =====================================================================================================
-// The client's session acts (F19 rename and fork, F20 rewind). The logic is in web/plain/acts.js;
+// The client's session acts (F19 rename and fork, F20 rewind). The logic is in web/kit/acts.js;
 // the store's half is in test/web-seam.test.js. Imported inside each test, so one missing file fails only these.
 // =====================================================================================================
 
-const acts = () => import("../web/plain/acts.js");
+const acts = () => import("../web/kit/acts.js");
 
 const promptItem = (id, extra = {}) => ({ id, type: "prompt", agentId: null, text: `text of ${id}`, ts: null, ...extra });
 
@@ -2011,7 +1858,7 @@ test("acts: the keys on a prompt's act buttons only move the focus, and no lette
 
 test("acts: a title is shown as one line with hidden characters made visible, and a missing one is said so", async () => {
   const { shownTitle, nameWords } = await acts();
-  const { PLACEHOLDER } = await import("../web/plain/composer.js");
+  const { PLACEHOLDER } = await import("../web/kit/composer.js");
   assert.equal(shownTitle("Fix  the\nbuild"), "Fix the build");
   assert.ok(shownTitle("report‮txt.exe").includes(PLACEHOLDER), "a right-to-left override is made visible");
   assert.ok(!/[‪-‮⁦-⁩​-‏]/.test(shownTitle("a‮b‏c⁦d")), "no bidi or zero-width character is left");
@@ -2056,7 +1903,7 @@ test("acts: the dry run in words: the files, the line totals, whether the conver
 
 test("acts: a file name from outside is shown with hidden characters made visible; the server's reason is shown in its words", async () => {
   const { previewWords } = await acts();
-  const { PLACEHOLDER } = await import("../web/plain/composer.js");
+  const { PLACEHOLDER } = await import("../web/kit/composer.js");
   const w = previewWords({ ok: true, files: ["notes‮gpj.exe", "ok.txt"], added: 0, removed: 0, conversation: true });
   assert.ok(w.files[0].includes(PLACEHOLDER) && !w.files[0].includes("‮"));
   assert.equal(w.files[1], "ok.txt");
@@ -2162,7 +2009,7 @@ test("acts: rewind uses the status panel's second press: 400 ms, asked again whe
 
 test("acts: the marker for files that were put back says what, how many lines, and that a reload will not show it", async () => {
   const { rewoundWords } = await acts();
-  const { PLACEHOLDER } = await import("../web/plain/composer.js");
+  const { PLACEHOLDER } = await import("../web/kit/composer.js");
   const w = rewoundWords({ type: "rewound", to: "p2", files: ["b.txt", "a.txt"], added: 1, removed: 2 });
   assert.match(w.head, /put back/i);
   assert.match(w.detail, /\b2 files\b/);
@@ -2182,7 +2029,7 @@ test("acts: the marker for files that were put back says what, how many lines, a
 });
 
 test("acts: the rename form's keys and focus count as typing for the 2 second window, and a request does not take its focus", async () => {
-  const { createTyping, combineTyping, pageKey } = await import("../web/plain/typing.js");
+  const { createTyping, combineTyping, pageKey } = await import("../web/kit/typing.js");
   const p = fakePage();
   // A second form (the rename field's) beside the message form.
   class Sub { constructor(parent) { this.parentNode = parent; this.listeners = {}; } contains(n) { for (let x = n; x; x = x.parentNode) if (x === this) return true; return false; } addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); } dispatch(type, extra = {}) { const e = { type, target: this.field, ...extra }; for (const fn of this.listeners[type] ?? []) fn(e); return e; } }
@@ -2215,62 +2062,6 @@ test("acts: the rename form's keys and focus count as typing for the 2 second wi
   assert.equal(typing.sinceKey(), KEY_WINDOW_MS, "the newer of the two forms' keys");
 });
 
-test("acts: the page asks the combined typing, escapes the rename field itself, and binds no new letter", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
-  assert.match(view, /combineTyping\(/, "the rename form is typing too");
-  assert.match(view, /mayTakeFocus\(\s*\{\s*boxFocused:\s*typing\.hasFocus\(\)\s*\}\s*\)/, "still the form-aware question");
-  assert.match(view, /pageKey\(/);
-  assert.match(view, /actsKey\(/);
-  assert.match(view, /answerStep\(/);
-  assert.match(view, /kind:\s*"rewind"/);
-  assert.match(view, /rewindPreview|rewindLook/, "the dry run is looked at before anything is asked");
-  assert.match(view, /samePreview\(/, "and again at the press");
-  // Esc in the rename field closes the field and is not the page's stop-the-turn.
-  // (The key itself is decided by acts.js closesForm, tested above; here the handler is on the whole form, so Save and Cancel take it too.)
-  assert.ok(/renameForm\.addEventListener\("keydown"[\s\S]{0,200}closesForm\([\s\S]{0,120}preventDefault/.exec(view), "the form takes its own Escape, field and buttons alike");
-  assert.ok(!/nameInput\.addEventListener\("keydown"/.test(view), "and not the field alone");
-  // Nothing here puts a letter key on an act.
-  const main = code("main.js");
-  assert.doesNotMatch(main, /e\.key\s*===\s*"(f|w|x|d|e)"/, "no new single key in the page's key handler");
-  const sessionsSrc = code("sessions.js") + code("../kit/screen.js");
-  assert.doesNotMatch(sessionsSrc, /return\s+"(rename|fork|rewind)"/);
-  assert.doesNotMatch(code("request.js"), /(rename|fork|rewind)/i);
-});
-
-test("acts: the page's new text goes through displayName and DOM construction, never through HTML", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
-  const acts = code("../kit/acts.js");
-  assert.match(view, /shownTitle\(/, "titles are shown through the safe form");
-  assert.match(acts, /displayName\(/);
-  for (const file of [view, acts]) assert.doesNotMatch(file, /innerHTML|insertAdjacentHTML|outerHTML/);
-  const html = builtHtml();
-  assert.match(html, /id="acts"/);
-  assert.match(html, /id="acts-say"[^>]*role="(status|alert)"/, "one live region for what the acts say");
-  assert.match(html, /id="rename"/);
-  assert.match(html, /id="fork"/);
-  assert.match(html, /id="name"/);
-});
-
-test("acts: the style keeps the request first: the acts panel is capped, and gives way while a request waits", () => {
-  const css = fs.readFileSync(path.join(PLAIN, "style.css"), "utf8");
-  const cap = /(?:^|\n)\.actspanel\s*\{[^}]*max-height:\s*(\d+)vh/.exec(css);
-  assert.ok(cap && Number(cap[1]) <= 40, "the panel is capped and scrolls inside itself");
-  const during = /body:has\(\.request:not\(\[hidden\]\)\)\s+\.actspanel\s*\{[^}]*max-height:\s*(\d+)vh/.exec(css);
-  assert.ok(during && Number(during[1]) <= 15, "and smaller still while a request waits");
-  assert.match(css, /\.session\.past\s+\.rewind-act\s*\{[^}]*display:\s*none/, "a past session offers no rewind: it needs a live session");
-});
-
-test("acts: the style gives an open question room, and a rename refusal room while a request waits (measured in a browser; this only keeps the rules)", () => {
-  const css = fs.readFileSync(path.join(PLAIN, "style.css"), "utf8");
-  const q = /\n\.actspanel:has\(\.rewindq:not\(\[hidden\]\)\)\s*\{[^}]*max-height:\s*(\d+)vh/.exec(css);
-  assert.ok(q && Number(q[1]) > 35 && Number(q[1]) <= 55, "an open question has more than the plain cap, and still leaves the log and the form");
-  const waiting = /body:has\(\.request:not\(\[hidden\]\)\)\s+\.actspanel:has\(#renameform:not\(\[hidden\]\),\s*#acts-problem:not\(\[hidden\]\)\)\s*\{([^}]*)\}/.exec(css);
-  assert.ok(waiting, "a rename form, or a refusal, has its own rule while a request waits");
-  assert.ok(Number(/max-height:\s*(\d+)vh/.exec(waiting[1])?.[1]) > 15, "more than the squeeze");
-  assert.match(waiting[1], /flex-shrink:\s*0/, "and the request is what gives, not the refusal");
-  assert.match(css, /body:has\(\.request:not\(\[hidden\]\)\):has\(#renameform:not\(\[hidden\]\),\s*#acts-problem:not\(\[hidden\]\)\)\s+\.request\s*\{[^}]*min-height/, "the request keeps a smaller floor then, so its heading, subject and buttons fit");
-});
-
 // The rewind's changed list, paths outside the folder, a cut list, links not restored.
 
 test("acts: a path outside the session's folder is said to be, in words, and a cut list says how many more are not listed", async () => {
@@ -2295,7 +2086,7 @@ test("acts: a path outside the session's folder is said to be, in words, and a c
 
 test("acts: an outside path is named safely too: hidden characters are made visible there as well", async () => {
   const { previewWords } = await acts();
-  const { PLACEHOLDER } = await import("../web/plain/composer.js");
+  const { PLACEHOLDER } = await import("../web/kit/composer.js");
   const w = previewWords({ ok: true, files: ["/tmp/x‮gpj.exe"], outside: ["/tmp/x‮gpj.exe"], added: 0, removed: 0, conversation: true });
   assert.ok(w.files[0].includes(PLACEHOLDER) && !w.files[0].includes("‮"));
   assert.match(w.files[0], /outside/i);
@@ -2350,8 +2141,8 @@ test("acts: the marker in the log says what was left, and does not claim everyth
 });
 
 test("acts: a rewind asks with the file list it showed, and a changed list is asked about again, never sent again by itself", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
-  const main = code("main.js");
+  const view = code("session.js");
+  const main = pageCode();
   assert.match(view, /expect:/, "the list the question showed goes with the request");
   assert.match(main, /expect/, "and the page's action passes it to the store");
   assert.match(view, /\.changed\b/, "the changed list from the server is the new question");
@@ -2520,7 +2311,7 @@ test("acts: the page's file count includes the files that were not listed", asyn
 });
 
 test("typing: a deliberate move to the request clears the 2 second wait, and every later key or focus move in a form starts it again", async () => {
-  const { createTyping, combineTyping, pageKey } = await import("../web/plain/typing.js");
+  const { createTyping, combineTyping, pageKey } = await import("../web/kit/typing.js");
   const p = fakePage();
   const message = createTyping({ form: p.form, doc: p.doc, now: p.now });
   const other = createTyping({ form: p.form, doc: p.doc, now: p.now });
@@ -2560,7 +2351,7 @@ test("typing: a deliberate move to the request clears the 2 second wait, and eve
 });
 
 test("typing: only a deliberate move to the request resets it: the page calls reset in that branch alone, after the focus has moved", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   const branch = /command === "to-request"[\s\S]*?\n      }\n?/.exec(view)?.[0] ?? "";
   assert.ok(branch, "found the branch");
   assert.match(branch, /nodes\.request\.focus\(\)[\s\S]*typing\.reset\(\)/, "after the focus has moved");
@@ -2572,8 +2363,8 @@ test("typing: only a deliberate move to the request resets it: the page calls re
 // and the rewind question's buttons below its scroll.
 // =====================================================================================================
 
-const watchMod = () => import("../web/plain/watch.js");
-const changesMod = () => import("../web/plain/changes.js");
+const watchMod = () => import("../web/kit/watch.js");
+const changesMod = () => import("../web/kit/changes.js");
 
 test("watch: a past session's held state has three answers, said in words, and never merged", async () => {
   const { heldKind, heldWords } = await watchMod();
@@ -2715,39 +2506,12 @@ test("watch: the held-resume question is a confirm step: its Yes is ignored at f
   assert.equal(words.yes, "Resume it anyway");
 });
 
-test("watch: the view builds the watching screen without a form, buttons that change anything, or a key that answers", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
-  const html = builtHtml();
-  for (const id of ["watchbar", "watch-head", "watch-words", "watch-held", "watch-read", "watch-resume", "heldq"]) assert.match(html, new RegExp(`id="${id}"`), id);
-  assert.match(html, /id="watchbar"[^>]*aria-label/, "the bar has a name");
-  assert.match(view, /watchView\(/);
-  // Rename and Fork, the message form, answers: shut while watching.
-  assert.match(view, /nodes\.rename\.hidden\s*=[^;]*watched/);
-  assert.match(view, /nodes\.fork\.hidden\s*=[^;]*watched/);
-  assert.match(view, /watched\s*\?\s*null\s*:\s*promptActMap\.get/, "no act row under a prompt while watching");
-  // The key handler gets no request while there is no live handle: y and n have nothing to answer.
-  assert.match(view, /meta\?\.handle \? state\?\.requests\[0\]/);
-  // The one place a resume is sent with `confirm`, and it is the press of Yes behind answerStep.
-  assert.equal((view.match(/confirm:\s*true/g) ?? []).length, 1, "confirm: true is written once in the view");
-  const press = /async function pressHeld[\s\S]*?\n  }\n/.exec(view)?.[0] ?? "";
-  assert.ok(press, "found pressHeld");
-  assert.match(press, /answerStep\(/);
-  assert.match(press, /confirm:\s*true/);
-  assert.ok(press.indexOf("answerStep(") < press.indexOf("confirm: true"), "after the step");
-  const main = fs.readFileSync(path.join(PLAIN, "main.js"), "utf8");
-  assert.doesNotMatch(main, /confirm:\s*true/, "main never adds it by itself");
-  assert.match(main, /confirm/, "it only passes on what the view says");
-  // No new single-key shortcut that changes anything: the keys main.js reads are the old ones.
-  assert.doesNotMatch(main, /e\.key\s*===\s*["'](w|c|d|f|x|e)["']/);
-  assert.doesNotMatch(view, /e\.key\s*===\s*["'](w|c|d)["']/);
-});
-
 test("watch: the store is the only file that calls the server, and the watch stream's token is a header and never in a URL", () => {
   const store = fs.readFileSync(path.join(ROOT, "web", "store.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
   for (const url of store.match(/`\/api\/[^`]*`|"\/api\/[^"]*"/g) ?? []) assert.doesNotMatch(url, /token/i, url);
   assert.match(store, /\/api\/past\/\$\{enc\([^)]*\)\}\/stream/);
   assert.match(store, /changes\/file\?path=/);
-  for (const file of fs.readdirSync(PLAIN).filter((f) => f.endsWith(".js"))) assert.doesNotMatch(code(file), /X-Cairn-Token/, `${file} never touches the token`);
+  for (const dir of CLIENT_DIRS) for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) assert.doesNotMatch(strippedAt(path.join(dir, f)), /X-Cairn-Token/, `${path.relative(ROOT, path.join(dir, f))} never touches the token`);
 });
 
 // ---- the changes view ---------------------------------------------------------------------------------------------
@@ -2840,51 +2604,7 @@ test("changes: a diff's lines are told apart by a +/- column, and the lines befo
   assert.match(moreRowsWords(DIFF_CHUNK + 5000), /not shown/);
 });
 
-test("changes: the panel is read only, asks the store for the lists on open and on Refresh, and never on a timer", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
-  const html = builtHtml();
-  for (const id of ["changes", "changes-open", "changes-refresh", "changes-close", "changes-basis", "changes-summary", "changes-list", "changes-diff"]) assert.match(html, new RegExp(`id="${id}"`), id);
-  assert.match(html, /id="changes-open"[^>]*type="button"/);
-  assert.match(html, /id="changes-refresh"[^>]*type="button"/);
-  assert.match(view, /actions\.changes\(/);
-  assert.match(view, /actions\.changeFile\(/);
-  assert.match(view, /fileRow\(/);
-  assert.match(view, /diffRows\(/);
-  assert.match(view, /basisWords\(/);
-  // The end marker is a comment, so the section is cut from the raw source and its comments are taken out after.
-  const raw = fs.readFileSync(path.join(ROOT, "web", "kit", "session.js"), "utf8"); // The session view moved to the kit
-  const panel = (/function openChanges[\s\S]*?\n  \/\/ -- end of changes/.exec(raw)?.[0] ?? "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
-  assert.ok(panel, "found the changes section");
-  assert.doesNotMatch(panel, /setInterval|setTimeout\(\s*\w+,\s*\d{4,}/, "no polling");
-  assert.doesNotMatch(panel, /keydown|e\.key|\.key ===/, "no key of its own changes anything");
-  const main = fs.readFileSync(path.join(PLAIN, "main.js"), "utf8");
-  assert.match(main, /store\.commands\.changes\(/);
-  assert.match(main, /store\.commands\.changeFile\(/);
-  assert.doesNotMatch(view, /innerHTML|insertAdjacentHTML|outerHTML/);
-});
-
 // ---- the rewind question: its buttons are outside its scroll ----------------------------------------------------------------------------
-
-test("acts: the rewind question has a scrolling body and a footer for its buttons, as the tool request has, and no sticky bar", () => {
-  const css = fs.readFileSync(path.join(PLAIN, "style.css"), "utf8");
-  const view = (code("view.js") + code("../kit/session.js"));
-  assert.match(css, /\.rewindq\s+\.rwbody\s*\{[^}]*overflow(-y)?:\s*auto/, "what is long scrolls in the body");
-  assert.match(css, /\.rewindq\s+\.rwactions\s*\{[^}]*flex:\s*0 0 auto/, "the choices' actions are a footer that is never scrolled away");
-  assert.match(css, /\.rewindq\s*\{[^}]*display:\s*flex[^}]*flex-direction:\s*column/s, "a column: body above footer");
-  assert.match(css, /\.actspanel:has\(\.rewindq:not\(\[hidden\]\)\)\s*\{[^}]*display:\s*flex/s, "the panel keeps the question inside its cap");
-  assert.doesNotMatch(css, /position:\s*sticky/);
-  // The question opens at the top of its body: its heading and files first.
-  assert.match(view, /class:\s*"rwbody"/);
-  assert.match(view, /rwbody[\s\S]{0,200}scrollTop\s*=\s*0|scrollTop\s*=\s*0[\s\S]{0,200}rwbody/);
-  // The choices are not in the scrolling part: they sit between it and the buttons, so a person sees that there is a choice, and what
-  // it is, as the question opens. Tab order is the choices, then the confirm, then Cancel (the safe answer, which has the focus first).
-  const draw = /function drawRewind\(\)[\s\S]*?\n  }\n/.exec(view)?.[0] ?? "";
-  assert.match(draw, /el\("div",\s*\{\s*class:\s*"rwactions"\s*\},\s*confirm,\s*cancel\)/, "the confirm comes before Cancel, in the page and on screen");
-  assert.match(draw, /box\.append\(body,\s*group,\s*el\("div",\s*\{\s*class:\s*"rwactions"/, "body, then the choices, then the footer");
-  assert.doesNotMatch(draw, /body\.append\(group/, "the choices are not in the scrolling body");
-  assert.match(draw, /aria-describedby[^;]*rewind-choices-legend/, "Cancel's description points at the choice, for a screen reader that is on it");
-  assert.match(css, /\.rewindq\s+fieldset\.rwchoices\s*\{[^}]*flex:\s*0 0 auto/, "the choices are never scrolled away or squeezed out");
-});
 
 test("watch: nothing that acts on a session is reachable while one is watched or while a watch is opening", async () => {
   const { mayDrive } = await watchMod();
@@ -2896,20 +2616,9 @@ test("watch: nothing that acts on a session is reachable while one is watched or
     assert.ok(r.why && r.why.length > 20, "and says why");
   }
   // The view uses it for every control that acts: rename, fork, rewind, the message form, and the answers.
-  const view = (code("view.js") + code("../kit/session.js"));
+  const view = code("session.js");
   assert.match(view, /mayDrive\(/, "the view asks");
   assert.match(view, /watched\s*=\s*watch\s*!==\s*null\s*\|\|\s*!mayDrive\(meta\)\.ok/, "watched also holds while a watch is opening");
-});
-
-test("watch: the watch bar has a way back to the list next to Read and Resume, in words", () => {
-  const html = builtHtml();
-  const bar = /<[^>]*id="watchbar"[\s\S]*?<\/section>|<[^>]*id="watchbar"[\s\S]*?<\/div>\s*<\/div>/.exec(html)?.[0] ?? "";
-  assert.match(bar, /id="watch-read"/);
-  assert.match(bar, /id="watch-resume"/);
-  assert.match(bar, /id="watch-back"[^>]*>\s*Back to all sessions\s*</, "a control with those words");
-  const view = (code("view.js") + code("../kit/session.js"));
-  assert.match(view, /watchBack\.hidden\s*=\s*!watch\.offers\.back/);
-  assert.match(view, /watchBack\.addEventListener\("click",\s*\(\)\s*=>\s*actions\.navigate\("\/"\)\)/, "it goes to the list");
 });
 
 // ---- a conditional null handed to append() is the text "null" ------------------------------------------------------------------------------
@@ -2956,25 +2665,16 @@ function nullableInsertions(src) {
   return found;
 }
 
-test("web/plain: no append(), prepend(), after(), before() or replaceChildren() is handed a value that can be null, undefined or false (it would be shown as text)", () => {
+test("the client: no append(), prepend(), after(), before() or replaceChildren() is handed a value that can be null, undefined or false (it would be shown as text)", () => {
   // The scan is of the code of every client file. It would have caught `li.append(open, when, held ? el(...) : null)`.
   assert.deepEqual(nullableInsertions('li.append(open, el("span", {}), held ? el("span", { text: held.text }) : null);'), ['append(held ? elGS : null)'], "the scan finds the bug it is for");
   assert.deepEqual(nullableInsertions("a.append(x && el(\"b\")); b.before(c ?? null);").length, 2);
   assert.deepEqual(nullableInsertions('ul.append(cond ? el("a") : el("b"), ...rows);'), [], "a choice between two nodes is fine");
   assert.deepEqual(nullableInsertions('ul.append(el("li", {}, kid ? el("b") : null));'), [], "inside el() a null is dropped by el");
   const bad = [];
-  for (const file of fs.readdirSync(PLAIN).filter((f) => f.endsWith(".js"))) for (const hit of nullableInsertions(code(file))) bad.push(`${file}: ${hit}`);
-  // And every file of the kit, which builds the session's parts.
-  for (const file of fs.readdirSync(path.join(ROOT, "web", "kit")).filter((f) => f.endsWith(".js"))) for (const hit of nullableInsertions(code(`../kit/${file}`))) bad.push(`kit/${file}: ${hit}`);
+  // Every file of the kit, which builds the session's parts, and of each theme.
+  for (const dir of CLIENT_DIRS) for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) for (const hit of nullableInsertions(strippedAt(path.join(dir, f)))) bad.push(`${path.relative(path.join(ROOT, "web"), path.join(dir, f))}: ${hit}`);
   assert.deepEqual(bad, []);
-});
-
-test("sessions: a row that is live, or not held, has no text node reading null", () => {
-  const view = (code("view.js") + code("../kit/session.js"));
-  const row = /function makeRow\(r\)[\s\S]*?const acts = /.exec(view)?.[0] ?? "";
-  assert.ok(row, "found makeRow");
-  assert.doesNotMatch(row, /\.append\([^;]*:\s*null\)/);
-  assert.match(row, /put\(li,|el\("span", \{ class: "held"/);
 });
 
 test("displayName: invisible and bidi formatting characters are all made visible", () => {
@@ -2987,198 +2687,18 @@ test("displayName: invisible and bidi formatting characters are all made visible
 });
 
 // ======================================================================================================
-// All projects, always there. The list of projects and sessions is a sidebar beside the open session.
-// These tests build the real page (index.html, view.js) on a small stand-in for a browser (test/fake-dom.js) and look at what
-// it shows: which projects and rows there are, which is marked, what a row says, where the focus is.
+// All projects, always there: what the list of projects and sessions says about each row, and the store behind it.
 // ======================================================================================================
 
-import { loadPage, shown } from "./fake-dom.js";
-import { inspect as e2Inspect } from "node:util";
-/** Node identity, said briefly when it fails (an assertion that prints two whole pages takes minutes). */
-const sameNode = (a, b, msg = "") => assert.ok(a === b, `${msg} (got ${e2Inspect(a)}, wanted ${e2Inspect(b)})`);
-const notSameNode = (a, b, msg = "") => assert.ok(a !== b, `${msg} (both ${e2Inspect(a)})`);
-
-import { createStore } from "../web/store.js";
+import { shown } from "./fake-dom.js";
 
 const E2_HOUR = 60 * 60 * 1000;
 const sid = (n) => `bbbbbbbb-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const e2Past = (n, cwd, hoursAgo, extra = {}) => ({ sessionId: sid(n), cwd, title: `${cwd.split("/").pop()} ${n}`, updatedAt: new Date(Date.now() - hoursAgo * E2_HOUR).toISOString(), startedIn: null, liveId: null, ...extra });
 const e2Live = (id, cwd, extra = {}) => ({ id, sessionId: null, title: `live in ${cwd.split("/").pop()}`, cwd, phase: "working", mode: "default", model: "haiku", effort: null, waiting: 0, ended: false, ...extra });
-const e2Meta = (extra = {}) => ({ handle: null, reading: null, watching: false, watchOpening: null, watchOver: null, connection: "none", note: null, attempt: 0, capabilities: { modes: ["default"], models: [{ id: "haiku", label: "Haiku" }] }, sessionCommands: null, sessions: [], past: [], pastLoading: false, pastError: null, notice: null, error: null, ...extra });
-const e2State = (extra = {}) => ({ ...initialState({}), ...extra });
-const ev = (key, target, extra = {}) => ({ key, code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, target, defaultPrevented: false, preventDefault() {}, ...extra });
 
-/** The real page, built by the real view, with every action recorded. `answers` gives what an action resolves to. */
-let pageNow = null; // one page is installed at a time: a second one in a test takes the first one's place
-async function builtPage(t, { narrow = false, answers = {} } = {}) {
-  pageNow?.uninstall();
-  const page = loadPage(fs.readFileSync(path.join(PLAIN, "index.html"), "utf8"));
-  pageNow = page.install();
-  page.setNarrow(narrow);
-  t.after(() => {
-    if (pageNow !== page) return;
-    page.uninstall();
-    pageNow = null;
-  });
-  const { createView } = await import("../web/plain/view.js");
-  const calls = [];
-  const actions = new Proxy({}, {
-    get: (_, name) => (...args) => {
-      calls.push([name, ...args]);
-      const a = answers[name];
-      return typeof a === "function" ? a(...args) : Promise.resolve(a ?? { ok: true });
-    },
-  });
-  const view = createView(actions);
-  const $ = page.$;
-  const sidebar = $("sidebar");
-  const groups = () => [...$("groups").querySelectorAll("section.group")];
-  const groupName = (g) => g.querySelector("span.gname").textContent;
-  const rowTitles = (g) => g.querySelectorAll("a.open").map((a) => a.textContent);
-  const rowOf = (title) => $("groups").querySelectorAll("li.srow").find((li) => li.querySelector("a.open").textContent === title) ?? null;
-  return { page, view, calls, $, sidebar, groups, groupName, rowTitles, rowOf, doc: page.document };
-}
-
-test("sidebar: every project, beside the open session", async (t) => {
-  // T4. Sessions in three folders; the one open is a live session in beta.
-  const p = await builtPage(t);
-  const past = [e2Past(1, "/work/alpha", 1), e2Past(2, "/work/alpha", 5), e2Past(3, "/work/beta", 30, { liveId: "LB" }), e2Past(4, "/work/gamma", 3)];
-  const sessions = [e2Live("LB", "/work/beta", { sessionId: sid(3) })];
-  p.view.update(e2State({ cwd: "/work/beta", title: "beta 3", phase: "working" }), e2Meta({ handle: "LB", connection: "live", sessions, past }));
-
-  assert.ok(shown(p.$("session")), "the open session is shown");
-  assert.ok(shown(p.sidebar), "and the list beside it");
-  assert.ok(!shown(p.$("start")), "the page with no session is not");
-  assert.ok(!p.$("session").contains(p.sidebar) && !p.sidebar.contains(p.$("session")), "the list is beside the session, not in it");
-
-  const gs = p.groups();
-  assert.deepEqual(gs.map(p.groupName), ["beta", "alpha", "gamma"], "every project that has sessions, the most recently active first (one that is running now first)");
-  assert.deepEqual(gs.map(p.rowTitles), [["beta 3"], ["alpha 1", "alpha 2"], ["gamma 4"]], "each with its sessions under it");
-
-  const marked = p.sidebar.querySelectorAll("[aria-current]");
-  assert.equal(marked.length, 1, "one session is marked as the one open");
-  assert.equal(marked[0].textContent, "beta 3");
-  const row = marked[0].closest("li");
-  assert.ok(row.classList.contains("current"), "its row looks different, too");
-  sameNode(marked[0].closest("section").querySelector("span.gname").textContent, "beta", "under its own project");
-  assert.match(p.page.text(row), /Showing/, "and says so in words");
-  assert.match(p.page.text(row), /Working/, "it says what it is doing");
-  assert.doesNotMatch(p.page.text(p.sidebar), /\bnull\b|\bundefined\b|\[object/, "nothing on the list reads null");
-
-  // Reading a past session marks that one instead.
-  p.view.update(e2State({ cwd: "/work/gamma", title: "gamma 4" }), e2Meta({ reading: sid(4), connection: "past", sessions, past }));
-  const now = p.sidebar.querySelectorAll("[aria-current]");
-  assert.deepEqual(now.map((a) => a.textContent), ["gamma 4"]);
-  assert.ok(shown(p.sidebar) && shown(p.$("session")));
-});
-
-test("sidebar: a session that needs you says so", async (t) => {
-  // T6. Session A is open and the cursor is in its message box; session B, in another project, starts waiting on the user.
-  // The store keeps the live list current while a session is open; one refresh later B's row says so, and the cursor has not moved.
-  const p = await builtPage(t);
-  const stateA = e2State({ cwd: "/work/alpha", title: "the open one", phase: "working" });
-  let live = [e2Live("LA", "/work/alpha", { title: "the open one" }), e2Live("LB", "/work/beta", { title: "the other one" })];
-  const fetchFn = async (url) => {
-    const u = String(url);
-    const body = u.startsWith("/api/sessions") ? live : u.startsWith("/api/past") ? [] : u.startsWith("/api/capabilities") ? { modes: ["default"], models: [] } : null;
-    return { ok: body !== null, status: body ? 200 : 404, json: async () => structuredClone(body) };
-  };
-  class Source {
-    constructor() {
-      this.on = {};
-      setImmediate(() => this.on.state?.forEach((f) => f({ data: JSON.stringify(stateA), lastEventId: "0" })));
-    }
-    addEventListener(type, fn) { (this.on[type] ??= []).push(fn); }
-    close() {}
-  }
-  const timers = [];
-  const store = createStore({ fetch: fetchFn, EventSource: Source, token: "tok", setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].fn = null; } });
-  t.after(() => store.close());
-  store.subscribe((s) => p.view.update(s, store.meta.get()));
-  store.meta.subscribe((m) => p.view.update(store.getState(), m));
-
-  store.meta.attach("LA");
-  await settle();
-  await Promise.all([store.meta.refreshSessions(), store.meta.refreshPast()]);
-  const stop = store.meta.keepSessionsCurrent();
-  assert.equal(typeof stop, "function");
-
-  const box = p.$("prompt");
-  sameNode(p.doc.activeElement, box, "the open session's message box has the cursor");
-  box.value = "half a thought";
-  const focusMoves = p.doc.focusLog.length;
-  const other = () => p.rowOf("the other one");
-  assert.match(p.page.text(other()), /Working/, "the other session's row says what it is doing");
-
-  live = [live[0], { ...live[1], phase: "waiting", waiting: 1 }];
-  const due = timers.filter((x) => x.fn);
-  assert.equal(due.length, 1, "one refresh is waiting");
-  assert.ok(due[0].ms > 0 && due[0].ms <= 3000, "and it comes within a few seconds");
-  const refresh = due[0].fn;
-  due[0].fn = null; // it has run
-  refresh();
-  await settle();
-  await settle();
-
-  const said = other().querySelector(".rphase");
-  assert.ok(said, "a live row has its phase as words of its own");
-  assert.match(said.textContent, /^Waiting on you/);
-  assert.equal(said.dataset.phase, "waiting", "and is marked so it can be seen from across the room");
-  assert.match(p.page.text(p.rowOf("the open one")), /Working/, "the open one still says Working");
-  sameNode(p.doc.activeElement, box, "the cursor is still in the message box");
-  assert.equal(p.doc.focusLog.length, focusMoves, "nothing was given the focus");
-  assert.equal(box.value, "half a thought", "and nothing typed was touched");
-  assert.ok(timers.filter((x) => x.fn).length >= 1, "it keeps refreshing");
-
-  stop();
-  assert.equal(timers.filter((x) => x.fn).length, 0, "until it is told to stop");
-});
-
-test("sidebar: new session in a known project", async (t) => {
-  // T7. Each project has a New session button; pressed, a session starts in that folder and no path is typed.
-  const p = await builtPage(t, { answers: { start: () => new Promise(() => {}) } });
-  const past = [e2Past(1, "/work/alpha", 1), e2Past(2, "/work/beta", 2)];
-  p.view.update(e2State(), e2Meta({ sessions: [], past }));
-  assert.ok(shown(p.$("start")), "with no session open, the right side is the page that says so");
-  assert.match(p.page.text(p.$("start")), /No session is open/);
-  assert.ok(shown(p.$("cwd")) && p.$("start").contains(p.$("cwd")), "and offers the folder box for a project cairn has not seen");
-
-  const beta = p.groups().find((g) => p.groupName(g) === "beta");
-  const button = beta.querySelector("button.newhere");
-  assert.ok(button, "the project has a New session button");
-  assert.equal(button.textContent, "New session");
-  assert.match(button.getAttribute("aria-label"), /New session in beta/, "named for its project");
-  assert.equal(button.type, "button");
-  button.click();
-  assert.deepEqual(p.calls.filter((c) => c[0] === "start"), [["start", "/work/beta"]], "it starts a session in that folder");
-  assert.equal(p.$("cwd").value, "", "with nothing typed");
-
-  // With a session open, every project still has one, and the folder box is in the list.
-  const p2 = await builtPage(t, { answers: { start: () => new Promise(() => {}) } });
-  p2.view.update(e2State({ cwd: "/work/alpha", phase: "finished" }), e2Meta({ handle: "LA", connection: "live", sessions: [e2Live("LA", "/work/alpha", { phase: "finished" })], past }));
-  const b2 = p2.groups().find((g) => p2.groupName(g) === "beta").querySelector("button.newhere");
-  b2.click();
-  assert.deepEqual(p2.calls.filter((c) => c[0] === "start"), [["start", "/work/beta"]]);
-  assert.ok(p2.sidebar.contains(p2.$("cwd")) && shown(p2.$("cwd")), "beside a session, the folder box is in the list");
-
-  // Through the store, the folder is the one sent, and nothing else.
-  const sent = [];
-  const store = createStore({
-    fetch: async (url, init = {}) => {
-      sent.push({ url: String(url), method: init.method ?? "GET", body: init.body ? JSON.parse(init.body) : null });
-      return { ok: true, status: 200, json: async () => ({ id: "NEW" }) };
-    },
-    EventSource: class { addEventListener() {} close() {} },
-    token: "tok",
-  });
-  t.after(() => store.close());
-  const r = await store.commands.start({ cwd: p.calls.find((c) => c[0] === "start")[1] });
-  assert.equal(r.ok, true);
-  assert.deepEqual(sent.filter((s) => s.method === "POST"), [{ url: "/api/sessions", method: "POST", body: { cwd: "/work/beta" } }]);
-});
-
-test("sidebar: the list is beside a past session and a watched one too, and a session's row says what it is doing in words", async () => {
-  const S = await import("../web/plain/sessions.js");
+test("portfolio: a session's row says what it is doing in words", async () => {
+  const S = await import("../web/kit/portfolio.js");
   const [w] = S.sessionRows({ live: [e2Live("L1", "/w/a", { phase: "waiting", waiting: 2 })], past: [] });
   assert.deepEqual(S.rowStatus(w, Date.now()), { phase: "Waiting on you (2 requests waiting)", kind: "waiting", when: "" });
   const [k] = S.sessionRows({ live: [e2Live("L1", "/w/a", { phase: "working" })], past: [] });
@@ -3188,384 +2708,4 @@ test("sidebar: the list is beside a past session and a watched one too, and a se
   assert.deepEqual([S.rowStatus(e).phase, S.rowStatus(e).kind], ["Ended", "ended"]);
   const [pp] = S.sessionRows({ live: [], past: [e2Past(1, "/w/a", 2)] });
   assert.deepEqual(S.rowStatus(pp, Date.now()), { phase: null, kind: null, when: "last active 2 hours ago" });
-});
-
-test("sidebar: it folds away behind one button and one key, and in a narrow window it is folded while a session is open", async (t) => {
-  const S = await import("../web/plain/sessions.js");
-  const chord = (extra = {}) => ev("S", null, { code: "KeyS", ctrlKey: true, shiftKey: true, ...extra });
-  assert.equal(S.foldKey(chord()), "fold");
-  assert.equal(S.foldKey(chord({ key: "s" })), "fold");
-  for (const extra of [{ metaKey: true }, { altKey: true }, { repeat: true }, { isComposing: true }, { shiftKey: false }, { ctrlKey: false }]) assert.equal(S.foldKey(chord(extra)), null, JSON.stringify(extra));
-  assert.equal(S.foldKey(ev("s", null)), null, "a plain s is not it");
-
-  // Wide: the list is there; the key and the button fold it and bring it back, and the button says which.
-  const p = await builtPage(t);
-  const sessions = [e2Live("LA", "/work/alpha"), e2Live("LB", "/work/beta")];
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  const toggle = p.$("sidebar-toggle");
-  assert.ok(toggle && shown(toggle), "one button, always on screen");
-  assert.equal(toggle.getAttribute("aria-controls"), "sidebar");
-  assert.equal(toggle.getAttribute("aria-expanded"), "true");
-  const box = p.$("prompt");
-  sameNode(p.doc.activeElement, box);
-  assert.equal(p.view.sidebarKey(chord({ target: box })), true, "the key works from the message box");
-  assert.ok(!shown(p.sidebar), "folded");
-  assert.equal(toggle.getAttribute("aria-expanded"), "false");
-  sameNode(p.doc.activeElement, box, "folding from the box leaves the cursor there");
-  assert.equal(p.view.sidebarKey(chord({ target: box })), true);
-  assert.ok(shown(p.sidebar), "back");
-  sameNode(p.doc.activeElement, box, "and the cursor still has not moved");
-  toggle.click();
-  assert.ok(!shown(p.sidebar), "the button folds it");
-  toggle.click();
-  assert.ok(shown(p.sidebar), "and brings it back");
-  // Folding it while the focus is in it puts the focus back in the session, not nowhere.
-  p.rowOf("live in beta").querySelector("a.open").focus();
-  p.view.sidebarKey(chord({ target: p.doc.activeElement }));
-  assert.ok(!shown(p.sidebar));
-  sameNode(p.doc.activeElement, box);
-
-  // Narrow: folded while a session is open; s brings it and goes to the open session's row; choosing a session folds it again.
-  const n = await builtPage(t, { narrow: true });
-  n.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  assert.ok(!shown(n.sidebar), "a narrow window gives the session the room");
-  assert.equal(n.$("sidebar-toggle").getAttribute("aria-expanded"), "false");
-  assert.equal(n.view.screenKey(ev("s", n.doc.body), false), true, "s goes to the list");
-  assert.ok(shown(n.sidebar), "which unfolds");
-  sameNode(n.doc.activeElement, n.rowOf("live in alpha").querySelector("a.open"), "on the open session's own row");
-  const link = n.rowOf("live in beta").querySelector("a.open");
-  link.focus();
-  link.click();
-  assert.deepEqual(n.calls.filter((c) => c[0] === "navigate"), [["navigate", "/?s=LB"]], "choosing a session goes to it");
-  n.view.update(e2State({ cwd: "/work/beta", phase: "working" }), e2Meta({ handle: "LB", connection: "live", sessions }));
-  assert.ok(!shown(n.sidebar), "and the list folds away again");
-  sameNode(n.doc.activeElement, n.$("prompt"), "the cursor is in the chosen session's message box");
-
-  // With no session open the list is shown, narrow or not: there is nothing else to show.
-  n.view.update(e2State(), e2Meta({ sessions }));
-  assert.ok(shown(n.sidebar) && shown(n.$("start")));
-});
-
-test("sidebar: the list's keys work in it beside a session, and the session's keys outside it", async (t) => {
-  const p = await builtPage(t);
-  const sessions = [e2Live("LA", "/work/alpha"), e2Live("LB", "/work/beta"), e2Live("LC", "/work/gamma")];
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  const links = () => p.$("groups").querySelectorAll("a.open");
-  // From the session (the log), the list's keys are not the list's: / is the message box's, ArrowDown scrolls.
-  const log = p.$("log");
-  assert.equal(p.view.listKey(ev("ArrowDown", log), false), false);
-  assert.equal(p.view.listKey(ev("/", log), false), false);
-  assert.equal(p.view.listKey(ev("n", log), false), false);
-  // s goes to the list; there the same keys as ever.
-  p.view.screenKey(ev("s", log), false);
-  sameNode(p.doc.activeElement, p.rowOf("live in alpha").querySelector("a.open"));
-  assert.equal(p.view.listKey(ev("ArrowDown", p.doc.activeElement), false), true);
-  sameNode(p.doc.activeElement, links()[1]);
-  assert.equal(p.view.listKey(ev("j", p.doc.activeElement), false), true);
-  sameNode(p.doc.activeElement, links()[2]);
-  assert.equal(p.view.listKey(ev("Home", p.doc.activeElement), false), true);
-  sameNode(p.doc.activeElement, links()[0]);
-  assert.equal(p.view.listKey(ev("End", p.doc.activeElement), false), true);
-  sameNode(p.doc.activeElement, links()[2]);
-  assert.equal(p.view.listKey(ev("/", p.doc.activeElement), false), true);
-  sameNode(p.doc.activeElement, p.$("filter"), "/ in the list is the filter");
-  assert.equal(p.view.listKey(ev("ArrowDown", p.$("filter")), true), true);
-  assert.equal(p.view.listKey(ev("n", p.doc.activeElement), false), true);
-  sameNode(p.doc.activeElement, p.$("cwd"), "n is the folder box, which is in the list beside a session");
-  assert.ok(p.sidebar.contains(p.$("cwd")));
-  // Ctrl+/ reaches the filter from anywhere, the message box too (a deliberate chord; nothing does it by itself).
-  assert.equal(p.view.listKey(ev("/", p.$("prompt"), { ctrlKey: true }), true), true);
-  sameNode(p.doc.activeElement, p.$("filter"));
-  // Enter on a row opens it. (Down from the filter is the first row, here the open session's own; j goes on to the next.)
-  p.view.listKey(ev("ArrowDown", p.$("filter")), true);
-  p.view.listKey(ev("j", p.doc.activeElement), false);
-  const at = p.doc.activeElement;
-  assert.equal(p.view.listKey(ev("Enter", at), false), true);
-  assert.equal(p.calls.filter((c) => c[0] === "navigate").at(-1)[1], at.href, "Enter opens the row it is on");
-
-  // With a plain tool request waiting, n in the list is still the folder box (fix round: y and n never answer from the list).
-  const request = { requestId: "q1", type: "tool", tool: "Bash", input: { command: "ls" }, suggestions: [] };
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "waiting", requests: [request] }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  p.rowOf("live in beta").querySelector("a.open").focus();
-  assert.equal(p.view.listKey(ev("n", p.doc.activeElement), false), true, "the folder box, as the hint says");
-  sameNode(p.doc.activeElement, p.$("cwd"));
-});
-
-test("sidebar: the fold key and the way to the list are in the key list and in the page's key hints; the old link to the first screen is gone", () => {
-  const main = fs.readFileSync(path.join(PLAIN, "main.js"), "utf8");
-  const head = main.slice(0, main.indexOf("import "));
-  assert.match(head, /Ctrl\+Shift\+S/, "main.js's key list names the fold key");
-  assert.match(head, /\bs\b[^\n]*list/i);
-  const html = fs.readFileSync(path.join(PLAIN, "index.html"), "utf8");
-  assert.match(html, /<kbd>Ctrl<\/kbd>\+<kbd>Shift<\/kbd>\+<kbd>S<\/kbd>/, "the page's key hints name it");
-  assert.match(html, /id="sidebar-toggle"[^>]*aria-keyshortcuts="Control\+Shift\+S"|aria-keyshortcuts="Control\+Shift\+S"[^>]*id="sidebar-toggle"/);
-  assert.doesNotMatch(html, /id="all"/, "the session no longer has a link back to a separate list");
-  assert.doesNotMatch(fs.readFileSync(path.join(PLAIN, "style.css"), "utf8"), /position:\s*sticky/);
-});
-
-test("sidebar: choosing another session only follows it; nothing is stopped or closed on the way", async (t) => {
-  const p = await builtPage(t);
-  const sessions = [e2Live("LA", "/work/alpha"), e2Live("LB", "/work/beta")];
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  p.rowOf("live in beta").querySelector("a.open").click();
-  p.view.update(e2State({ cwd: "/work/beta", phase: "working" }), e2Meta({ handle: "LB", connection: "live", sessions }));
-  const names = p.calls.map((c) => c[0]);
-  for (const bad of ["close", "stop", "interrupt", "answer"]) assert.ok(!names.includes(bad), `${bad} was not called`);
-  assert.match(p.page.text(p.rowOf("live in alpha")), /Working/, "the one left is still listed as working");
-});
-
-test("sidebar: a session started from the folder box beside a session gets the cursor when it opens; choosing the one shown goes back to it", async (t) => {
-  const p = await builtPage(t, { narrow: true, answers: { start: () => new Promise(() => {}) } });
-  const sessions = [e2Live("LA", "/work/alpha")];
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  p.view.screenKey(ev("s", p.doc.body), false);
-  assert.ok(shown(p.sidebar));
-  // The row of the session already shown: the list folds again (narrow) and the cursor is back in the session.
-  p.doc.activeElement.click();
-  assert.ok(!shown(p.sidebar));
-  sameNode(p.doc.activeElement, p.$("prompt"));
-  assert.deepEqual(p.calls.filter((c) => c[0] === "navigate"), [], "nothing to go to");
-  // The folder box in the list starts a session, and the new one has the cursor once it is open.
-  p.view.screenKey(ev("s", p.doc.body), false);
-  p.$("cwd").focus();
-  p.$("cwd").value = "/work/new";
-  p.$("startform").dispatchEvent({ type: "submit", bubbles: true });
-  assert.deepEqual(p.calls.filter((c) => c[0] === "start"), [["start", "/work/new"]]);
-  p.view.update(e2State({ cwd: "/work/new", phase: "ready" }), e2Meta({ handle: "LN", connection: "live", sessions: [...sessions, e2Live("LN", "/work/new", { phase: "ready" })] }));
-  sameNode(p.doc.activeElement, p.$("prompt"));
-  assert.ok(!shown(p.sidebar), "and the list is folded again");
-});
-
-// ---- E2 fix round: review and keyboard walk-through findings ------------------------------------------------------------------
-
-const e2Sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const e2Tool = (extra = {}) => ({ requestId: "q1", type: "tool", tool: "Bash", input: { command: "ls" }, title: null, description: null, suggestions: [], questions: null, plan: null, agentId: null, ts: null, ...extra });
-const e2Key = (target, type = "keydown") => target.dispatchEvent({ type, bubbles: true, key: "x", target });
-
-test("sidebar fix 1: a request never takes the focus from the list's text boxes, and y typed there or after never answers", async (t) => {
-  const p = await builtPage(t);
-  const sessions = [e2Live("LA", "/work/alpha"), e2Live("LB", "/work/beta")];
-  const past = [e2Past(1, "/work/alpha", 1)];
-  const working = e2State({ cwd: "/work/alpha", phase: "working" });
-  p.view.update(working, e2Meta({ handle: "LA", connection: "live", sessions, past }));
-  for (const [name, box] of [["the filter", () => p.$("filter")], ["the folder box", () => p.$("cwd")]]) {
-    p.view.update(working, e2Meta({ handle: "LA", connection: "live", sessions, past }));
-    box().focus();
-    e2Key(box());
-    p.view.update(e2State({ cwd: "/work/alpha", phase: "waiting", requests: [e2Tool({ requestId: `q-${name}` })] }), e2Meta({ handle: "LA", connection: "live", sessions, past }));
-    sameNode(p.doc.activeElement, box(), `${name} keeps the focus when a request arrives`);
-    await e2Sleep(600);
-    assert.equal(p.view.key(ev("y", box()), true), false, `y in ${name} is a letter`);
-    sameNode(p.doc.activeElement, box());
-  }
-  assert.deepEqual(p.calls.filter((c) => c[0] === "answer"), [], "nothing was answered");
-});
-
-test("sidebar fix 1: a row's rename field is a typing place too", async (t) => {
-  const p = await builtPage(t);
-  const past = [e2Past(1, "/work/alpha", 1)];
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions: [e2Live("LA", "/work/alpha")], past }));
-  p.rowOf("alpha 1").querySelector("button.renamebtn").click();
-  const field = p.rowOf("alpha 1").querySelector("input.rowname");
-  sameNode(p.doc.activeElement, field);
-  e2Key(field);
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "waiting", requests: [e2Tool()] }), e2Meta({ handle: "LA", connection: "live", sessions: [e2Live("LA", "/work/alpha")], past }));
-  assert.equal(p.doc.activeElement.classList.contains("rowname"), true, "the request did not take the focus");
-});
-
-test("sidebar fix 2: a redraw of the list keeps the focus on the same control, with what was typed, and a button busy with its request stays disabled", async (t) => {
-  const never = () => new Promise(() => {});
-  const p = await builtPage(t, { answers: { resume: never, close: async () => ({ confirm: "A turn is still running. Closing now stops it." }) } });
-  const past = [e2Past(1, "/work/alpha", 1), e2Past(2, "/work/alpha", 2), e2Past(3, "/work/beta", 3)];
-  let n = 0;
-  const redraw = () => p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions: [e2Live("LA", "/work/alpha", { title: `live ${++n}` }), e2Live("LB", "/work/beta")], past }));
-  redraw();
-  const check = (find, what) => {
-    const before = find();
-    assert.ok(before, `${what} is there`);
-    before.focus();
-    sameNode(p.doc.activeElement, before);
-    redraw();
-    const after = find();
-    notSameNode(after, before, "the list was drawn again");
-    sameNode(p.doc.activeElement, after, `${what} still has the focus`);
-  };
-  check(() => p.rowOf("alpha 2").querySelector("button.resume"), "a row's Resume");
-  check(() => p.rowOf("live in beta").querySelector("button.closebtn"), "a row's Close");
-  check(() => p.groups().find((g) => p.groupName(g) === "beta").querySelector("button.newhere"), "a project's New session");
-  check(() => p.groups().find((g) => p.groupName(g) === "alpha").querySelector("button.continue"), "a project's Continue");
-  check(() => p.rowOf("alpha 1").querySelector("button.forkbtn"), "a row's Fork");
-
-  // Close asks a second time; the question and its focus survive a redraw.
-  p.rowOf("live in beta").querySelector("button.closebtn").click();
-  await settle();
-  sameNode(p.doc.activeElement, p.rowOf("live in beta").querySelector("button.keep"));
-  check(() => p.rowOf("live in beta").querySelector("button.keep"), "Keep it open");
-  check(() => p.rowOf("live in beta").querySelector("button.yes"), "Close it anyway");
-
-  // A rename being typed keeps its form, its words and its caret.
-  p.rowOf("alpha 1").querySelector("button.renamebtn").click();
-  const field = () => p.rowOf("alpha 1").querySelector("input.rowname");
-  field().value = "a new name";
-  field().dispatchEvent({ type: "input", bubbles: true });
-  field().setSelectionRange(2, 5, "forward");
-  redraw();
-  sameNode(p.doc.activeElement, field());
-  assert.equal(field().value, "a new name");
-  assert.deepEqual([field().selectionStart, field().selectionEnd], [2, 5]);
-  check(() => p.rowOf("alpha 1").querySelector("button.rowsave"), "Save name");
-  check(() => p.rowOf("alpha 1").querySelector("button.rowcancel"), "Cancel");
-
-  // A Resume on its way stays disabled when the list is drawn again.
-  p.rowOf("alpha 2").querySelector("button.resume").click();
-  assert.equal(p.rowOf("alpha 2").querySelector("button.resume").disabled, true);
-  redraw();
-  assert.equal(p.rowOf("alpha 2").querySelector("button.resume").disabled, true, "still on its way");
-});
-
-test("sidebar fix 2: reading the same lists again draws nothing again", async (t) => {
-  const p = await builtPage(t);
-  const past = [e2Past(1, "/work/alpha", 1)];
-  const live = [e2Live("LA", "/work/alpha")];
-  const store = createStore({
-    fetch: async (url) => ({ ok: true, status: 200, json: async () => structuredClone(String(url).startsWith("/api/past") ? past : live) }),
-    EventSource: class { addEventListener() {} close() {} },
-    token: "tok",
-  });
-  t.after(() => store.close());
-  store.meta.subscribe((m) => p.view.update(store.getState(), m));
-  await Promise.all([store.meta.refreshSessions(), store.meta.refreshPast()]);
-  const row = p.rowOf("alpha 1");
-  const link = row.querySelector("a.open");
-  link.focus();
-  const pastBefore = store.meta.get().past;
-  await Promise.all([store.meta.refreshSessions(), store.meta.refreshPast()]); // what coming back to the window does
-  assert.equal(store.meta.get().past, pastBefore, "the same past list is the same array");
-  sameNode(p.rowOf("alpha 1"), row, "the row was not drawn again");
-  sameNode(p.doc.activeElement, link);
-});
-
-test("sidebar fix 3: the open session's row says its phase in the header's words", async (t) => {
-  const p = await builtPage(t);
-  const sessions = [e2Live("LA", "/work/alpha", { phase: "finished" })];
-  for (const [turnOk, words] of [[false, "Stopped"], [true, "Finished"]]) {
-    p.view.update(e2State({ cwd: "/work/alpha", phase: "finished", turnOk }), e2Meta({ handle: "LA", connection: "live", sessions }));
-    assert.equal(p.$("phase").textContent, words);
-    assert.equal(p.rowOf("live in alpha").querySelector(".rphase").textContent, words);
-  }
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "failed", turnOk: false }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  assert.equal(p.rowOf("live in alpha").querySelector(".rphase").textContent, p.$("phase").textContent);
-  assert.equal(p.$("phase").textContent, "Stopped by an error");
-});
-
-test("sidebar fix 4: Esc in the list never stops the turn; it closes a row's question, or folds a narrow drawer back to where the cursor was", async (t) => {
-  const main = code("../kit/keys.js"); // The page's key handler moved from main.js to the kit
-  const esc = main.indexOf('if (e.key === "Escape")');
-  assert.ok(esc > 0 && main.indexOf("view.sidebarEscape(e)") > esc && main.indexOf("view.sidebarEscape(e)") < main.indexOf("escapeAction(", esc), "the page asks the list before it stops a turn");
-
-  const p = await builtPage(t, { narrow: true, answers: { close: async () => ({ confirm: "A turn is still running. Closing now stops it." }) } });
-  const sessions = [e2Live("LA", "/work/alpha"), e2Live("LB", "/work/beta")];
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  const log = p.$("log");
-  log.focus();
-  p.view.screenKey(ev("s", log), false);
-  const link = p.doc.activeElement;
-  assert.ok(p.sidebar.contains(link));
-  for (const target of [link, p.$("cwd"), p.$("refresh")]) assert.equal(p.view.sidebarEscape(ev("Escape", target)), true, "the list's own");
-  assert.ok(!shown(p.sidebar), "the narrow drawer folded");
-  sameNode(p.doc.activeElement, log, "and the cursor is back where it was");
-  assert.equal(p.view.sidebarEscape(ev("Escape", log)), false, "in the session, Esc is the session's");
-  // A row's question: Esc closes it (Keep it open) and the drawer stays.
-  p.view.screenKey(ev("s", log), false);
-  p.rowOf("live in beta").querySelector("button.closebtn").click();
-  await settle();
-  assert.equal(p.view.sidebarEscape(ev("Escape", p.doc.activeElement)), true);
-  assert.equal(p.rowOf("live in beta").querySelector("button.keep"), null, "the question is closed");
-  assert.ok(shown(p.sidebar));
-  assert.deepEqual(p.calls.filter((c) => ["stop", "close"].includes(c[0]) && c[2] === true), [], "nothing stopped or closed");
-  assert.equal(p.calls.filter((c) => c[0] === "stop").length, 0);
-});
-
-test("sidebar fix 5: y and n never answer from the list, n there is the folder box, and a narrow drawer says plainly that the shown session waits", async (t) => {
-  const p = await builtPage(t, { narrow: true });
-  const sessions = [e2Live("LA", "/work/alpha"), e2Live("LB", "/work/beta")];
-  const waiting = e2State({ cwd: "/work/alpha", phase: "waiting", requests: [e2Tool()] });
-  p.view.update(waiting, e2Meta({ handle: "LA", connection: "live", sessions }));
-  await e2Sleep(600);
-  p.view.key(ev(".", p.doc.activeElement, { ctrlKey: true }), false); // to the request: the 2 second wait is over
-  p.view.screenKey(ev("s", p.doc.activeElement), false);
-  const link = p.doc.activeElement;
-  assert.ok(p.sidebar.contains(link));
-  assert.equal(p.view.key(ev("y", link), false), false, "y on a row answers nothing");
-  assert.deepEqual(p.calls.filter((c) => c[0] === "answer"), []);
-  const say = p.$("side-waiting");
-  assert.ok(say && shown(say), "the drawer says the shown session is waiting");
-  assert.match(say.textContent, /waiting on you/i);
-  assert.match(say.textContent, /Ctrl\+Shift\+S/);
-  assert.equal(say.getAttribute("role"), "status");
-  sameNode(p.doc.activeElement, link, "and moves no focus");
-  assert.ok(shown(p.sidebar), "nor folds itself");
-  assert.equal(p.view.listKey(ev("n", link), false), true, "n is the folder box, request or not");
-  sameNode(p.doc.activeElement, p.$("cwd"));
-  // A request that arrives while the drawer is open is said too.
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), e2Meta({ handle: "LA", connection: "live", sessions }));
-  assert.ok(!shown(say));
-  p.view.update(waiting, e2Meta({ handle: "LA", connection: "live", sessions }));
-  assert.ok(shown(say));
-  sameNode(p.doc.activeElement, p.$("cwd"));
-});
-
-test("sidebar fix 6: folded, the button says how many other sessions wait on you, and names its key", async (t) => {
-  const p = await builtPage(t, { narrow: true });
-  const rail = p.$("sidebar-toggle");
-  const said = p.$("rail-say");
-  const meta = (waiting) => e2Meta({ handle: "LA", connection: "live", sessions: [e2Live("LA", "/work/alpha", { phase: "waiting", waiting: 1 }), e2Live("LB", "/work/beta", { phase: waiting ? "waiting" : "working", waiting }), e2Live("LC", "/work/gamma", { phase: "waiting", waiting: 2 })] });
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), meta(0));
-  const box = p.$("prompt");
-  sameNode(p.doc.activeElement, box);
-  const moves = p.doc.focusLog.length;
-  assert.match(rail.textContent, /Ctrl\+Shift\+S/, "the button names its key");
-  assert.match(rail.textContent, /1 waiting on you/, "the other sessions that wait, not the one shown");
-  assert.ok(rail.classList.contains("waiting"), "in the request's colours");
-  assert.equal(said.getAttribute("role"), "status");
-  assert.match(said.textContent, /1 waiting on you/);
-  p.view.update(e2State({ cwd: "/work/alpha", phase: "working" }), meta(1));
-  assert.match(rail.textContent, /2 waiting on you/);
-  assert.equal(p.doc.focusLog.length, moves, "no focus moved");
-  p.view.sidebarKey(ev("S", box, { code: "KeyS", ctrlKey: true, shiftKey: true }));
-  assert.doesNotMatch(rail.textContent, /waiting/, "shown, the list says it itself");
-});
-
-test("sidebar fix 7: Down or Enter from the filter goes to the first row, whichever row was last", async (t) => {
-  const p = await builtPage(t);
-  const sessions = [e2Live("LA", "/work/alpha"), e2Live("LB", "/work/beta"), e2Live("LC", "/work/gamma")];
-  p.view.update(e2State({ cwd: "/work/beta", phase: "working" }), e2Meta({ handle: "LB", connection: "live", sessions }));
-  const links = () => p.$("groups").querySelectorAll("a.open");
-  for (const k of ["ArrowDown", "Enter"]) {
-    links()[2].focus();
-    p.view.listKey(ev("/", links()[2]), false);
-    sameNode(p.doc.activeElement, p.$("filter"));
-    p.view.listKey(ev(k, p.$("filter")), true);
-    sameNode(p.doc.activeElement, links()[0], k);
-  }
-});
-
-test("sidebar fix: a pick that failed does not move the cursor later, and the page with no session says how to open a folded list", async (t) => {
-  const p = await builtPage(t, { answers: { start: async () => ({ ok: false, error: "no" }) } });
-  const sessions = [e2Live("LA", "/work/alpha")];
-  const past = [e2Past(1, "/work/beta", 1)];
-  p.view.update(e2State(), e2Meta({ sessions, past }));
-  assert.match(p.page.text(p.$("start")), /list/);
-  p.view.sidebarKey(ev("S", p.doc.body, { code: "KeyS", ctrlKey: true, shiftKey: true }));
-  assert.ok(!shown(p.sidebar));
-  assert.match(p.page.text(p.$("start")), /Ctrl\+Shift\+S/, "folded, it says how to bring the list back");
-  assert.doesNotMatch(p.page.text(p.$("start")), /Choose a session in the list/);
-  p.view.sidebarKey(ev("S", p.doc.body, { code: "KeyS", ctrlKey: true, shiftKey: true }));
-  p.view.update(e2State({ cwd: "/work/alpha" }), e2Meta({ handle: "LA", connection: "live", sessions, past }));
-  p.$("filter").focus();
-  p.groups().find((g) => p.groupName(g) === "beta").querySelector("button.newhere").click();
-  await settle();
-  p.$("filter").focus();
-  p.view.update(e2State({ cwd: "/work/gamma" }), e2Meta({ handle: "LX", connection: "live", sessions, past })); // some later arrival, not that pick
-  sameNode(p.doc.activeElement, p.$("filter"), "the failed pick does not take the cursor");
 });
