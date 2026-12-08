@@ -1,0 +1,64 @@
+{
+ "note": "A = first writer (SDK query held open, three delayed permission answers), B = second process that resumed A's session while A was idle, C = fresh resume afterwards.",
+ "A": {
+  "W": "f5c8eab0-b289-4ac2-b2be-0b1645fea2c0",
+  "p1": {
+   "uuid": "fde71c46-af93-4ffb-a735-0306d07d4436"
+  },
+  "p2": {
+   "uuid": "3f0d1a18-2c64-4653-95a4-fbb1f6fea0fd",
+   "reply": "alpha",
+   "titleEvents": [],
+   "streamTypesAfterB": [
+    "command_lifecycle/",
+    "command_lifecycle/",
+    "system/init",
+    "system/status",
+    "user/",
+    "assistant/",
+    "system/post_turn_summary",
+    "result/success",
+    "command_lifecycle/"
+   ]
+  }
+ },
+ "B": {
+  "W": "f5c8eab0-b289-4ac2-b2be-0b1645fea2c0",
+  "atOpen": [
+   "system/hook_started",
+   "system/hook_response",
+   "system/session_title_changed:Watch renamed elsewhere",
+   "system/commands_changed"
+  ],
+  "p": {
+   "uuid": "bf9a44a1-12ab-4fad-99e2-33d01e837071",
+   "reply": "beta",
+   "inits": [
+    "<W>"
+   ],
+   "streamTypes": [
+    "system/hook_started",
+    "system/hook_response",
+    "system/session_title_changed",
+    "system/commands_changed",
+    "command_lifecycle/",
+    "command_lifecycle/",
+    "system/init",
+    "system/status",
+    "user/",
+    "assistant/",
+    "rate_limit_event/",
+    "system/post_turn_summary",
+    "result/success",
+    "command_lifecycle/"
+   ],
+   "error": []
+  }
+ },
+ "C": {
+  "reply": "|In order, the words I was asked to reply with:\n\n1. done\n2. alpha",
+  "titleEvents": [
+   "Watch renamed elsewhere"
+  ]
+ }
+}

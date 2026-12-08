@@ -1,0 +1,1136 @@
+{
+ "note": "Outputs of the scripts that ran rename and fork (p1 = S1 rename + 3 forks + continue the original; p1b = continue a fork + rename on live sessions; p3 = rename validation, fork of an untitled session, rewind id validation). Absolute paths are replaced.",
+ "p1": {
+  "s1": "4a455426-b316-47b3-8ef2-c7da52193c52",
+  "u1": "fc0de7cc-7351-4497-83b5-cc9e964546dd",
+  "p1": {
+   "file": {
+    "exists": true,
+    "rows": 40,
+    "bad": 0,
+    "types": {
+     "session-owner": 4,
+     "derived-from": 1,
+     "api-request-route": 4,
+     "queue-operation": 2,
+     "user": 1,
+     "attachment": 13,
+     "data-flow-records": 2,
+     "last-prompt": 3,
+     "file-history-snapshot": 1,
+     "atis-latch": 3,
+     "api-request-shape": 1,
+     "api-request-blob": 2,
+     "api-request": 1,
+     "assistant": 1,
+     "system/stop_hook_summary": 1
+    },
+    "size": 417566,
+    "mtimeMs": 1796662238299.7527,
+    "sha": "a330b415d4",
+    "fileHistoryDir": null
+   },
+   "tail": [
+    {
+     "type": "session-owner",
+     "accountUuid": "<redacted>",
+     "organizationUuid": "<redacted>",
+     "via": "login",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    },
+    {
+     "type": "atis-latch",
+     "atis": "",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    },
+    {
+     "type": "api-request-route",
+     "provider": "anthropic",
+     "credential": "login",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    },
+    {
+     "parentUuid": "61c000bc-07e3-4b63-a24d-994a95593845",
+     "isSidechain": false,
+     "type": "system",
+     "subtype": "stop_hook_summary",
+     "hookCount": 1,
+     "hookInfos": [
+      {
+       "command": "${CLAUDE_PLUGIN_ROOT}/scripts/on-stop.sh",
+       "durationMs": 10
+      }
+     ],
+     "hookErrors": [],
+     "failedHookErrorIndexes": [],
+     "hookAdditionalContext": [],
+     "preventedContinuation": false,
+     "stopReason": "",
+     "hasOutput": false,
+     "level": "suggestion",
+     "timestamp": "2026-12-07T16:50:38.297Z",
+     "uuid": "12fa4d6d-8ed8-4b67-a265-0eab51f7b619",
+     "toolUseID": "f1ff87c9-c6eb-4314-8dae-106b24021e02",
+     "userType": "external",
+     "entrypoint": "claude-desktop",
+     "entrypointInherited": true,
+     "cwd": "/scratch/work",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+     "version": "2.1.337",
+     "gitBranch": "master",
+     "dataFlowOn": true
+    }
+   ],
+   "entry": {
+    "summary": "Reply with the single word: ok",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662238300,
+    "fileSize": 417566,
+    "hasCwd": true,
+    "keys": [
+     "sessionId",
+     "summary",
+     "lastModified",
+     "fileSize",
+     "customTitle",
+     "firstPrompt",
+     "gitBranch",
+     "cwd",
+     "tag",
+     "createdAt",
+     "archived"
+    ]
+   }
+  },
+  "renameBad": {
+   "unknownId": {
+    "ok": false,
+    "error": "Error: Session d191e696-24b2-413b-a528-267abe68ccda not found in project directory for /scratch/work"
+   },
+   "empty": {
+    "ok": false,
+    "error": "Error: title must be non-empty"
+   },
+   "newline": {
+    "ok": false,
+    "error": "TypeError: Cannot read properties of undefined (reading 'length')"
+   },
+   "long": {
+    "ok": false,
+    "error": "TypeError: Cannot read properties of undefined (reading 'length')"
+   },
+   "afterBad": {
+    "tail": [
+     {
+      "type": "api-request-route",
+      "provider": "anthropic",
+      "credential": "login",
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+     },
+     {
+      "parentUuid": "61c000bc-07e3-4b63-a24d-994a95593845",
+      "isSidechain": false,
+      "type": "system",
+      "subtype": "stop_hook_summary",
+      "hookCount": 1,
+      "hookInfos": [
+       {
+        "command": "${CLAUDE_PLUGIN_ROOT}/scripts/on-stop.sh",
+        "durationMs": 10
+       }
+      ],
+      "hookErrors": [],
+      "failedHookErrorIndexes": [],
+      "hookAdditionalContext": [],
+      "preventedContinuation": false,
+      "stopReason": "",
+      "hasOutput": false,
+      "level": "suggestion",
+      "timestamp": "2026-12-07T16:50:38.297Z",
+      "uuid": "12fa4d6d-8ed8-4b67-a265-0eab51f7b619",
+      "toolUseID": "f1ff87c9-c6eb-4314-8dae-106b24021e02",
+      "userType": "external",
+      "entrypoint": "claude-desktop",
+      "entrypointInherited": true,
+      "cwd": "/scratch/work",
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+      "version": "2.1.337",
+      "gitBranch": "master",
+      "dataFlowOn": true
+     },
+     {
+      "type": "custom-title",
+      "customTitle": "line one\nline two",
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+     },
+     {
+      "type": "custom-title",
+      "customTitle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+     }
+    ],
+    "entry": {
+     "summary": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "customTitle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "firstPrompt": "Reply with the single word: ok",
+     "lastModified": 1796662238742,
+     "fileSize": 418068,
+     "hasCwd": true,
+     "keys": [
+      "sessionId",
+      "summary",
+      "lastModified",
+      "fileSize",
+      "customTitle",
+      "firstPrompt",
+      "gitBranch",
+      "cwd",
+      "tag",
+      "createdAt",
+      "archived"
+     ]
+    }
+   }
+  },
+  "renameOk": {
+   "ok": false,
+   "error": "TypeError: Cannot read properties of undefined (reading 'length')"
+  },
+  "rename": {
+   "before": {
+    "exists": true,
+    "rows": 40,
+    "bad": 0,
+    "types": {
+     "session-owner": 4,
+     "derived-from": 1,
+     "api-request-route": 4,
+     "queue-operation": 2,
+     "user": 1,
+     "attachment": 13,
+     "data-flow-records": 2,
+     "last-prompt": 3,
+     "file-history-snapshot": 1,
+     "atis-latch": 3,
+     "api-request-shape": 1,
+     "api-request-blob": 2,
+     "api-request": 1,
+     "assistant": 1,
+     "system/stop_hook_summary": 1
+    },
+    "size": 417566,
+    "mtimeMs": 1796662238299.7527,
+    "sha": "a330b415d4",
+    "fileHistoryDir": null
+   },
+   "after": {
+    "exists": true,
+    "rows": 43,
+    "bad": 0,
+    "types": {
+     "session-owner": 4,
+     "derived-from": 1,
+     "api-request-route": 4,
+     "queue-operation": 2,
+     "user": 1,
+     "attachment": 13,
+     "data-flow-records": 2,
+     "last-prompt": 3,
+     "file-history-snapshot": 1,
+     "atis-latch": 3,
+     "api-request-shape": 1,
+     "api-request-blob": 2,
+     "api-request": 1,
+     "assistant": 1,
+     "system/stop_hook_summary": 1,
+     "custom-title": 3
+    },
+    "size": 418176,
+    "mtimeMs": 1796662238753.0713,
+    "sha": "ab02b810b6",
+    "fileHistoryDir": null
+   },
+   "tail": [
+    {
+     "type": "custom-title",
+     "customTitle": "line one\nline two",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    },
+    {
+     "type": "custom-title",
+     "customTitle": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    },
+    {
+     "type": "custom-title",
+     "customTitle": "Spike rename one",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    }
+   ],
+   "entry": {
+    "summary": "Spike rename one",
+    "customTitle": "Spike rename one",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662238753,
+    "fileSize": 418176,
+    "hasCwd": true,
+    "keys": [
+     "sessionId",
+     "summary",
+     "lastModified",
+     "fileSize",
+     "customTitle",
+     "firstPrompt",
+     "gitBranch",
+     "cwd",
+     "tag",
+     "createdAt",
+     "archived"
+    ]
+   },
+   "liveMsgsAdded": 1,
+   "liveMsgTypes": [
+    "system/commands_changed"
+   ],
+   "getInfo": {
+    "summary": "Spike rename one",
+    "customTitle": "Spike rename one"
+   },
+   "getMessagesHasTitle": false
+  },
+  "u2": "0cd820f2-4b03-4a5b-b4a7-0cc86207d21c",
+  "afterP2": {
+   "entry": {
+    "summary": "Spike rename one",
+    "customTitle": "Spike rename one",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662244507,
+    "fileSize": 516960,
+    "hasCwd": true,
+    "keys": [
+     "sessionId",
+     "summary",
+     "lastModified",
+     "fileSize",
+     "customTitle",
+     "firstPrompt",
+     "gitBranch",
+     "cwd",
+     "tag",
+     "createdAt",
+     "archived"
+    ]
+   },
+   "tail": [
+    {
+     "type": "session-owner",
+     "accountUuid": "<redacted>",
+     "organizationUuid": "<redacted>",
+     "via": "login",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    },
+    {
+     "type": "atis-latch",
+     "atis": "",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    },
+    {
+     "type": "api-request-route",
+     "provider": "anthropic",
+     "credential": "login",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52"
+    },
+    {
+     "type": "data-flow-records",
+     "v": 1,
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+     "records": [
+      {
+       "response_id": "msg_011Chni9hLdBQirM6YyGNPT5",
+       "listed": [
+        "msg_011Chni9YckaNW3n9u2TvyuY"
+       ]
+      }
+     ]
+    },
+    {
+     "parentUuid": "a1459fd3-4093-4569-89ec-965df2b766c4",
+     "isSidechain": false,
+     "message": "<message>",
+     "apiBlockIndex": 0,
+     "requestId": "req_011Chni9hBSury38DY63SbGD",
+     "requestRef": "e1980b31-e7d1-42c9-bc2b-4c0294193f05",
+     "requestedModel": "claude-haiku-5-5",
+     "promptCacheRequested": "1h",
+     "type": "assistant",
+     "uuid": "10597f55-a9dd-4fa1-bf42-57ac3963d0cc",
+     "timestamp": "2026-12-07T16:50:43.059Z",
+     "advisorModel": "claude-opus-5-5",
+     "effort": "medium",
+     "perTurnEffort": "medium",
+     "madeBy": "model",
+     "userType": "external",
+     "entrypoint": "claude-desktop",
+     "entrypointInherited": true,
+     "cwd": "/scratch/work",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+     "version": "2.1.337",
+     "gitBranch": "master",
+     "dataFlowOn": true
+    },
+    {
+     "parentUuid": "10597f55-a9dd-4fa1-bf42-57ac3963d0cc",
+     "isSidechain": false,
+     "type": "system",
+     "subtype": "stop_hook_summary",
+     "hookCount": 1,
+     "hookInfos": [
+      {
+       "command": "${CLAUDE_PLUGIN_ROOT}/scripts/on-stop.sh",
+       "durationMs": 23
+      }
+     ],
+     "hookErrors": [],
+     "failedHookErrorIndexes": [],
+     "hookAdditionalContext": [],
+     "preventedContinuation": false,
+     "stopReason": "",
+     "hasOutput": false,
+     "level": "suggestion",
+     "timestamp": "2026-12-07T16:50:44.504Z",
+     "uuid": "3af2817a-93e4-4d0a-ac23-7b7a8f0cc8c1",
+     "toolUseID": "a67e187e-5f75-4219-b9dc-b5fb4c8e7780",
+     "userType": "external",
+     "entrypoint": "claude-desktop",
+     "entrypointInherited": true,
+     "cwd": "/scratch/work",
+     "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+     "version": "2.1.337",
+     "gitBranch": "master",
+     "dataFlowOn": true
+    }
+   ],
+   "file": {
+    "exists": true,
+    "rows": 74,
+    "bad": 0,
+    "types": {
+     "session-owner": 6,
+     "derived-from": 1,
+     "api-request-route": 6,
+     "queue-operation": 4,
+     "user": 3,
+     "attachment": 17,
+     "data-flow-records": 4,
+     "last-prompt": 5,
+     "file-history-snapshot": 2,
+     "atis-latch": 5,
+     "api-request-shape": 1,
+     "api-request-blob": 4,
+     "api-request": 3,
+     "assistant": 4,
+     "system/stop_hook_summary": 2,
+     "custom-title": 5,
+     "tools-used": 1,
+     "file-history-delta": 1
+    },
+    "size": 516960,
+    "mtimeMs": 1796662244506.8938,
+    "sha": "15664e7bd4",
+    "fileHistoryDir": null
+   },
+   "fhDir": null
+  },
+  "u3": "13ecdef1-6a5c-4d54-a9b7-35cc3dd6aaa2",
+  "afterP3": {
+   "entry": {
+    "summary": "Spike rename one",
+    "customTitle": "Spike rename one",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662248265,
+    "fileSize": 530382,
+    "hasCwd": true,
+    "keys": [
+     "sessionId",
+     "summary",
+     "lastModified",
+     "fileSize",
+     "customTitle",
+     "firstPrompt",
+     "gitBranch",
+     "cwd",
+     "tag",
+     "createdAt",
+     "archived"
+    ]
+   },
+   "file": {
+    "exists": true,
+    "rows": 91,
+    "bad": 0,
+    "types": {
+     "session-owner": 6,
+     "derived-from": 1,
+     "api-request-route": 6,
+     "queue-operation": 6,
+     "user": 5,
+     "attachment": 19,
+     "data-flow-records": 6,
+     "last-prompt": 5,
+     "file-history-snapshot": 3,
+     "atis-latch": 5,
+     "api-request-shape": 1,
+     "api-request-blob": 6,
+     "api-request": 5,
+     "assistant": 6,
+     "system/stop_hook_summary": 3,
+     "custom-title": 5,
+     "tools-used": 1,
+     "file-history-delta": 2
+    },
+    "size": 530382,
+    "mtimeMs": 1796662248265.272,
+    "sha": "0cc24e8e03",
+    "fileHistoryDir": [
+     "7735d80e3437ed30@v2"
+    ]
+   }
+  },
+  "historyS1": [
+   {
+    "type": "user",
+    "uuid": "fc0de7cc-7351-4497-83b5-cc9e964546dd",
+    "content": "text",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "assistant",
+    "uuid": "12ebea82-6780-44c9-a613-b9dda6a3316a",
+    "content": "text",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "user",
+    "uuid": "0cd820f2-4b03-4a5b-b4a7-0cc86207d21c",
+    "content": "text",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "assistant",
+    "uuid": "4ca68bbd-1538-4984-9576-5e4a5d5cfa55",
+    "content": "thinking",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "assistant",
+    "uuid": "7b13c9e0-18df-46fd-a6e4-f7ddff79dea2",
+    "content": "tool_use:Write",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "user",
+    "uuid": "4d57ec9c-1bed-47de-9435-71e8eb841913",
+    "content": "tool_result",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "assistant",
+    "uuid": "10597f55-a9dd-4fa1-bf42-57ac3963d0cc",
+    "content": "text",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "user",
+    "uuid": "13ecdef1-6a5c-4d54-a9b7-35cc3dd6aaa2",
+    "content": "text",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "assistant",
+    "uuid": "4a51cefc-ecac-4753-bd8d-16538f5cbdb0",
+    "content": "tool_use:Write",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "user",
+    "uuid": "1aa0dbab-2b00-47e6-9c7a-81e501deca38",
+    "content": "tool_result",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   {
+    "type": "assistant",
+    "uuid": "677b29f5-b062-41c2-b70a-3f500ead072d",
+    "content": "text",
+    "session_id": "4a455426-b316-47b3-8ef2-c7da52193c52"
+   }
+  ],
+  "ourUuidsInHistory": {
+   "u1": true,
+   "u2": true,
+   "u3": true
+  },
+  "lastOfTurn2": "10597f55-a9dd-4fa1-bf42-57ac3963d0cc",
+  "forks": {
+   "latest": {
+    "id": "0101e027-f390-4cef-835b-5519bcec25f4",
+    "file": {
+     "exists": true,
+     "rows": 39,
+     "bad": 0,
+     "types": {
+      "api-request-route": 1,
+      "user": 5,
+      "attachment": 19,
+      "assistant": 6,
+      "system/stop_hook_summary": 3,
+      "atis-latch": 1,
+      "tools-used": 1,
+      "data-flow-records": 1,
+      "derived-from": 1,
+      "custom-title": 1
+     },
+     "size": 355854,
+     "mtimeMs": 1796662248719.1882,
+     "sha": "ff9c639a3e",
+     "fileHistoryDir": null
+    },
+    "entry": {
+     "summary": "Spike rename one (fork)",
+     "customTitle": "Spike rename one (fork)",
+     "firstPrompt": "Reply with the single word: ok",
+     "lastModified": 1796662248719,
+     "fileSize": 355854,
+     "hasCwd": true,
+     "keys": [
+      "sessionId",
+      "summary",
+      "lastModified",
+      "fileSize",
+      "customTitle",
+      "firstPrompt",
+      "gitBranch",
+      "cwd",
+      "tag",
+      "createdAt",
+      "archived"
+     ]
+    },
+    "firstRowKeys": [
+     "type",
+     "provider",
+     "credential",
+     "sessionId"
+    ],
+    "rowSessionIds": [
+     "<own>"
+    ],
+    "forkedFromRows": [
+     {
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+      "messageUuid": "fc0de7cc-7351-4497-83b5-cc9e964546dd"
+     },
+     {
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+      "messageUuid": "c6b56994-f254-4e16-8387-7cf988e465f6"
+     }
+    ],
+    "customTitleRows": [
+     {
+      "type": "custom-title",
+      "customTitle": "Spike rename one (fork)"
+     }
+    ],
+    "historyCount": 11,
+    "historyTypes": [
+     "user",
+     "assistant",
+     "user",
+     "assistant",
+     "assistant",
+     "user",
+     "assistant",
+     "user",
+     "assistant",
+     "user",
+     "assistant"
+    ],
+    "historySharesUuidsWithS1": 0,
+    "historyPromptTexts": [
+     "Reply with the single word: ok",
+     "Use the Write tool (not Edit) to create f2.txt containing ex",
+     "tool_result",
+     "Use the Write tool (not Edit) to create f3.txt containing ex",
+     "tool_result"
+    ],
+    "snapshotRows": 0
+   },
+   "atEndOfTurn2": {
+    "id": "5e92d256-4def-4ff6-b571-f93b55f7de5b",
+    "file": {
+     "exists": true,
+     "rows": 31,
+     "bad": 0,
+     "types": {
+      "api-request-route": 1,
+      "user": 3,
+      "attachment": 17,
+      "assistant": 4,
+      "system/stop_hook_summary": 1,
+      "atis-latch": 1,
+      "tools-used": 1,
+      "data-flow-records": 1,
+      "derived-from": 1,
+      "custom-title": 1
+     },
+     "size": 346538,
+     "mtimeMs": 1796662248742.0002,
+     "sha": "ff64a2b07a",
+     "fileHistoryDir": null
+    },
+    "entry": {
+     "summary": "Spike fork B",
+     "customTitle": "Spike fork B",
+     "firstPrompt": "Reply with the single word: ok",
+     "lastModified": 1796662248742,
+     "fileSize": 346538,
+     "hasCwd": true,
+     "keys": [
+      "sessionId",
+      "summary",
+      "lastModified",
+      "fileSize",
+      "customTitle",
+      "firstPrompt",
+      "gitBranch",
+      "cwd",
+      "tag",
+      "createdAt",
+      "archived"
+     ]
+    },
+    "firstRowKeys": [
+     "type",
+     "provider",
+     "credential",
+     "sessionId"
+    ],
+    "rowSessionIds": [
+     "<own>"
+    ],
+    "forkedFromRows": [
+     {
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+      "messageUuid": "fc0de7cc-7351-4497-83b5-cc9e964546dd"
+     },
+     {
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+      "messageUuid": "c6b56994-f254-4e16-8387-7cf988e465f6"
+     }
+    ],
+    "customTitleRows": [
+     {
+      "type": "custom-title",
+      "customTitle": "Spike fork B"
+     }
+    ],
+    "historyCount": 7,
+    "historyTypes": [
+     "user",
+     "assistant",
+     "user",
+     "assistant",
+     "assistant",
+     "user",
+     "assistant"
+    ],
+    "historySharesUuidsWithS1": 0,
+    "historyPromptTexts": [
+     "Reply with the single word: ok",
+     "Use the Write tool (not Edit) to create f2.txt containing ex",
+     "tool_result"
+    ],
+    "snapshotRows": 0
+   },
+   "atUserMsg2": {
+    "id": "b6b294a9-f0eb-4a1c-9aa1-e3d2b90ba74f",
+    "file": {
+     "exists": true,
+     "rows": 23,
+     "bad": 0,
+     "types": {
+      "api-request-route": 1,
+      "user": 2,
+      "attachment": 13,
+      "assistant": 1,
+      "system/stop_hook_summary": 1,
+      "atis-latch": 1,
+      "tools-used": 1,
+      "data-flow-records": 1,
+      "derived-from": 1,
+      "custom-title": 1
+     },
+     "size": 277614,
+     "mtimeMs": 1796662248758.9468,
+     "sha": "6e0631965f",
+     "fileHistoryDir": null
+    },
+    "entry": {
+     "summary": "Spike rename one (fork)",
+     "customTitle": "Spike rename one (fork)",
+     "firstPrompt": "Reply with the single word: ok",
+     "lastModified": 1796662248759,
+     "fileSize": 277614,
+     "hasCwd": true,
+     "keys": [
+      "sessionId",
+      "summary",
+      "lastModified",
+      "fileSize",
+      "customTitle",
+      "firstPrompt",
+      "gitBranch",
+      "cwd",
+      "tag",
+      "createdAt",
+      "archived"
+     ]
+    },
+    "firstRowKeys": [
+     "type",
+     "provider",
+     "credential",
+     "sessionId"
+    ],
+    "rowSessionIds": [
+     "<own>"
+    ],
+    "forkedFromRows": [
+     {
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+      "messageUuid": "fc0de7cc-7351-4497-83b5-cc9e964546dd"
+     },
+     {
+      "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+      "messageUuid": "c6b56994-f254-4e16-8387-7cf988e465f6"
+     }
+    ],
+    "customTitleRows": [
+     {
+      "type": "custom-title",
+      "customTitle": "Spike rename one (fork)"
+     }
+    ],
+    "historyCount": 3,
+    "historyTypes": [
+     "user",
+     "assistant",
+     "user"
+    ],
+    "historySharesUuidsWithS1": 0,
+    "historyPromptTexts": [
+     "Reply with the single word: ok",
+     "Use the Write tool (not Edit) to create f2.txt containing ex"
+    ],
+    "snapshotRows": 0
+   },
+   "badId": {
+    "ok": false,
+    "error": "TelemetrySafeError: Message 53e54a4e-8b11-4cad-9378-e2228c42d3a8 not found in session 4a455426-b316-47b3-8ef2-c7da52193c52"
+   },
+   "badSession": {
+    "ok": false,
+    "error": "Error: Session c3247fce-c25e-48e3-b1cb-66613b180d84 not found in project directory for /scratch/work"
+   }
+  },
+  "originalTouched": {
+   "before": {
+    "sha": "0cc24e8e03",
+    "size": 530382,
+    "mtimeMs": 1796662248265.272,
+    "rows": 91
+   },
+   "after": {
+    "sha": "0cc24e8e03",
+    "size": 530382,
+    "mtimeMs": 1796662248265.272,
+    "rows": 91
+   },
+   "same": true
+  },
+  "listAfterForks": [
+   {
+    "id": "b6b294a9",
+    "summary": "Spike rename one (fork)",
+    "customTitle": "Spike rename one (fork)",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662248759
+   },
+   {
+    "id": "5e92d256",
+    "summary": "Spike fork B",
+    "customTitle": "Spike fork B",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662248742
+   },
+   {
+    "id": "0101e027",
+    "summary": "Spike rename one (fork)",
+    "customTitle": "Spike rename one (fork)",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662248719
+   },
+   {
+    "id": "<S1>",
+    "summary": "Spike rename one",
+    "customTitle": "Spike rename one",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662248265
+   }
+  ],
+  "p5": {
+   "reply": "f2.txt, f3.txt",
+   "file": {
+    "exists": true,
+    "rows": 100,
+    "bad": 0,
+    "types": {
+     "session-owner": 6,
+     "derived-from": 1,
+     "api-request-route": 6,
+     "queue-operation": 8,
+     "user": 6,
+     "attachment": 20,
+     "data-flow-records": 7,
+     "last-prompt": 5,
+     "file-history-snapshot": 4,
+     "atis-latch": 5,
+     "api-request-shape": 1,
+     "api-request-blob": 6,
+     "api-request": 6,
+     "assistant": 7,
+     "system/stop_hook_summary": 4,
+     "custom-title": 5,
+     "tools-used": 1,
+     "file-history-delta": 2
+    },
+    "size": 537322,
+    "mtimeMs": 1796662251088.7703,
+    "sha": "d6936337aa",
+    "fileHistoryDir": [
+     "27e531c6c349b6ca@v2",
+     "7735d80e3437ed30@v2"
+    ]
+   },
+   "entry": {
+    "summary": "Spike rename one",
+    "customTitle": "Spike rename one",
+    "firstPrompt": "Reply with the single word: ok",
+    "lastModified": 1796662251089,
+    "fileSize": 537322,
+    "hasCwd": true,
+    "keys": [
+     "sessionId",
+     "summary",
+     "lastModified",
+     "fileSize",
+     "customTitle",
+     "firstPrompt",
+     "gitBranch",
+     "cwd",
+     "tag",
+     "createdAt",
+     "archived"
+    ]
+   },
+   "forkTranscripts": {
+    "latest": {
+     "rows": 39,
+     "sha": "ff9c639a3e",
+     "same": true
+    },
+    "atEndOfTurn2": {
+     "rows": 31,
+     "sha": "ff64a2b07a",
+     "same": true
+    },
+    "atUserMsg2": {
+     "rows": 23,
+     "sha": "6e0631965f",
+     "same": true
+    }
+   }
+  }
+ },
+ "p1b": {
+  "fork": "5e92d256-4def-4ff6-b571-f93b55f7de5b",
+  "p4": {
+   "reply": "f2.txt",
+   "inits": [
+    "<fork B>"
+   ],
+   "titleEvents": [
+    {
+     "i": 2,
+     "title": "Spike fork B no dir",
+     "sinceTurnStart": false
+    }
+   ],
+   "userReplayIdx": 8,
+   "rowsBefore": 39,
+   "rowsAfter": 64,
+   "types": {
+    "api-request-route": 4,
+    "user": 4,
+    "attachment": 20,
+    "assistant": 5,
+    "system/stop_hook_summary": 2,
+    "atis-latch": 3,
+    "tools-used": 2,
+    "data-flow-records": 2,
+    "derived-from": 2,
+    "custom-title": 6,
+    "session-owner": 2,
+    "queue-operation": 2,
+    "file-history-snapshot": 1,
+    "api-request-shape": 1,
+    "api-request-blob": 5,
+    "api-request": 1,
+    "last-prompt": 1,
+    "mode": 1
+   },
+   "s1Same": true,
+   "lastMsgTypes": [
+    "command_lifecycle/",
+    "command_lifecycle/",
+    "system/init",
+    "system/status",
+    "user/",
+    "assistant/",
+    "rate_limit_event/",
+    "system/commands_changed",
+    "system/post_turn_summary",
+    "result/success",
+    "command_lifecycle/"
+   ]
+  },
+  "renameAfterTurn": "returned",
+  "afterRenameMsgs": [
+   "commands_changed"
+  ]
+ },
+ "p3": {
+  "rename": {
+   "untitledBefore": {
+    "summary": "Use the Write tool (not Edit) to overwrite notes.txt (read it first) with exactly: n2. Then reply: done."
+   },
+   "padded": {
+    "stored": "padded title",
+    "info": {
+     "summary": "padded title",
+     "customTitle": "padded title"
+    }
+   },
+   "whitespaceOnly": "THREW Error: title must be non-empty",
+   "unicode": {
+    "stored": "Plan éè — fix 🚀",
+    "info": {
+     "summary": "Plan éè — fix 🚀",
+     "customTitle": "Plan éè — fix 🚀"
+    }
+   },
+   "tab": {
+    "stored": "a\tb",
+    "info": {
+     "summary": "a\tb",
+     "customTitle": "a\tb"
+    }
+   }
+  },
+  "forkUntitled": {
+   "info": {
+    "summary": "Use the Write tool (not Edit) to create nc1.txt containing exactly: one. Then reply: done. (fork)",
+    "customTitle": "Use the Write tool (not Edit) to create nc1.txt containing exactly: one. Then reply: done. (fork)"
+   },
+   "first": {
+    "summary": "Use the Write tool (not Edit) to create nc1.txt containing exactly: one. Then reply: done."
+   },
+   "rowKeysUser": [
+    "parentUuid",
+    "isSidechain",
+    "promptId",
+    "type",
+    "message",
+    "uuid",
+    "timestamp",
+    "permissionMode",
+    "promptSource",
+    "sentAtMs",
+    "rowSource",
+    "turnOrigin",
+    "turnPromptId",
+    "turnPosition",
+    "userType",
+    "entrypoint",
+    "cwd",
+    "sessionId",
+    "version",
+    "gitBranch",
+    "dataFlowOn",
+    "forkedFrom"
+   ],
+   "forkedFrom": [
+    "sessionId",
+    "messageUuid"
+   ],
+   "derived": [
+    [
+     "type",
+     "v",
+     "sessionId",
+     "sessions"
+    ]
+   ],
+   "customTitleRow": [
+    [
+     "type",
+     "sessionId",
+     "customTitle",
+     "uuid",
+     "timestamp"
+    ]
+   ]
+  },
+  "rw": {
+   "dryToolResultUser": {
+    "ok": true,
+    "x": {
+     "canRewind": false,
+     "error": "No file checkpoint found for this message."
+    }
+   },
+   "dryAssistant": {
+    "ok": true,
+    "x": {
+     "canRewind": false,
+     "error": "No file checkpoint found for this message."
+    }
+   },
+   "realUnknown": {
+    "ok": false,
+    "error": "No file checkpoint found for this message."
+   },
+   "dryEmptyString": {
+    "ok": true,
+    "x": {
+     "canRewind": false,
+     "error": "No file checkpoint found for this message."
+    }
+   },
+   "dryNoOptions": {
+    "ok": false,
+    "error": "No file checkpoint found for this message."
+   },
+   "diskUnchanged": true
+  }
+ }
+}

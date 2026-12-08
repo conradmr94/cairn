@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>cairn</title>
+<link rel="stylesheet" href="/web/plain/style.css">
+<script type="module" src="/web/plain/main.js"></script>
+</head>
+<body>
+
+<noscript><p class="page">cairn needs JavaScript to run.</p></noscript>
+
+<div id="app" class="app">
+
+<button id="sidebar-toggle" class="rail" type="button" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+Shift+S" title="Show or hide the list of projects and sessions (Ctrl+Shift+S)">Sessions (Ctrl+Shift+S)</button>
+<p id="rail-say" class="sr" role="status"></p>
+
+<nav id="sidebar" class="sidebar" aria-labelledby="sessions-title">
+  <p id="side-waiting" class="sidewaiting" role="status" hidden></p>
+  <div class="sidescroll">
+  <h2 id="sessions-title">Projects and sessions</h2>
+  <div class="row filterrow">
+    <label for="filter">Filter</label>
+    <input id="filter" type="search" autocomplete="off" spellcheck="false" placeholder="words from the title or the folder">
+    <button id="refresh" type="button">Refresh the list</button>
+  </div>
+  <p id="list-status" class="hint" role="status"></p>
+  <div id="groups" class="groups"></div>
+  <p><button id="more" type="button" hidden></button></p>
+  <div id="side-new" class="sidenew"></div>
+  <p id="resume-note" class="hint">Each past session says whether another program has it open, when cairn can tell. Open one that is running elsewhere and cairn only watches it. Resuming one that seems to be running elsewhere asks first, because two writers can lose a turn. Where cairn cannot tell, resume only one you have finished with.</p>
+  <p class="hint keys">Keys in the list: <kbd>/</kbd> filter (<kbd>Ctrl</kbd>+<kbd>/</kbd> from anywhere, the message box too), <kbd>n</kbd> the folder box for a new session, <kbd>Down</kbd> or <kbd>j</kbd> into the list and on, <kbd>Up</kbd> or <kbd>k</kbd> back, <kbd>Home</kbd> and <kbd>End</kbd> first and last, <kbd>Enter</kbd> opens (reads a past session, or goes to a live one; the one you leave keeps running). <kbd>y</kbd> and <kbd>n</kbd> never answer a request from here; <kbd>Esc</kbd> here never stops a turn (it closes a row's question, or folds the list in a narrow window). <kbd>Tab</kbd> reaches Resume, Close, Rename and Fork for the row you are on; <kbd>Shift</kbd>+<kbd>Tab</kbd> its project's Continue and New session; <kbd>Enter</kbd> or <kbd>Space</kbd> presses one. From a session, <kbd>s</kbd> comes to this list. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> folds the list away or brings it back (in a narrow window it is folded while a session is open).</p>
+  </div>
+</nav>
+
+<main id="start" class="page" hidden>
+  <h1>cairn</h1>
+  <p class="lead"><strong>No session is open.</strong></p>
+  <p id="start-hint" class="hint">Choose a session in the list, press New session beside one of its projects, or start a session in another folder here.</p>
+  <div id="start-new" class="startnew">
+    <form id="startform">
+      <label for="cwd">Project folder (the full path)</label>
+      <div class="row">
+        <input id="cwd" name="cwd" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/path/to/your/project" required>
+        <button id="startbutton" type="submit">Start session</button>
+      </div>
+    </form>
+  </div>
+</main>
+
+<div id="session" class="session" hidden></div>
+
+</div>
+
+</body>
+</html>

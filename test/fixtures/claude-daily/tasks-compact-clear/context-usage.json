@@ -1,0 +1,247 @@
+{
+ "note": "getContextUsage({detail:'summary'}) trimmed to its numeric fields",
+ "beforeCompact": {
+  "categories": [
+   {
+    "id": "system_prompt",
+    "name": "System prompt",
+    "tokens": 3902,
+    "kind": "used"
+   },
+   {
+    "id": "system_tools",
+    "name": "System tools",
+    "tokens": 28961,
+    "kind": "used"
+   },
+   {
+    "id": "mcp_instructions",
+    "name": "MCP server instructions",
+    "tokens": 2404,
+    "kind": "used"
+   },
+   {
+    "id": "mcp_tools_deferred",
+    "name": "MCP tools (deferred)",
+    "tokens": 212261,
+    "kind": "deferred"
+   },
+   {
+    "id": "system_tools_deferred",
+    "name": "System tools (deferred)",
+    "tokens": 33055,
+    "kind": "deferred"
+   },
+   {
+    "id": "custom_agents",
+    "name": "Custom agents",
+    "tokens": 3527,
+    "kind": "used"
+   },
+   {
+    "id": "memory_files",
+    "name": "Memory files",
+    "tokens": 1647,
+    "kind": "used"
+   },
+   {
+    "id": "skills",
+    "name": "Skills",
+    "tokens": 9948,
+    "kind": "used"
+   },
+   {
+    "id": "messages",
+    "name": "Messages",
+    "tokens": 7232,
+    "kind": "used"
+   },
+   {
+    "id": "autocompact_buffer",
+    "name": "Autocompact buffer",
+    "tokens": 33000,
+    "kind": "buffer"
+   },
+   {
+    "id": "free_space",
+    "name": "Free space",
+    "tokens": 309379,
+    "kind": "free"
+   }
+  ],
+  "totalTokens": 57621,
+  "maxTokens": 400000,
+  "rawMaxTokens": 400000,
+  "percentage": 14,
+  "model": "claude-haiku-5-5",
+  "autoCompactThreshold": 367000,
+  "isAutoCompactEnabled": true,
+  "apiUsage": {
+   "input_tokens": 2,
+   "output_tokens": 3,
+   "cache_creation_input_tokens": 91,
+   "cache_read_input_tokens": 57528
+  }
+ },
+ "afterCompact": {
+  "categories": [
+   {
+    "id": "system_prompt",
+    "name": "System prompt",
+    "tokens": 3902,
+    "kind": "used"
+   },
+   {
+    "id": "system_tools",
+    "name": "System tools",
+    "tokens": 25201,
+    "kind": "used"
+   },
+   {
+    "id": "mcp_instructions",
+    "name": "MCP server instructions",
+    "tokens": 2404,
+    "kind": "used"
+   },
+   {
+    "id": "mcp_tools_deferred",
+    "name": "MCP tools (deferred)",
+    "tokens": 212261,
+    "kind": "deferred"
+   },
+   {
+    "id": "system_tools_deferred",
+    "name": "System tools (deferred)",
+    "tokens": 35984,
+    "kind": "deferred"
+   },
+   {
+    "id": "custom_agents",
+    "name": "Custom agents",
+    "tokens": 3527,
+    "kind": "used"
+   },
+   {
+    "id": "memory_files",
+    "name": "Memory files",
+    "tokens": 1647,
+    "kind": "used"
+   },
+   {
+    "id": "skills",
+    "name": "Skills",
+    "tokens": 9948,
+    "kind": "used"
+   },
+   {
+    "id": "messages",
+    "name": "Messages",
+    "tokens": 13844,
+    "kind": "used"
+   },
+   {
+    "id": "autocompact_buffer",
+    "name": "Autocompact buffer",
+    "tokens": 33000,
+    "kind": "buffer"
+   },
+   {
+    "id": "free_space",
+    "name": "Free space",
+    "tokens": 306527,
+    "kind": "free"
+   }
+  ],
+  "totalTokens": 60473,
+  "maxTokens": 400000,
+  "rawMaxTokens": 400000,
+  "percentage": 15,
+  "model": "claude-haiku-5-5",
+  "autoCompactThreshold": 367000,
+  "isAutoCompactEnabled": true,
+  "apiUsage": null
+ },
+ "afterClearAndOneMessage": {
+  "categories": [
+   {
+    "id": "system_prompt",
+    "name": "System prompt",
+    "tokens": 3902,
+    "kind": "used"
+   },
+   {
+    "id": "system_tools",
+    "name": "System tools",
+    "tokens": 26032,
+    "kind": "used"
+   },
+   {
+    "id": "mcp_instructions",
+    "name": "MCP server instructions",
+    "tokens": 2404,
+    "kind": "used"
+   },
+   {
+    "id": "mcp_tools_deferred",
+    "name": "MCP tools (deferred)",
+    "tokens": 212261,
+    "kind": "deferred"
+   },
+   {
+    "id": "system_tools_deferred",
+    "name": "System tools (deferred)",
+    "tokens": 35984,
+    "kind": "deferred"
+   },
+   {
+    "id": "custom_agents",
+    "name": "Custom agents",
+    "tokens": 3527,
+    "kind": "used"
+   },
+   {
+    "id": "memory_files",
+    "name": "Memory files",
+    "tokens": 1647,
+    "kind": "used"
+   },
+   {
+    "id": "skills",
+    "name": "Skills",
+    "tokens": 9948,
+    "kind": "used"
+   },
+   {
+    "id": "messages",
+    "name": "Messages",
+    "tokens": 8907,
+    "kind": "used"
+   },
+   {
+    "id": "autocompact_buffer",
+    "name": "Autocompact buffer",
+    "tokens": 33000,
+    "kind": "buffer"
+   },
+   {
+    "id": "free_space",
+    "name": "Free space",
+    "tokens": 310633,
+    "kind": "free"
+   }
+  ],
+  "totalTokens": 56367,
+  "maxTokens": 400000,
+  "rawMaxTokens": 400000,
+  "percentage": 14,
+  "model": "claude-haiku-5-5",
+  "autoCompactThreshold": 367000,
+  "isAutoCompactEnabled": true,
+  "apiUsage": {
+   "input_tokens": 2,
+   "output_tokens": 177,
+   "cache_creation_input_tokens": 30409,
+   "cache_read_input_tokens": 25913
+  }
+ }
+}

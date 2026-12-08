@@ -1,0 +1,4 @@
+{"t":295,"m":{"type":"system","subtype":"hook_started","uuid":"175edb2e-3be1-4a48-9670-874dda1a97b8","session_id":"803f95df-ac8b-47f2-a0dd-22a3efeb4c49","hook_event":"SessionStart"}}
+{"t":316,"m":{"type":"system","subtype":"hook_response","uuid":"34dd152c-eb97-4f8e-bc01-9351df1030ce","session_id":"803f95df-ac8b-47f2-a0dd-22a3efeb4c49","hook_event":"SessionStart"}}
+{"t":330,"m":{"type":"system","subtype":"session_title_changed","title":"S2 via query","uuid":"98b51342-fdc8-40a3-8ad9-d4cefe331e26","session_id":"803f95df-ac8b-47f2-a0dd-22a3efeb4c49","written_at":"2026-12-07T16:55:31.806Z"}}
+{"t":358,"m":{"type":"system","subtype":"commands_changed","commands":[],"uuid":"e6777b94-1696-4880-9600-7f874456d64b","session_id":"803f95df-ac8b-47f2-a0dd-22a3efeb4c49","written_at":"2026-12-07T16:55:31.833Z"}}

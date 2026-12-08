@@ -1,0 +1,46 @@
+[
+ {
+  "sessionId": "5e92d256-4def-4ff6-b571-f93b55f7de5b",
+  "summary": "Spike fork B query four",
+  "lastModified": 1796662394401,
+  "fileSize": 530005,
+  "customTitle": "Spike fork B query four",
+  "firstPrompt": "Reply with the single word: ok",
+  "gitBranch": "master",
+  "cwd": "/scratch/work",
+  "createdAt": 1796662236000
+ },
+ {
+  "sessionId": "4a455426-b316-47b3-8ef2-c7da52193c52",
+  "summary": "Spike rename one",
+  "lastModified": 1796662293608,
+  "fileSize": 540412,
+  "customTitle": "Spike rename one",
+  "firstPrompt": "Reply with the single word: ok",
+  "gitBranch": "master",
+  "cwd": "/scratch/work",
+  "createdAt": 1796662235956
+ },
+ {
+  "sessionId": "b6b294a9-f0eb-4a1c-9aa1-e3d2b90ba74f",
+  "summary": "Spike rename one (fork)",
+  "lastModified": 1796662248759,
+  "fileSize": 277614,
+  "customTitle": "Spike rename one (fork)",
+  "firstPrompt": "Reply with the single word: ok",
+  "gitBranch": "master",
+  "cwd": "/scratch/work",
+  "createdAt": 1796662236000
+ },
+ {
+  "sessionId": "0101e027-f390-4cef-835b-5519bcec25f4",
+  "summary": "Spike rename one (fork)",
+  "lastModified": 1796662248719,
+  "fileSize": 355854,
+  "customTitle": "Spike rename one (fork)",
+  "firstPrompt": "Reply with the single word: ok",
+  "gitBranch": "master",
+  "cwd": "/scratch/work",
+  "createdAt": 1796662236000
+ }
+]

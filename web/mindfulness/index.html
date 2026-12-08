@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>cairn</title>
+<script src="/web/mindfulness/face-early.js"></script>
+<link rel="stylesheet" href="/web/mindfulness/style.css">
+<script type="module" src="/web/mindfulness/main.js"></script>
+</head>
+<body data-screen="overview">
+
+<noscript><p>cairn needs JavaScript to run.</p></noscript>
+
+<div class="bloom" aria-hidden="true"></div>
+<div id="grain" class="grain" aria-hidden="true"></div>
+
+<div id="banners" class="banners"></div>
+
+<div class="stage">
+
+<main id="overview" class="screen overview is-current" aria-labelledby="ov-title">
+  <div id="ov-col" class="ov-col">
+    <header class="ov-head">
+      <h1 id="ov-title">Projects</h1>
+      <div class="find">
+        <label for="filter" class="sr">Find a project</label>
+        <svg class="find-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="9" cy="9" r="5.5"/><path d="m13.5 13.5 3.5 3.5"/></svg>
+        <input id="filter" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Find a project">
+      </div>
+      <button id="full-ov" type="button" class="round full-toggle" aria-label="Full screen" aria-pressed="false" title="Full screen" hidden><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/></svg></button>
+      <button id="ov-menu" type="button" class="round" aria-label="Settings" aria-controls="ov-foot" aria-expanded="false" title="Settings"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 6h12M4 10h12M4 14h12"/></svg></button>
+    </header>
+    <section id="ov-foot" class="ov-foot" aria-label="Settings" hidden>
+      <details class="req-keys ov-keys"><summary>Keys</summary>
+      <p class="keys">Type to find a project. <kbd>Up</kbd> and <kbd>Down</kbd> move between projects; <kbd>Enter</kbd> goes in. A project with several sessions opens on a list of them (one that waits on you opens on the session that waits). <kbd>Tab</kbd> from a project reaches its New session. <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> goes back into the session you just left. Going in or out starts, stops and answers nothing.</p>
+      </details>
+    </section>
+    <p id="ov-status" class="ov-status" role="status"></p>
+    <div class="ov-new">
+      <button id="new-project" type="button" class="pill" title="A new project: choose a folder and start its first session">New project</button>
+      <button id="new-session" type="button" class="pill go" title="A new session in one of your projects">New session</button>
+    </div>
+    <div id="projects" class="projects"></div>
+    <p class="ov-more"><button id="more-projects" type="button" class="pill quiet" hidden></button> <button id="aside-projects" type="button" class="pill quiet" aria-pressed="false" hidden></button></p>
+    <form id="startform" class="startform" aria-hidden="true">
+      <label for="cwd" class="sr">Quick start: a session in a folder, by its path</label>
+      <div class="row">
+        <input id="cwd" name="cwd" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Quick start: /path/to/a/folder" required>
+        <button id="startbutton" type="submit" class="pill">Start</button>
+      </div>
+    </form>
+  </div>
+  <div id="panes" class="panes"></div>
+</main>
+
+<div id="session-screen" class="screen session" aria-label="The project you are in">
+  <header class="head">
+    <button id="to-overview" type="button" class="round" aria-label="All projects" aria-keyshortcuts="S Control+Shift+S" title="Back to all projects (s, or Ctrl+Shift+S from anywhere). The session keeps running."><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M12 4 6 10l6 6"/></svg></button>
+    <div class="here">
+      <h1 id="here-name" class="here-name"></h1>
+      <p id="here-title" class="here-title"></p>
+    </div>
+    <p id="here-state" class="here-state" aria-hidden="true"><span id="here-word"></span></p>
+    <button id="full-here" type="button" class="round full-toggle" aria-label="Full screen" aria-pressed="false" title="Full screen" hidden><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M4 8V4h4M16 8V4h-4M4 12v4h4M16 12v4h-4"/></svg></button>
+    <div id="panel-buttons" class="panel-buttons" role="group" aria-label="Panels">
+      <button id="panel-changes" type="button" class="round panel-btn" data-panel="changes" aria-label="Changes" aria-controls="side" aria-expanded="false" aria-keyshortcuts="D" title="What changed in this folder (d)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5 6h6M8 3v6M5 15h6M14.5 4v12"/></svg></button>
+      <button id="panel-files" type="button" class="round panel-btn" data-panel="files" aria-label="Files" aria-controls="side" aria-expanded="false" aria-keyshortcuts="F" title="The files in this folder (f)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3 6.5V15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1h-6L8.5 5H4a1 1 0 0 0-1 1.5Z"/></svg></button>
+      <button id="panel-terminal" type="button" class="round panel-btn" data-panel="terminal" aria-label="Terminal" aria-controls="side" aria-expanded="false" aria-keyshortcuts="X" title="Run a command in this folder (x)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m4 6 4 4-4 4M10.5 14.5H16"/></svg><span id="panel-terminal-on" class="panel-count" aria-hidden="true"></span></button>
+      <button id="panel-tasks" type="button" class="round panel-btn" data-panel="tasks" aria-label="Background tasks" aria-controls="side" aria-expanded="false" aria-keyshortcuts="A" title="Background tasks (a)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg><span id="panel-tasks-count" class="panel-count" aria-hidden="true"></span></button>
+    </div>
+    <button id="tray-toggle" type="button" class="round" aria-label="Session controls" aria-controls="tray" aria-expanded="false" aria-keyshortcuts="C" title="Mode, model, rename, fork, status, this project's sessions, and closing (c)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><circle cx="5" cy="10" r="1.3"/><circle cx="10" cy="10" r="1.3"/><circle cx="15" cy="10" r="1.3"/></svg></button>
+  </header>
+
+  <div id="column" class="column"></div>
+
+  <aside id="side" class="side" aria-labelledby="side-title" hidden>
+    <div class="side-head">
+      <h2 id="side-title" tabindex="-1"></h2>
+      <button id="side-close" type="button" class="round small" aria-label="Close this panel (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5.5 5.5 9 9m0-9-9 9"/></svg></button>
+    </div>
+    <div id="side-changes" class="side-body" data-panel="changes" hidden></div>
+    <div id="side-files" class="side-body" data-panel="files" hidden></div>
+    <div id="side-terminal" class="side-body" data-panel="terminal" hidden></div>
+    <div id="side-tasks" class="side-body" data-panel="tasks" hidden><p id="side-tasks-none" class="side-none">No background tasks.</p></div>
+  </aside>
+  <div id="side-grip" class="side-grip" role="separator" aria-orientation="vertical" aria-label="Panel width" aria-controls="side" tabindex="0" title="Drag to resize. Arrow keys work too; double-click for the usual width."></div>
+
+  <div id="orb-zone" class="orb-zone">
+    <button id="orb" type="button" class="orb" aria-controls="orb-panel" aria-expanded="false" aria-keyshortcuts="O" tabindex="-1"><span id="orb-label" class="sr"></span></button>
+    <p id="orb-say" class="sr" role="status" aria-live="polite"></p>
+  </div>
+
+  <section id="orb-panel" class="orb-panel" aria-labelledby="orb-head" hidden>
+    <h2 id="orb-head">Waiting on you elsewhere</h2>
+    <ul id="orb-list" class="orb-list"></ul>
+    <p class="orb-foot"><button id="orb-later" type="button" class="pill" title="Close this note. The glow stays while the session waits.">Later</button></p>
+  </section>
+
+  <aside id="tray" class="tray" aria-labelledby="tray-head" hidden>
+    <div class="tray-head">
+      <h2 id="tray-head" tabindex="-1">This session</h2>
+      <button id="tray-close" type="button" class="round small" aria-label="Close these controls (Esc)"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="m5.5 5.5 9 9m0-9-9 9"/></svg></button>
+    </div>
+    <p id="tray-note" class="tray-note" role="status" hidden></p>
+    <div id="tray-parts" class="tray-parts"></div>
+    <section class="tray-sec" aria-labelledby="here-sessions-head">
+      <h3 id="here-sessions-head">Sessions</h3>
+      <ul id="here-sessions" class="here-sessions"></ul>
+      <p class="row"><button id="here-all" type="button" class="pill quiet" hidden></button> <button id="new-here" type="button" class="pill" title="A new session in this project's folder">New session</button></p>
+    </section>
+    <details id="tray-look" class="tray-fold">
+      <summary>Appearance</summary>
+      <div class="tray-fold-body">
+        <section id="tray-theme" class="tray-sec" aria-labelledby="tray-theme-head">
+          <h3 id="tray-theme-head">Theme</h3>
+        </section>
+        <section id="tray-face" class="tray-sec tray-face" aria-label="Typeface"></section>
+        <section id="tray-size" class="tray-sec tray-set"><h3 id="tray-size-head" aria-hidden="true">Text size</h3></section>
+        <section id="tray-width" class="tray-sec tray-set"><h3 id="tray-width-head" aria-hidden="true">Width</h3></section>
+        <section id="tray-density" class="tray-sec tray-set"><h3 id="tray-density-head" aria-hidden="true">Density</h3></section>
+      </div>
+    </details>
+    <details id="tray-keys" class="tray-fold">
+      <summary>Keys</summary>
+      <dl class="keylist">
+        <div><dt><kbd>Enter</kbd></dt><dd>Send</dd></div>
+        <div><dt><kbd>Shift</kbd>+<kbd>Enter</kbd></dt><dd>New line</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>Stop the turn, or close a panel</dd></div>
+        <div><dt><kbd>/</kbd></dt><dd>Message box</dd></div>
+        <div><dt><kbd>Ctrl</kbd>+<kbd>.</kbd></dt><dd>Go to a waiting request</dd></div>
+        <div><dt><kbd>y</kbd> <kbd>n</kbd></dt><dd>Allow or deny it</dd></div>
+        <div><dt><kbd>c</kbd></dt><dd>These controls</dd></div>
+        <div><dt><kbd>d</kbd></dt><dd>Changes</dd></div>
+        <div><dt><kbd>f</kbd></dt><dd>Files</dd></div>
+        <div><dt><kbd>x</kbd></dt><dd>Terminal</dd></div>
+        <div><dt><kbd>a</kbd></dt><dd>Background tasks</dd></div>
+        <div><dt><kbd>o</kbd></dt><dd>Another session that waits on you</dd></div>
+        <div><dt><kbd>s</kbd></dt><dd>All projects</dd></div>
+      </dl>
+    </details>
+  </aside>
+
+  <div id="foot" class="foot"></div>
+</div>
+
+</div>
+
+</body>
+</html>

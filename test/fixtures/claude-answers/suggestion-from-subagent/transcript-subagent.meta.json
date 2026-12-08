@@ -1,0 +1,13 @@
+{
+ "agentType": "web-fetch",
+ "isBuiltIn": true,
+ "description": "Fetch example.org page title",
+ "toolUseId": "toolu_01A7xbACB8oZQnGJRgQ9fAZf",
+ "spawnDepth": 1,
+ "requestShape": "foreground",
+ "requestNonInteractive": true,
+ "model": "claude-haiku-5-5",
+ "modelNotNamed": true,
+ "pickedEffortModel": "claude-haiku-5-5",
+ "finished": true
+}

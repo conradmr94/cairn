@@ -1,0 +1,7 @@
+{"t":284,"m":{"type":"system","subtype":"hook_started","uuid":"cd3001df-847a-4521-8a9e-b81f3a548c97","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","hook_event":"SessionStart"}}
+{"t":307,"m":{"type":"system","subtype":"hook_response","uuid":"edb97271-8e57-4c6f-967f-8aa8a7fc8f59","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","hook_event":"SessionStart"}}
+{"t":320,"m":{"type":"system","subtype":"session_title_changed","title":"Spike fork B via query","uuid":"572df289-c976-4846-936a-293b1b29bb66","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","written_at":"2026-12-07T16:53:09.030Z"}}
+{"t":445,"m":{"type":"system","subtype":"commands_changed","commands":[],"uuid":"5d1b379b-3627-424b-a1b9-27b844a68cb9","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","written_at":"2026-12-07T16:53:09.155Z"}}
+{"t":2417,"m":{"type":"system","subtype":"session_title_changed","title":"Spike fork B query two","uuid":"3298f251-34f7-46ca-ba73-7965258051c8","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","written_at":"2026-12-07T16:53:11.126Z"}}
+{"t":4376,"m":{"type":"system","subtype":"commands_changed","commands":[],"uuid":"f20c9051-f1d5-45af-ad42-cd725c1b14e8","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","written_at":"2026-12-07T16:53:13.085Z"}}
+{"t":4442,"m":{"type":"system","subtype":"session_title_changed","title":"Spike fork B query four","uuid":"4ab69ba4-56d7-43cd-9a69-565d5f602cf8","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","written_at":"2026-12-07T16:53:13.152Z"}}

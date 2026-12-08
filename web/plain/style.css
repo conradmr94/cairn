@@ -1,0 +1,571 @@
+/* The plain client: a well-set terminal log with a clear status line.
+   No decoration, no motion, no remote fonts or assets. Light and dark follow the system. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #3d3d3d;
+  --rule: #6b6b6b;
+  --strong-rule: #000000;
+  --panel: #f1f1f1;
+  --focus: #0040c0;
+  --bad: #8a0000;
+  --ask-bg: #fff3b0;
+  --ask-fg: #000000;
+  --ask-rule: #000000;
+  --button-bg: #ffffff;
+  --button-fg: #111111;
+  --add-bg: #e1f4e1;
+  --remove-bg: #fbe1e1;
+  --prose: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c0c0c;
+    --fg: #f2f2f2;
+    --muted: #cfcfcf;
+    --rule: #9a9a9a;
+    --strong-rule: #ffffff;
+    --panel: #1a1a1a;
+    --focus: #8cb4ff;
+    --bad: #ffa8a8;
+    --ask-bg: #3a2f00;
+    --ask-fg: #ffffff;
+    --ask-rule: #ffd84d;
+    --button-bg: #0c0c0c;
+    --button-fg: #f2f2f2;
+    --add-bg: #123018;
+    --remove-bg: #401818;
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+body {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.5 var(--prose);
+}
+
+h1, h2, h3 { margin: 0 0 0.4em; line-height: 1.25; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 0.95rem; }
+p { margin: 0.4em 0; }
+a { color: inherit; text-decoration: underline; }
+
+.hint { color: var(--muted); font-size: 0.9rem; }
+
+/* Focus is always visible. */
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+:focus:not(:focus-visible) { outline: none; }
+#request:focus, #log:focus-visible { outline: 4px solid var(--focus); outline-offset: -4px; }
+
+button, select, input, textarea {
+  font: inherit;
+  color: var(--button-fg);
+  background: var(--button-bg);
+  border: 2px solid var(--strong-rule);
+  border-radius: 0;
+  padding: 0.25rem 0.6rem;
+}
+button { cursor: pointer; font-weight: 600; }
+button:disabled, select:disabled, textarea:disabled { opacity: 1; color: var(--muted); border-style: dashed; cursor: default; }
+textarea, input[type="text"] { font-family: var(--mono); width: 100%; }
+textarea { resize: vertical; }
+label { font-weight: 600; }
+
+.row { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.row > input { flex: 1 1 20rem; width: auto; }
+
+/* ---- banners ---------------------------------------------------------------------------------- */
+
+.banner { padding: 0.5rem 1rem; border-bottom: 3px solid var(--strong-rule); display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+.banner.error { background: var(--bad); color: var(--bg); font-weight: 600; }
+.banner.error button { color: var(--fg); background: var(--bg); }
+.banner.notice { background: var(--panel); font-weight: 600; }
+
+/* ---- the window: the list of sessions beside the session (or beside the page that says none is open) ------------------- */
+
+/* One row under the banners: the button that folds the list, the list, and the session. Each scrolls inside itself. */
+.app { flex: 1 1 auto; min-height: 0; display: flex; }
+/* The fold button: a strip down the left edge, always in the same place, costing no height. */
+.rail { flex: 0 0 2.25rem; width: 2.25rem; writing-mode: vertical-rl; border: 0; border-right: 3px solid var(--strong-rule); background: var(--panel); padding: 0.8rem 0.3rem; font-size: 0.95rem; letter-spacing: 0.04em; text-align: start; }
+.rail[aria-expanded="false"] { background: var(--bg); }
+.rail.waiting { background: var(--ask-bg); color: var(--ask-fg); border-right: 5px solid var(--ask-rule); }
+/* In a narrow window the open list lies over the session: when the session shown waits on you, the list says so first. */
+.sidewaiting { flex: 0 0 auto; margin: 0; padding: 0.3rem 0.5rem; border: 3px solid var(--ask-rule); background: var(--ask-bg); color: var(--ask-fg); font-weight: 700; }
+.rail:focus-visible { outline-offset: -4px; }
+/* The list scrolls inside itself; the line that says the session shown waits stays above that scroll, always in view. */
+.sidebar { flex: 0 0 21rem; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-right: 3px solid var(--strong-rule); font-size: 0.95rem; }
+.sidescroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0.5rem 0.8rem 1rem; }
+#sidebar nav[aria-label="Theme"] { display: flex; gap: 0.8rem; margin-top: 1rem; font-size: 0.85rem; }
+#sidebar nav[aria-label="Theme"]::before { content: "Theme:"; }
+#sidebar nav[aria-label="Theme"] a[aria-current="page"] { font-weight: 700; text-decoration: none; }
+.sidebar h2 { font-size: 1.05rem; margin: 0.1rem 0 0.4rem; }
+.sidebar .filterrow { gap: 0.3rem 0.5rem; }
+.sidebar .filterrow input { flex: 1 1 8rem; min-width: 0; }
+.sidebar #refresh { font-size: 0.85rem; padding: 0.05rem 0.5rem; }
+.sidebar .hint { font-size: 0.85rem; }
+/* In a narrow window the list, brought back beside a session, lies over the session's left side until it is folded again (choosing a
+   session does that): the session keeps its whole width, so its header does not wrap down over a waiting request. */
+@media (max-width: 999px) {
+  .app { position: relative; }
+  .app:has(.session:not([hidden])) .sidebar { position: absolute; z-index: 2; top: 0; bottom: 0; left: 2.25rem; width: min(21rem, calc(100% - 4rem)); background: var(--bg); }
+}
+.sidenew:not(:empty) { margin: 1rem 0 0.6rem; padding-top: 0.5rem; border-top: 3px solid var(--strong-rule); }
+.sidenew label { font-size: 0.9rem; }
+.sidenew .row > input { flex: 1 1 10rem; min-width: 0; }
+
+.page { max-width: 52rem; width: 100%; margin: 0 auto; padding: 1.5rem 1rem; overflow: auto; }
+.app > .page { flex: 1 1 0; min-width: 0; margin: 0; max-width: none; }
+.app > .page > * { max-width: 46rem; }
+.lead { font-size: 1.15rem; margin: 0.6rem 0; }
+.startnew { margin-top: 1rem; }
+.sessions { list-style: none; padding: 0; margin: 0 0 1rem; }
+.sessions li { padding: 0.5rem 0; border-top: 1px solid var(--rule); }
+.sessions a { font-weight: 600; }
+.sessions .meta { font-family: var(--mono); font-size: 0.85rem; color: var(--muted); overflow-wrap: anywhere; }
+
+kbd { font-family: var(--mono); font-size: 0.85em; border: 1px solid var(--rule); padding: 0 0.3em; }
+.filterrow label { flex: none; }
+.filterrow input { flex: 1 1 14rem; }
+
+/* The sessions list: grouped by project folder, one line per session, drawn a page at a time. */
+.groups { margin: 0.5rem 0; }
+.group { margin: 0.9rem 0; }
+.gtitle { display: flex; gap: 0 0.8rem; align-items: baseline; flex-wrap: wrap; border-bottom: 3px solid var(--strong-rule); margin: 0; padding-bottom: 0.2rem; }
+.gname { font-size: 1.1rem; overflow-wrap: anywhere; }
+.gpath { font: 0.8rem var(--mono); color: var(--muted); overflow-wrap: anywhere; font-weight: 400; }
+.gactions { margin: 0.3rem 0; display: flex; gap: 0.3rem 0.5rem; flex-wrap: wrap; }
+.gactions button { font-size: 0.85rem; padding: 0.05rem 0.5rem; }
+.gactions .continue { text-align: left; font-weight: 400; overflow-wrap: anywhere; }
+.srows { list-style: none; margin: 0; padding: 0; }
+.srow { display: flex; gap: 0.2rem 1rem; flex-wrap: wrap; align-items: baseline; padding: 0.4rem 0.2rem; border-top: 1px solid var(--rule); }
+.srow:first-child { border-top: 0; }
+.srow .open { font-weight: 700; flex: 1 1 18rem; overflow-wrap: anywhere; }
+.srow .when { color: var(--muted); font-size: 0.9rem; flex: 0 1 auto; }
+.srow.live { border-left: 6px solid var(--strong-rule); padding-left: 0.6rem; }
+.srow .acts { flex: 1 0 100%; display: flex; gap: 0.5rem 0.8rem; flex-wrap: wrap; align-items: baseline; }
+.srow button { font-size: 0.9rem; padding: 0.1rem 0.6rem; }
+.srow .why { font-size: 0.9rem; color: var(--muted); }
+.srow .confirm { display: flex; gap: 0.5rem 0.8rem; flex-wrap: wrap; align-items: baseline; border: 2px solid var(--strong-rule); padding: 0.2rem 0.5rem; background: var(--ask-bg); color: var(--ask-fg); }
+.srow .confirm .why { color: var(--ask-fg); font-weight: 700; }
+.srow:focus-within { background: var(--panel); }
+/* What a live session is doing, in words of its own, so one that needs you is seen from any other session. */
+.srow .rphase { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; border: 2px solid var(--strong-rule); padding: 0 0.35rem; }
+.srow .rphase[data-phase="waiting"] { background: var(--ask-bg); color: var(--ask-fg); border-color: var(--ask-rule); border-width: 3px; }
+.srow .rphase[data-phase="failed"] { color: var(--bad); border-style: dashed; }
+.srow .rphase[data-phase="finished"], .srow .rphase[data-phase="ready"], .srow .rphase[data-phase="ended"] { border-width: 1px; }
+/* The session shown beside the list: a heavy bar, and the word. */
+.srow.current { border-left: 10px solid var(--strong-rule); padding-left: 0.5rem; background: var(--panel); }
+.srow .here { font-size: 0.85rem; font-weight: 700; }
+/* In the list, a row's buttons are shown for the row the keys are on, the one under the pointer, and one that is asking or saying
+   something; the rest are one line each, so the list can be read at a glance. */
+.sidebar .srow:not(.active):not(:hover):not(:focus-within):not(:has(.confirm, .rowrename, .rowprob)) .acts { display: none; }
+
+/* ---- a session ---------------------------------------------------------------------------------- */
+
+.session { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+#bar { border-bottom: 3px solid var(--strong-rule); padding: 0.4rem 1rem; background: var(--panel); }
+#bar .line { display: flex; gap: 0.5rem 1rem; align-items: center; flex-wrap: wrap; }
+.status { font-size: 1.1rem; }
+.phase { text-transform: uppercase; letter-spacing: 0.04em; border: 2px solid var(--strong-rule); padding: 0 0.5rem; }
+.phase[data-phase="waiting"] { background: var(--ask-bg); color: var(--ask-fg); border-color: var(--ask-rule); }
+.phase[data-phase="failed"] { color: var(--bad); border-style: dashed; }
+.now { color: var(--muted); overflow-wrap: anywhere; }
+.conn { margin: 0.3rem 0; padding: 0.2rem 0.5rem; border: 2px dashed var(--strong-rule); font-weight: 600; }
+.controls { margin-top: 0.3rem; font-size: 0.9rem; }
+.controls label { font-weight: 400; display: inline-flex; gap: 0.3rem; align-items: center; }
+.where { font-family: var(--mono); overflow-wrap: anywhere; flex: 1 1 14rem; }
+
+.session.past .live-only { display: none !important; }
+.pastbar { padding: 0.5rem 1rem; border-bottom: 3px solid var(--strong-rule); background: var(--ask-bg); color: var(--ask-fg); }
+.pastbar .hint { color: var(--ask-fg); margin: 0.3rem 0 0; }
+.pastbar button { font-size: 1.1rem; padding: 0.3rem 1.2rem; border-width: 3px; }
+.pastmodel { font-weight: 600; }
+.closeconfirm { margin: 0.4rem 0; padding: 0.4rem 0.6rem; border: 3px solid var(--ask-rule); background: var(--ask-bg); color: var(--ask-fg); display: flex; gap: 0.6rem 1rem; align-items: center; flex-wrap: wrap; }
+.closeconfirm p { margin: 0; font-weight: 700; flex: 1 1 20rem; }
+.agents-count { font-weight: 700; border-width: 3px; background: var(--ask-bg); color: var(--ask-fg); border-color: var(--ask-rule); }
+
+/* The list of subagents: closed, it is one line; open, each opens to what it was asked, its steps and what it returned. */
+.agents { flex: 0 0 auto; border-bottom: 3px solid var(--strong-rule); background: var(--panel); max-height: 30vh; overflow: auto; padding: 0.2rem 1rem; }
+/* While a request waits it needs the room: the panel keeps its heading and a line or two, and scrolls inside itself. */
+body:has(.request:not([hidden])) .agents { max-height: 15vh; }
+.agents > summary { cursor: pointer; font-weight: 700; padding: 0.2rem 0; }
+.agent-entry { margin: 0.3rem 0; border-left: 4px double var(--strong-rule); padding-left: 0.6rem; }
+.agent-entry[data-depth="2"] { margin-left: 1.5rem; }
+.agent-entry[data-depth="3"] { margin-left: 3rem; }
+.agent-entry > summary { cursor: pointer; font-size: 0.95rem; overflow-wrap: anywhere; }
+.agent-entry .st { display: inline-block; min-width: 7ch; font-weight: 700; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.04em; margin-right: 1ch; }
+.agent-entry[data-status="failed"] .st { color: var(--bad); border-bottom: 2px solid currentColor; }
+.agent-entry[data-status="running"] .st { border: 2px solid var(--strong-rule); padding: 0 0.3rem; }
+.agent-entry[data-status="unfinished"] .st { border-bottom: 2px dashed currentColor; }
+.agent-entry .doing { margin-left: 1ch; color: var(--muted); }
+.agent-body { margin: 0.2rem 0 0.6rem 0.4rem; }
+.agent-body h4 { margin: 0.5rem 0 0.2rem; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.agent-body pre.text { font-family: var(--mono); font-size: 0.9rem; }
+.agent-body pre.text.prose { font-family: var(--prose); }
+.earlier { display: block; margin: 0.4rem 0; }
+
+/* The status (tasks, background tasks, context, cost, plan): one line, and a list that opens under it. Closed, its line is one row
+   with an ellipsis and no scrollbar; open, it takes up to half the window and the log gives way. A waiting request comes first
+   (U3): then the status is capped small, scrolling inside itself, and may shrink to its one line. */
+.statuspanel { flex: 0 1 auto; min-height: 2.6rem; border-bottom: 3px solid var(--strong-rule); background: var(--panel); overflow: auto; padding: 0.2rem 1rem; }
+.statuspanel:not([open]) { overflow: hidden; }
+.statuspanel[open] { max-height: 50vh; }
+body:has(.request:not([hidden])) .statuspanel { max-height: 15vh; }
+.statuspanel > summary { cursor: pointer; font-weight: 700; padding: 0.2rem 0; overflow-wrap: anywhere; }
+.statuspanel:not([open]) > summary, body:has(.request:not([hidden])) .statuspanel > summary { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stclose { margin: 0.2rem 0 0.4rem; }
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+.stsec { margin: 0.4rem 0 0.7rem; padding-left: 0.6rem; border-left: 4px double var(--strong-rule); }
+.stsec h3 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 0.2rem; }
+.stsec p { margin: 0.2rem 0; }
+.stwords { font-weight: 600; }
+.stlist { list-style: none; margin: 0.2rem 0; padding: 0; }
+.stlist li { display: flex; gap: 0.2rem 1ch; flex-wrap: wrap; align-items: baseline; padding: 0.1rem 0; font-size: 0.95rem; }
+.stlist .st { display: inline-block; min-width: 11ch; font-weight: 700; text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.04em; }
+.stlist li[data-status="running"] .st, .stlist li[data-status="in_progress"] .st { border: 2px solid var(--strong-rule); padding: 0 0.3rem; }
+.stlist li[data-status="ended"] .st, .stlist li[data-status="completed"] .st { border-bottom: 2px solid currentColor; }
+.stlist li[data-status="unfinished"] .st { border-bottom: 2px dashed currentColor; }
+.stlist .kind { color: var(--muted); font-size: 0.85rem; }
+.stlist .label { overflow-wrap: anywhere; }
+.stlist .started, .stlist .unfinished-why { color: var(--muted); font-size: 0.85rem; }
+.stactions { display: flex; gap: 0.5rem 1rem; flex-wrap: wrap; align-items: center; margin: 0.3rem 0; }
+.stactions button, .stlist button { font-size: 0.9rem; padding: 0.1rem 0.6rem; }
+.stconfirm { display: flex; gap: 0.5rem 1rem; flex-wrap: wrap; align-items: center; border: 3px solid var(--ask-rule); background: var(--ask-bg); color: var(--ask-fg); padding: 0.3rem 0.6rem; margin: 0.3rem 0; }
+.stconfirm .why { font-weight: 700; flex: 1 1 20rem; }
+.stconfirm button { color: var(--fg); background: var(--bg); border-color: var(--ask-rule); }
+
+/* Claude Code's own rate-limit message, as given, on one line by the status (the whole of it is in the status). */
+.limits { flex: 0 0 auto; margin: 0; padding: 0.15rem 1rem; border-bottom: 3px solid var(--strong-rule); background: var(--ask-bg); color: var(--ask-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.limits-text { font-family: var(--mono); font-size: 0.9rem; }
+.limits-full { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 0.9rem; margin: 0.2rem 0; }
+
+/* The log's mark that the conversation was compacted or cleared. */
+.item.marker { border: 2px solid var(--strong-rule); border-left-width: 8px; border-style: double; padding: 0.2rem 0.6rem; }
+.item.marker p { margin: 0.1rem 0 0; }
+
+.logwrap { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; } /* basis 0: the log takes what is left, so an open status or a request does not have to shrink for it; it clips, so its padding cannot lie over the request when it has no height */
+.log { flex: 1 1 auto; overflow-y: auto; padding: 0.6rem 1rem 1rem; }
+#jump { position: absolute; right: 1.5rem; bottom: 0.8rem; }
+
+.log > * { max-width: 100ch; }
+.item { margin: 0.5rem 0; }
+.tag { display: inline-block; min-width: 4.5rem; font-weight: 700; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+
+.text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.text { font: inherit; }
+pre.text.prose { font-family: var(--prose); }
+.item pre.text:not(.prose), .request pre.text { font-family: var(--mono); font-size: 0.9rem; }
+.capped pre.text { max-height: 60vh; overflow: auto; }
+.more { margin: 0.3rem 0; font-size: 0.85rem; }
+
+.item.prompt { border-top: 1px solid var(--rule); padding-top: 0.5rem; }
+.item.prompt .capped { display: inline-block; vertical-align: top; max-width: calc(100% - 5rem); }
+.item.prompt pre.text { font-weight: 600; }
+.item.reply .capped { display: inline-block; vertical-align: top; max-width: calc(100% - 5rem); }
+.item.live .text { display: inline-block; vertical-align: top; max-width: calc(100% - 5rem); }
+
+/* A reply's Markdown (web/kit/markdown.js): the usual shapes, nothing more. */
+.md { white-space: normal; overflow-wrap: anywhere; font-family: var(--prose); }
+.md p, .md ul, .md ol, .md blockquote, .md pre, .md .md-table, .md hr { margin: 0 0 0.6rem; }
+.md h3, .md h4, .md h5, .md h6 { margin: 0.9rem 0 0.3rem; line-height: 1.3; }
+.md h3 { font-size: 1.25rem; }
+.md h4 { font-size: 1.1rem; }
+.md h5, .md h6 { font-size: 1rem; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child, .md li > :last-child, .md blockquote > :last-child { margin-bottom: 0; }
+.md ul, .md ol { padding-left: 1.5rem; }
+.md li > p { margin-bottom: 0.3rem; }
+.md li > ul, .md li > ol { margin-bottom: 0; }
+.md blockquote { padding-left: 0.8rem; border-left: 3px solid var(--rule); color: var(--muted); }
+.md code { font-family: var(--mono); font-size: 0.9em; }
+.md :not(pre) > code { background: var(--panel); color: var(--fg); padding: 0 0.25em; }
+.md pre.md-code { background: var(--panel); color: var(--fg); border: 1px solid var(--rule); padding: 0.5rem 0.7rem; white-space: pre; overflow: auto; max-height: 60vh; }
+.md hr { border: 0; border-top: 1px solid var(--rule); }
+.md .md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; }
+.md th, .md td { border: 1px solid var(--rule); padding: 0.2rem 0.5rem; text-align: left; vertical-align: top; }
+.md .md-right { text-align: right; }
+.md .md-center { text-align: center; }
+.md .md-addr { color: var(--muted); font-size: 0.85em; }
+.item.thinking .text { font-style: italic; color: var(--muted); }
+
+/* Steps: one line each, opening to input and result. */
+.step summary { cursor: pointer; font-family: var(--mono); font-size: 0.9rem; padding: 0.1rem 0; overflow-wrap: anywhere; }
+.step .st { display: inline-block; min-width: 5.5ch; margin-right: 0.8ch; font-weight: 700; }
+.step[data-status="failed"] .st { color: var(--bad); border-bottom: 2px solid currentColor; }
+.step[data-status="running"] .st { color: var(--muted); }
+.step .why { margin-left: 1ch; color: var(--bad); }
+.step .body { margin: 0.2rem 0 0.6rem 1rem; padding-left: 0.8rem; border-left: 2px solid var(--rule); }
+.step .part { margin: 0.2rem 0; }
+.key { display: block; font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+
+/* A subagent's items sit inside a rule at the left and say whose they are. */
+.item.sub { border-left: 4px double var(--strong-rule); padding-left: 0.7rem; }
+.item.sub[data-depth="1"] { margin-left: 1.5rem; }
+.item.sub[data-depth="2"] { margin-left: 3rem; }
+.item.sub[data-depth="3"] { margin-left: 4.5rem; }
+.agent { display: inline-block; margin-right: 1ch; font-size: 0.85rem; font-weight: 700; border: 1px solid var(--rule); padding: 0 0.4rem; }
+
+.item.thought summary { cursor: pointer; font-size: 0.9rem; color: var(--muted); overflow-wrap: anywhere; }
+.item.thought .capped { margin: 0.2rem 0 0.4rem 1rem; padding-left: 0.8rem; border-left: 2px solid var(--rule); font-style: italic; }
+.item.thought .tag { margin-right: 1ch; }
+.item.stopped { border: 2px dashed var(--strong-rule); border-left: 8px solid var(--strong-rule); padding: 0.2rem 0.6rem; }
+
+.item.error { border: 2px solid var(--strong-rule); border-left-width: 8px; padding: 0.3rem 0.6rem; }
+.item.error strong { color: var(--bad); }
+.item.unknown summary { cursor: pointer; font-family: var(--mono); font-size: 0.9rem; color: var(--muted); }
+
+/* ---- the session acts: rename, fork, rewind (PLAN-2026-12-07-2, E4) ------------------------------------------ */
+
+/* The session's name sits on the status line, wrapping rather than pushing anything off. */
+.name { font-weight: 700; flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
+/* One panel for what the acts ask and say. It has its own cap and scrolls inside itself, so it never pushes the log or a request off the
+   screen, and it gives way further while a request waits (U3). */
+.actspanel { flex: 0 1 auto; max-height: 35vh; overflow: auto; border-bottom: 3px solid var(--strong-rule); background: var(--panel); padding: 0.3rem 1rem; }
+body:has(.request:not([hidden])) .actspanel { max-height: 15vh; }
+/* While a question is open it gets room for its heading and its files (it opens scrolled to the top, view.js). A waiting request still
+   comes first: the rule above is more specific, so the question gives way to it. */
+.actspanel:has(.rewindq:not([hidden])) { max-height: 50vh; display: flex; flex-direction: column; }
+/* A rename form, or what the server said about a refused act, must stay readable while a request waits: more than the 15vh squeeze,
+   short of what the request needs for its heading, its subject and Allow and Deny. */
+body:has(.request:not([hidden])) .actspanel:has(#renameform:not([hidden]), #acts-problem:not([hidden])) { max-height: 30vh; flex-shrink: 0; }
+body:has(.request:not([hidden])):has(#renameform:not([hidden]), #acts-problem:not([hidden])) .request { min-height: min(8.5rem, 45vh); }
+.actspanel p { margin: 0.2rem 0; }
+.actssay { font-weight: 700; }
+.renameform label { font-weight: 700; display: block; }
+.renameform .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.renameform input { flex: 1 1 14rem; width: auto; min-width: 0; }
+.renameform .problem, .actsproblem .problem { margin: 0.3rem 0; }
+.actsproblem { display: flex; gap: 0.6rem 1rem; align-items: baseline; flex-wrap: wrap; }
+.actsproblem .problem { flex: 1 1 20rem; }
+/* The question is a column: what is long scrolls in its body, and its buttons are a footer outside that scroll (as the tool request's are),
+   so Cancel and the confirm are never below the fold. The question opens at the top of its body. */
+.rewindq { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin: 0.3rem 0; padding: 0.3rem 0.8rem 0.4rem; border: 3px solid var(--ask-rule); border-left-width: 10px; background: var(--ask-bg); color: var(--ask-fg); }
+.rewindq .rwbody { flex: 1 1 auto; min-height: 2.8rem; overflow: auto; }
+.rewindq:focus { outline-offset: 2px; }
+.rewindq h3 { margin: 0 0 0.2rem; font-size: 1.1rem; }
+.rewindq .hint { color: var(--ask-fg); }
+.rewindq .excerpt { overflow-wrap: anywhere; font-weight: 600; }
+.rewindq .rwhead { font-weight: 700; }
+.rewindq .recheck, .rewindq .warn { font-weight: 800; }
+.rewindq .rwfiles { margin: 0.2rem 0; padding-left: 1.4rem; font-family: var(--mono); font-size: 0.9rem; overflow-wrap: anywhere; }
+.rewindq fieldset.rwchoices { flex: 0 0 auto; margin: 0.3rem 0 0; padding: 0.1rem 0.8rem 0.25rem; border: 2px solid var(--ask-rule); background: var(--bg); color: var(--fg); }
+.rewindq fieldset.rwchoices legend { font-weight: 700; padding: 0 0.4rem; }
+.rewindq .opt { display: flex; gap: 0.6rem; align-items: baseline; font-weight: 400; padding: 0.05rem 0; flex-wrap: wrap; }
+.rewindq .opt input { flex: none; width: 1.1rem; height: 1.1rem; }
+.rewindq .opt .optlabel { font-weight: 700; }
+.rewindq .opt .optdesc { color: var(--muted); }
+.rewindq .rwactions { flex: 0 0 auto; display: flex; gap: 0.8rem; flex-wrap: wrap; margin-top: 0.3rem; padding-top: 0.3rem; border-top: 2px solid var(--ask-rule); }
+.rewindq button { border-width: 3px; border-color: var(--ask-rule); color: var(--fg); background: var(--bg); }
+.rewindq button:disabled { color: var(--muted); border-style: dashed; }
+
+/* ---- watching a session another program runs, and resuming one (PLAN-2026-12-07-2, E5; F18) ------------------------------------- */
+
+/* The bar over a watched session: always there, in words, and it looks like the past session's bar so it is read the same way. */
+.watchbar { padding: 0.4rem 1rem; border-bottom: 3px solid var(--strong-rule); border-left: 10px solid var(--ask-rule); background: var(--ask-bg); color: var(--ask-fg); }
+.watchbar p { margin: 0.15rem 0; }
+.watchbar .hint { color: var(--ask-fg); }
+.watchbar button { font-size: 1.05rem; padding: 0.2rem 1.1rem; border-width: 3px; }
+.watchbar .row { display: flex; gap: 0.5rem 0.8rem; flex-wrap: wrap; margin-top: 0.3rem; }
+.srow .held { flex: 1 0 100%; font-size: 0.9rem; color: var(--muted); }
+.srow .held[data-held="held"] { color: var(--fg); font-weight: 700; }
+/* The question before a resume of a held session: at the top of the page, a body that scrolls and a footer that does not (like the tool request). */
+.heldq { flex: 0 0 auto; display: flex; flex-direction: column; max-height: 50vh; border-bottom: 5px solid var(--ask-rule); background: var(--ask-bg); color: var(--ask-fg); }
+.heldq:focus { outline-offset: -4px; }
+.heldq-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0.4rem 1rem 0.2rem; }
+.heldq-body h2 { margin: 0 0 0.2rem; font-size: 1.2rem; overflow-wrap: anywhere; }
+.heldq-body p { margin: 0.2rem 0; font-weight: 600; }
+.heldq-body .problem { background: var(--bg); }
+.heldq-foot { flex: 0 0 auto; display: flex; gap: 0.6rem 1rem; flex-wrap: wrap; padding: 0.35rem 1rem; border-top: 2px solid var(--ask-rule); }
+.heldq button { font-size: 1.1rem; padding: 0.25rem 1.2rem; border-width: 3px; border-color: var(--ask-rule); color: var(--fg); background: var(--bg); }
+.heldq button:disabled { color: var(--muted); border-style: dashed; }
+
+/* ---- the changes in the session's folder (PLAN-2026-12-07-2, E5; F28) -------------------------------------------------------------- */
+
+/* While the changes are open they take the conversation's place (the log is back as soon as they are closed): the server's sentence about what
+   they are compared with is long, and a list and a diff need the room. The panel takes what is left, so a request or the message box below it
+   never has to give way, and a list or a diff scrolls inside it. */
+.changes { flex: 1 1 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: 0.3rem 1rem; border-bottom: 3px solid var(--strong-rule); background: var(--panel); }
+.session:has(.changes:not([hidden])) .logwrap { display: none; }
+.changes p { margin: 0.15rem 0; }
+.chhead { flex: 0 0 auto; display: flex; gap: 0.3rem 0.8rem; align-items: baseline; flex-wrap: wrap; }
+.chhead h2 { flex: 1 1 12rem; margin: 0; }
+.chbasis, .chsummary { flex: 0 0 auto; }
+.chbasis { font-size: 0.9rem; color: var(--muted); }
+.chsummary { font-weight: 700; }
+.chlist { flex: 1 1 auto; min-height: 0; overflow: auto; list-style: none; margin: 0; padding: 0; }
+.chfile { display: flex; gap: 0.1rem 0.8rem; flex-wrap: wrap; align-items: baseline; width: 100%; text-align: left; margin: 0.1rem 0; padding: 0.15rem 0.5rem; font-size: 0.95rem; }
+.chfile .chstatus { flex: 0 0 9rem; font-weight: 700; }
+.chfile .chpath { flex: 1 1 14rem; font-family: var(--mono); font-size: 0.9rem; overflow-wrap: anywhere; }
+.chfile .chfrom { flex: 1 0 100%; color: var(--muted); font-size: 0.85rem; }
+.chfile .chcount { flex: 0 0 auto; font-family: var(--mono); }
+.chdiff { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.chdiffhead { flex: 0 0 auto; display: flex; gap: 0.3rem 0.8rem; align-items: baseline; flex-wrap: wrap; }
+.chdiffhead .chpath { font-family: var(--mono); font-size: 0.9rem; overflow-wrap: anywhere; }
+.chdiff .chnote { flex: 1 1 12rem; }
+.chrows { flex: 1 1 auto; min-height: 0; overflow: auto; font-family: var(--mono); font-size: 0.85rem; line-height: 1.35; white-space: pre; border: 1px solid var(--rule); background: var(--bg); }
+.chrows .drow { display: flex; width: max-content; min-width: 100%; }
+.chrows .mark { flex: 0 0 2.4em; text-align: center; font-weight: 700; border-right: 1px solid var(--rule); user-select: none; }
+.chrows .dtext { flex: 1 0 auto; padding-left: 0.6em; }
+.chrows .drow.add { background: var(--add-bg); }
+.chrows .drow.remove { background: var(--remove-bg); }
+.chrows .drow.hunk, .chrows .drow.head, .chrows .drow.note { color: var(--muted); }
+.chrows .drow.hunk { border-top: 1px solid var(--rule); }
+.chdiff .chmore { flex: 0 0 auto; margin: 0.2rem 0; }
+
+/* The buttons under a prompt in the log: small, in the order the keys move (Up, Down, Home, End: focus only). A past session offers
+   no rewind: it needs a live session. */
+.actrow { margin: 0.2rem 0 0 5rem; display: flex; gap: 0.4rem 0.6rem; flex-wrap: wrap; }
+.actrow button { font-size: 0.8rem; padding: 0 0.5rem; }
+.session.past .rewind-act { display: none; }
+.session.past .actrow:not(:has(.fork-act)) { display: none; }
+
+/* In the list of sessions: a row's name being edited, and what the server said to a fork. */
+.srow .rowrename { display: flex; gap: 0.4rem 0.6rem; flex-wrap: wrap; align-items: baseline; flex: 1 1 100%; }
+.srow .rowrename input { flex: 1 1 16rem; min-width: 0; width: auto; }
+.srow .rowprob { flex: 1 1 100%; margin: 0; }
+
+/* ---- queue, request, prompt ---------------------------------------------------------------------------- */
+
+.queue { border-top: 2px solid var(--strong-rule); padding: 0.3rem 1rem; background: var(--panel); max-height: 25vh; overflow: auto; }
+.queue h2 { font-size: 0.9rem; margin: 0; }
+.queue ol { margin: 0.2rem 0 0; padding-left: 1.4rem; }
+.queue .text { margin-left: 0.5rem; }
+
+.request {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  max-height: 55vh;
+  overflow: hidden;
+  background: var(--ask-bg);
+  color: var(--ask-fg);
+  border-top: 8px solid var(--ask-rule);
+  border-bottom: 3px solid var(--ask-rule);
+}
+/* What can be long (the heading, the subject, the details) scrolls in the body; the buttons that answer are a footer outside it,
+   so they never cover what is being allowed, and a long input never pushes them below the fold. */
+.request-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0.6rem 1rem 0.4rem; }
+.request-foot { flex: 0 0 auto; padding: 0.4rem 1rem; border-top: 2px solid var(--ask-rule); background: var(--ask-bg); }
+/* A request that waits comes first (U3): it keeps room for its heading, its subject and its buttons. */
+body:has(.request:not([hidden])) .request { min-height: min(15rem, 45vh); }
+body:has(.request:not([hidden])) .limits { max-height: 2rem; }
+.request h2 { font-size: 1.4rem; }
+.request .hint { color: var(--ask-fg); }
+.request .what { font-size: 1.05rem; }
+.request .from { font-weight: 700; }
+.request .key { color: var(--ask-fg); }
+.request .capped pre.text { background: var(--bg); color: var(--fg); border: 1px solid var(--strong-rule); padding: 0.4rem; max-height: 30vh; }
+.request .actions { display: flex; gap: 1rem; margin: 0.7rem 0 0.4rem; }
+.request-foot .actions { margin: 0; }
+.request button { font-size: 1.25rem; padding: 0.4rem 1.6rem; border-width: 3px; border-color: var(--ask-rule); color: var(--fg); background: var(--bg); }
+.request button.deny { border-style: double; }
+.request button:disabled { color: var(--muted); border-style: dashed; }
+.request .stayed { font-weight: 700; border: 2px dashed var(--ask-rule); padding: 0.2rem 0.5rem; }
+.request .keys { margin-top: 0.6rem; }
+.request .status { font-weight: 700; }
+
+/* A question: one box per question, options you can tick, and a box for your own words. */
+.request fieldset.q { margin: 0.6rem 0; padding: 0.4rem 0.8rem 0.6rem; border: 2px solid var(--ask-rule); background: var(--bg); color: var(--fg); }
+.request fieldset.q legend { font-weight: 700; font-size: 1.1rem; padding: 0 0.4rem; }
+.request fieldset.q .hint { color: var(--muted); margin: 0 0 0.3rem; }
+.request .opt { display: flex; gap: 0.6rem; align-items: baseline; font-weight: 400; padding: 0.15rem 0; }
+.request .opt input { flex: none; width: 1.1rem; height: 1.1rem; }
+.request .opt .optlabel { font-weight: 700; }
+.request .opt .optdesc { color: var(--muted); }
+.request .otherline { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.4rem; font-weight: 700; }
+.request .otherline input { flex: 1 1 auto; width: auto; }
+
+/* A plan: its text is readable and selectable; the three things to do with it are plain buttons. */
+.request pre.plan { max-height: 35vh; }
+.request .changes { margin-top: 0.6rem; }
+.request .changes label { display: block; font-weight: 700; }
+.request .changes textarea { margin-top: 0.2rem; background: var(--bg); color: var(--fg); }
+
+/* The "always allow" choices. One that would be saved for all the user's projects has a heavy, double border
+   and says so in words, so it cannot be taken for the others. */
+.request .suggestions { margin-top: 0.6rem; }
+.request .suggestion { margin: 0.4rem 0; }
+.request button.suggest { display: block; width: 100%; text-align: left; font-size: 1rem; font-weight: 600; padding: 0.3rem 0.8rem; border-width: 2px; }
+.request button.suggest.broad { border: 6px double var(--bad); font-weight: 800; }
+.request .suggestion .warn { margin: 0.2rem 0 0; font-weight: 800; }
+
+.promptform { flex: 0 0 auto; padding: 0.5rem 1rem 0.7rem; border-top: 3px solid var(--strong-rule); background: var(--panel); }
+.promptform label { display: block; font-size: 0.85rem; margin-bottom: 0.2rem; }
+.promptform .row { margin-top: 0.4rem; }
+
+/* The picker for / commands and @ files sits above the box. The choice you are on has a heavy bar and bold type (never colour alone). */
+.picker { border: 2px solid var(--strong-rule); background: var(--bg); margin-bottom: 0.4rem; }
+.picker > .hint { margin: 0; padding: 0.2rem 0.6rem; border-bottom: 1px solid var(--rule); }
+.picklist { list-style: none; margin: 0; padding: 0; max-height: 10rem; overflow: auto; }
+.picklist:empty { display: none; }
+.pick { display: flex; gap: 0.2rem 1rem; flex-wrap: wrap; align-items: baseline; padding: 0.15rem 0.6rem 0.15rem 0.9rem; border-left: 6px solid transparent; cursor: pointer; }
+.pick.active { border-left-color: var(--strong-rule); background: var(--panel); font-weight: 700; }
+.pick.active::before { content: "> "; margin-left: -0.9rem; }
+.pick-main { font-family: var(--mono); font-size: 0.9rem; overflow-wrap: anywhere; }
+.pick-note { color: var(--muted); font-size: 0.85rem; }
+.picklist.stale { opacity: 0.6; }
+.picklist.stale .pick { cursor: default; }
+
+/* Images waiting for the next message: a chip each, with its own Remove button. */
+.attachments { list-style: none; margin: 0.4rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.chip { display: inline-flex; gap: 0.4rem; align-items: center; border: 2px solid var(--strong-rule); background: var(--bg); padding: 0.1rem 0.2rem 0.1rem 0.5rem; }
+.chip-name { font-family: var(--mono); font-size: 0.9rem; font-weight: 600; }
+.chip-words { color: var(--muted); font-size: 0.85rem; }
+.chip-remove { font-size: 0.85rem; padding: 0 0.5rem; }
+.promptform.dropping { outline: 4px dashed var(--focus); outline-offset: -4px; }
+
+/* What the server refused, next to the box, in words. */
+.problem { margin: 0.4rem 0 0; padding: 0.3rem 0.6rem; border: 3px solid var(--strong-rule); border-left-width: 10px; background: var(--bg); color: var(--bad); font-weight: 700; overflow-wrap: anywhere; }
+/* A request is waiting while the cursor is in the box: say how to reach it, and make it hard to miss. */
+.request-hint { margin: 0.4rem 0 0; padding: 0.3rem 0.6rem; border: 3px solid var(--ask-rule); background: var(--ask-bg); color: var(--ask-fg); font-weight: 700; }
+.item .attached { margin: 0.2rem 0 0 5rem; font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+
+/* In a short window (under 700px high) everything above and below the conversation is tighter, whether or not a request is there:
+   the message box is two rows and its help line waits, the folder is one row (cut with an ellipsis; the whole path is its title),
+   and a waiting request keeps its heading, its subject and its buttons in view. */
+@media (max-height: 700px) {
+  .promptform textarea { height: 2.8rem; min-height: 0; }
+  #prompt-help { display: none; }
+  #bar { padding: 0.2rem 1rem; }
+  .where { flex: 1 1 8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+  .statuspanel > summary { padding: 0.05rem 0; }
+  .actspanel { padding: 0.15rem 1rem; max-height: 30vh; }
+  .rewindq { margin: 0.15rem 0; padding: 0.15rem 0.6rem 0.2rem; }
+  .rewindq .rwbody { min-height: 1.7rem; }
+  .rewindq h3 { margin: 0; }
+  .rewindq fieldset.rwchoices { margin-top: 0.2rem; padding: 0 0.6rem 0.1rem; }
+  .rewindq .rwactions { margin-top: 0.2rem; padding-top: 0.2rem; }
+  .rewindq button { padding: 0.15rem 0.8rem; }
+  .changes { padding: 0.15rem 1rem; }
+  .chhead h2 { font-size: 1.05rem; }
+  .chhead button { font-size: 0.9rem; padding: 0 0.6rem; }
+  .chbasis { font-size: 0.8rem; line-height: 1.3; }
+  .chfile { padding: 0.05rem 0.5rem; }
+  .actrow { margin-top: 0.1rem; }
+  .promptform { padding: 0.3rem 1rem 0.4rem; }
+  .promptform label { margin-bottom: 0; }
+  .request-hint { font-size: 0.85rem; line-height: 1.3; padding: 0.15rem 0.5rem; border-width: 2px; margin-top: 0.3rem; }
+  .request { border-top-width: 5px; }
+  body:has(.request:not([hidden])) .request { min-height: min(12rem, 45vh); }
+  .request-body { padding: 0.3rem 1rem 0.2rem; }
+  .request h2 { font-size: 1.15rem; margin-bottom: 0.15rem; }
+  .request .what { margin: 0.1rem 0; }
+  .request .input h3, .request h3 { margin: 0.1rem 0 0; }
+  .request-foot { padding: 0.25rem 1rem; }
+  .request button { font-size: 1.1rem; padding: 0.2rem 1.2rem; }
+}
+
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

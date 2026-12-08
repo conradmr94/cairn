@@ -1,0 +1,5 @@
+{"t":281,"m":{"type":"system","subtype":"hook_started","uuid":"e0e20910-4029-42d5-a9e9-420521cb3781","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","hook_event":"SessionStart"}}
+{"t":302,"m":{"type":"system","subtype":"hook_response","uuid":"50f7e4a3-7e6f-4a9d-b940-17a618a55738","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","hook_event":"SessionStart"}}
+{"t":315,"m":{"type":"system","subtype":"session_title_changed","title":"Spike fork B live two","uuid":"43383ea1-d30f-4a86-ab9d-884161a25e7f","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","written_at":"2026-12-07T16:52:51.189Z"}}
+{"t":462,"m":{"type":"system","subtype":"commands_changed","commands":[],"uuid":"ff63669e-8e00-4007-8786-46b026539574","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","written_at":"2026-12-07T16:52:51.335Z"}}
+{"t":1393,"m":{"type":"system","subtype":"session_title_changed","title":"Spike fork B via query","uuid":"b7f0efd9-ddf8-4d4f-9a53-e957577d3c23","session_id":"5e92d256-4def-4ff6-b571-f93b55f7de5b","written_at":"2026-12-07T16:52:52.267Z"}}

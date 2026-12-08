@@ -1,0 +1,87 @@
+[
+ {
+  "type": "user",
+  "uuid": "62c15573-6632-4d9d-8493-450986c643a1",
+  "session_id": "b6b294a9-f0eb-4a1c-9aa1-e3d2b90ba74f",
+  "message": {
+   "role": "user",
+   "content": "Reply with the single word: ok"
+  },
+  "parent_tool_use_id": null,
+  "parent_agent_id": null,
+  "timestamp": "2026-12-07T16:50:36.000Z"
+ },
+ {
+  "type": "assistant",
+  "uuid": "f1cc1882-7b1a-439d-a2cc-1d6a053d4f64",
+  "session_id": "b6b294a9-f0eb-4a1c-9aa1-e3d2b90ba74f",
+  "message": {
+   "model": "claude-haiku-5-5",
+   "id": "msg_011Chni9E7mBxuTVqNdqouRR",
+   "type": "message",
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "ok"
+    }
+   ],
+   "container": null,
+   "stop_reason": "end_turn",
+   "stop_sequence": null,
+   "stop_details": null,
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 24525,
+    "cache_read_input_tokens": 23088,
+    "output_tokens": 4,
+    "output_tokens_details": {
+     "thinking_tokens": 0
+    },
+    "server_tool_use": {
+     "web_search_requests": 0,
+     "web_fetch_requests": 0
+    },
+    "service_tier": "standard",
+    "cache_creation": {
+     "ephemeral_1h_input_tokens": 24525,
+     "ephemeral_5m_input_tokens": 0
+    },
+    "inference_geo": "global",
+    "iterations": [
+     {
+      "input_tokens": 2,
+      "output_tokens": 4,
+      "cache_read_input_tokens": 23088,
+      "cache_creation_input_tokens": 24525,
+      "cache_creation": {
+       "ephemeral_5m_input_tokens": 0,
+       "ephemeral_1h_input_tokens": 24525
+      },
+      "type": "message"
+     }
+    ],
+    "speed": "standard",
+    "fallback_credit": null
+   },
+   "input_transformations": [],
+   "diagnostics": null,
+   "context_management": null
+  },
+  "parent_tool_use_id": null,
+  "parent_agent_id": null,
+  "timestamp": "2026-12-07T16:50:37.096Z"
+ },
+ {
+  "type": "user",
+  "uuid": "e6db740f-806a-4766-a9da-abb1c5721490",
+  "session_id": "b6b294a9-f0eb-4a1c-9aa1-e3d2b90ba74f",
+  "message": {
+   "role": "user",
+   "content": "Use the Write tool (not Edit) to create f2.txt containing exactly: two. Then reply: done."
+  },
+  "parent_tool_use_id": null,
+  "parent_agent_id": null,
+  "timestamp": "2026-12-07T16:50:48.757Z"
+ }
+]

@@ -1,0 +1,2699 @@
+# Plain's page, state by state (test/plain-snapshot.test.js). Made from the code; do not edit by hand.
+# Each state: every focus() since the last record, where the cursor is, what was sent to the server, and the page's body.
+
+=== no session
+--- focus() calls: input#cwd
+--- cursor: input#cwd
+--- sent: nothing
+--- list of sessions: shown
+--- page
+div#error.banner.error hidden role="alert"
+  span#error-text
+  button#error-dismiss type="button"
+    "Dismiss"
+div#notice.banner.notice hidden role="status"
+  span#notice-text
+  button#notice-dismiss type="button"
+    "Dismiss"
+section#heldq.heldq hidden aria-describedby="heldq-body" aria-labelledby="heldq-head" role="alertdialog"
+  div.heldq-body
+    h2#heldq-head
+    p#heldq-body
+    p#heldq-server.heldq-server hidden
+    p#heldq-why.problem hidden role="status"
+  div.heldq-foot
+    button#heldq-no type="button"
+    button#heldq-yes type="button"
+noscript
+  p.page
+    "cairn needs JavaScript to run."
+div#app.app
+  button#sidebar-toggle.rail type="button" title="Show or hide the list of projects and sessions (Ctrl+Shift+S)" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+Shift+S"
+    "Sessions (Ctrl+Shift+S)"
+  p#rail-say.sr role="status"
+  nav#sidebar.sidebar aria-labelledby="sessions-title"
+    p#side-waiting.sidewaiting hidden role="status"
+    div.sidescroll
+      h2#sessions-title
+        "Projects and sessions"
+      div.row.filterrow
+        label htmlFor="filter"
+          "Filter"
+        input#filter type="search" placeholder="words from the title or the folder" autocomplete="off" spellcheck="false"
+        button#refresh type="button"
+          "Refresh the list"
+      p#list-status.hint role="status"
+        "5 sessions in 3 folders."
+      div#groups.groups
+        section.group data-group="/work/alpha"
+          h3.gtitle
+            span.gname
+              "alpha"
+            span.gpath
+              "/work/alpha"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/alpha" aria-label="New session in alpha"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: look at the logs (open now)"
+          ul.srows
+            li.srow.live data-key="live:live-a"
+              a.open tabindex=-1 href="/?s=live-a" title="Go to this session (the one shown now keeps running)"
+                "look at the logs"
+              strong.rphase data-phase="idle"
+                "Ready"
+              span.acts
+                button.closebtn tabindex=-1 type="button" aria-label="Close: look at the logs"
+                  "Close"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: look at the logs"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: look at the logs. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000001"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000001" title="Read this past session"
+                "tidy the readme"
+              span.when
+                "last active an hour ago"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: tidy the readme"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: tidy the readme"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: tidy the readme. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000002"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000002" title="Read this past session"
+                "add a test for the parser"
+              span.when
+                "last active yesterday"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: add a test for the parser"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: add a test for the parser"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: add a test for the parser. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/beta"
+          h3.gtitle
+            span.gname
+              "beta"
+            span.gpath
+              "/work/beta"
+          p.gactions
+            button.newhere type="button" title="Start a new session in /work/beta" aria-label="New session in beta"
+              "New session"
+            button.continue type="button" aria-describedby="resume-note"
+              "Continue the latest here: the build is slow (3 hours ago)"
+          ul.srows
+            li.srow.live.active data-key="live:live-b"
+              a.open href="/?s=live-b" title="Go to this session (the one shown now keeps running)"
+                "the build is slow"
+              strong.rphase data-phase="working"
+                "Working"
+              span.when
+                "last active 3 hours ago"
+              span.acts
+                button.closebtn type="button" aria-label="Close: the build is slow"
+                  "Close"
+                button.renamebtn type="button" aria-label="Rename: the build is slow"
+                  "Rename"
+                button.forkbtn type="button" aria-label="Fork: the build is slow. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/gamma"
+          h3.gtitle
+            span.gname
+              "gamma"
+            span.gpath
+              "/work/gamma"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/gamma" aria-label="New session in gamma"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: rename the settings (9 days ago)"
+          ul.srows
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000004"
+              a.open tabindex=-1 href="/?w=cccccccc-0000-4000-8000-000000000004" title="Watch this session: another program has it open, so it cannot be driven from here"
+                "rename the settings"
+              span.when
+                "last active 9 days ago"
+              span.held data-held="held"
+                "Running in another program (it is working). Open it to watch it; it cannot be driven from here."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: rename the settings"
+                  "Resume (asks first)"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: rename the settings"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: rename the settings. This makes a new session; this one is kept."
+                  "Fork"
+      p
+        button#more hidden type="button"
+      div#side-new.sidenew
+      p#resume-note.hint
+        "Each past session says whether another program has it open, when cairn can tell. Open one that is running elsewhere and cairn only watches it. Resuming one that seems to be running elsewhere asks first, because two writers can lose a turn. Where cairn cannot tell, resume only one you have finished with."
+      p.hint.keys
+        "Keys in the list:"
+        kbd
+          "/"
+        "filter ("
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "/"
+        "from anywhere, the message box too),"
+        kbd
+          "n"
+        "the folder box for a new session,"
+        kbd
+          "Down"
+        "or"
+        kbd
+          "j"
+        "into the list and on,"
+        kbd
+          "Up"
+        "or"
+        kbd
+          "k"
+        "back,"
+        kbd
+          "Home"
+        "and"
+        kbd
+          "End"
+        "first and last,"
+        kbd
+          "Enter"
+        "opens (reads a past session, or goes to a live one; the one you leave keeps running)."
+        kbd
+          "y"
+        "and"
+        kbd
+          "n"
+        "never answer a request from here;"
+        kbd
+          "Esc"
+        "here never stops a turn (it closes a row's question, or folds the list in a narrow window)."
+        kbd
+          "Tab"
+        "reaches Resume, Close, Rename and Fork for the row you are on;"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "Tab"
+        "its project's Continue and New session;"
+        kbd
+          "Enter"
+        "or"
+        kbd
+          "Space"
+        "presses one. From a session,"
+        kbd
+          "s"
+        "comes to this list."
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "S"
+        "folds the list away or brings it back (in a narrow window it is folded while a session is open)."
+      nav aria-label="Theme"
+        a href="/t/plain/" aria-current="page"
+          "plain"
+        a href="/t/mindfulness/"
+          "mindfulness"
+  main#start.page
+    h1
+      "cairn"
+    p.lead
+      strong
+        "No session is open."
+    p#start-hint.hint
+      "Choose a session in the list, press New session beside one of its projects, or start a session in another folder here."
+    div#start-new.startnew
+      form#startform
+        label htmlFor="cwd"
+          "Project folder (the full path)"
+        div.row
+          input#cwd type="text" name="cwd" placeholder="/path/to/your/project" autocapitalize="off" autocomplete="off" required="" spellcheck="false"
+          button#startbutton type="submit"
+            "Start session"
+  div#session.session hidden
+    header#bar
+      div.line.status
+        strong#phase.phase aria-live="polite" role="status"
+        span#now.now
+        span#name.name
+      p#conn.conn hidden role="status"
+      div.line.controls
+        span#where.where
+        span#pastmodel.pastmodel hidden
+        label.live-only
+          "Mode"
+          select#mode
+        label.live-only
+          "Model"
+          select#model
+        label.live-only
+          "Effort"
+          select#effort
+        button#rename type="button" title="Give this session a name"
+          "Rename"
+        button#fork type="button" title="Make a new session from this one; this one is kept"
+          "Fork"
+        button#changes-open type="button" title="What changed in this session's folder, read from git"
+          "Changes"
+        button#stop.live-only type="button"
+          "Stop (Esc)"
+        button#close.live-only type="button"
+          "Close session"
+      div#agents-line.line hidden
+        button#agents-count.agents-count type="button"
+      div#close-confirm.closeconfirm hidden role="alert"
+        p#close-why
+        button#close-yes type="button"
+          "Close it anyway"
+        button#close-no type="button"
+          "Keep it open"
+    section#pastbar.pastbar hidden aria-label="This is a past session"
+      p
+        strong
+          "A past session."
+        "You are reading it; nothing here can be sent, and nothing runs."
+      div.row
+        button#resume type="button"
+          "Resume it"
+        span#resume-why.hint
+      p.hint
+        "Resuming makes it a live session whose log starts with this history. cairn cannot tell whether it is also running in a terminal, so resume only one you have finished with there. Forking makes a new live session from it and keeps this one. A rewind needs the session live: resume it first."
+    section#watchbar.watchbar hidden aria-label="This session is running in another program"
+      p role="status"
+        strong#watch-head
+      p#watch-words
+      p#watch-held.hint
+      div.row
+        button#watch-read type="button"
+          "Read it as it is now"
+        button#watch-resume type="button"
+          "Resume it here"
+        button#watch-back type="button"
+          "Back to all sessions"
+    details#agents.agents hidden
+      summary#agents-summary
+      div#agents-list
+    details#statuspanel.statuspanel hidden
+      summary#status-summary
+      div#status-body
+    p#status-say.sr role="alert"
+    p#limits.limits hidden role="status"
+      strong
+        "Usage:"
+      span#limits-text.limits-text
+    section#acts.actspanel hidden aria-label="Rename, fork and rewind"
+      p#acts-say.actssay role="status"
+      form#renameform.renameform hidden
+        label htmlFor="name-input"
+          "Name for this session"
+        div.row
+          input#name-input type="text" autocomplete="off" spellcheck="false"
+          button#rename-save type="submit"
+            "Save name"
+          button#rename-cancel type="button"
+            "Cancel"
+        p#rename-problem.problem hidden role="alert"
+      div#rewind-q.rewindq hidden aria-labelledby="rewind-title" role="group"
+      div.actsproblem
+        p#acts-problem.problem hidden role="alert"
+        button#acts-dismiss hidden type="button"
+          "Dismiss"
+    section#changes.changes hidden aria-labelledby="changes-title"
+      div.chhead
+        h2#changes-title
+          "Changes in this folder"
+        button#changes-refresh type="button"
+          "Refresh"
+        button#changes-close type="button"
+          "Close the changes"
+      p#changes-basis.chbasis
+      p#changes-summary.chsummary role="status"
+      ul#changes-list.chlist aria-label="Changed files"
+      div#changes-diff.chdiff hidden
+    div.logwrap
+      div#log.log tabindex=0 aria-label="Conversation" role="log"
+        button#earlier.earlier hidden type="button"
+        p#empty.hint
+          "Nothing has been said yet. Type a message below. Enter sends, Shift+Enter starts a new line, Esc stops the turn. Start with / for a command, or type @ for a file."
+        div#items
+        section#live-thinking.item.live.thinking hidden
+          span.tag
+            "Thinking"
+          div.text
+        section#live-text.item.live.reply hidden
+          span.tag
+            "Claude"
+          div.text
+      button#jump hidden type="button"
+        "Jump to latest"
+    section#queue.queue.live-only hidden aria-label="Queued messages"
+      h2
+        "Queued: sent, not yet read by Claude"
+      ol#queue-list
+    section#request.request hidden aria-live="assertive"
+    form#promptform.promptform.live-only
+      label htmlFor="prompt"
+        "Message"
+      div#picker.picker hidden
+        p#picker-words.hint role="status"
+        ul#picker-list.picklist role="listbox"
+      textarea#prompt aria-autocomplete="list" aria-controls="picker-list" aria-describedby="prompt-help" autocomplete="off" rows="3"
+      ul#attachments.attachments hidden aria-label="Images attached to the next message"
+      p#prompt-problem.problem hidden role="alert"
+      p#request-hint.request-hint hidden role="status"
+      div.row
+        button#send type="submit"
+          "Send (Enter)"
+        button#attach type="button"
+          "Attach image"
+        input#attach-input hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple=""
+        span#prompt-help.hint
+          "Shift+Enter: new line. Esc: stop. /: jump to this box. In the box: / first for a command, @ for a file, or paste or drop an image."
+
+=== a session idle
+--- focus() calls: input#cwd | textarea#prompt
+--- cursor: textarea#prompt
+--- sent: nothing
+--- list of sessions: shown
+--- page
+div#error.banner.error hidden role="alert"
+  span#error-text
+  button#error-dismiss type="button"
+    "Dismiss"
+div#notice.banner.notice hidden role="status"
+  span#notice-text
+  button#notice-dismiss type="button"
+    "Dismiss"
+section#heldq.heldq hidden aria-describedby="heldq-body" aria-labelledby="heldq-head" role="alertdialog"
+  div.heldq-body
+    h2#heldq-head
+    p#heldq-body
+    p#heldq-server.heldq-server hidden
+    p#heldq-why.problem hidden role="status"
+  div.heldq-foot
+    button#heldq-no type="button"
+    button#heldq-yes type="button"
+noscript
+  p.page
+    "cairn needs JavaScript to run."
+div#app.app
+  button#sidebar-toggle.rail type="button" title="Show or hide the list of projects and sessions (Ctrl+Shift+S)" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+Shift+S"
+    "Sessions (Ctrl+Shift+S)"
+  p#rail-say.sr role="status"
+  nav#sidebar.sidebar aria-labelledby="sessions-title"
+    p#side-waiting.sidewaiting hidden role="status"
+    div.sidescroll
+      h2#sessions-title
+        "Projects and sessions"
+      div.row.filterrow
+        label htmlFor="filter"
+          "Filter"
+        input#filter type="search" placeholder="words from the title or the folder" autocomplete="off" spellcheck="false"
+        button#refresh type="button"
+          "Refresh the list"
+      p#list-status.hint role="status"
+        "5 sessions in 3 folders."
+      div#groups.groups
+        section.group data-group="/work/alpha"
+          h3.gtitle
+            span.gname
+              "alpha"
+            span.gpath
+              "/work/alpha"
+          p.gactions
+            button.newhere type="button" title="Start a new session in /work/alpha" aria-label="New session in alpha"
+              "New session"
+            button.continue type="button" aria-describedby="resume-note"
+              "Continue the latest here: look at the logs (open now)"
+          ul.srows
+            li.srow.live.current.active data-key="live:live-a"
+              a.open href="/?s=live-a" title="This session is the one shown" aria-current="true"
+                "look at the logs"
+              strong.rphase data-phase="finished"
+                "Finished"
+              span.here
+                "Showing"
+              span.acts
+                button.closebtn type="button" aria-label="Close: look at the logs"
+                  "Close"
+                button.renamebtn type="button" aria-label="Rename: look at the logs"
+                  "Rename"
+                button.forkbtn type="button" aria-label="Fork: look at the logs. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000001"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000001" title="Read this past session"
+                "tidy the readme"
+              span.when
+                "last active an hour ago"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: tidy the readme"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: tidy the readme"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: tidy the readme. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000002"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000002" title="Read this past session"
+                "add a test for the parser"
+              span.when
+                "last active yesterday"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: add a test for the parser"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: add a test for the parser"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: add a test for the parser. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/beta"
+          h3.gtitle
+            span.gname
+              "beta"
+            span.gpath
+              "/work/beta"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/beta" aria-label="New session in beta"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: the build is slow (3 hours ago)"
+          ul.srows
+            li.srow.live data-key="live:live-b"
+              a.open tabindex=-1 href="/?s=live-b" title="Go to this session (the one shown now keeps running)"
+                "the build is slow"
+              strong.rphase data-phase="working"
+                "Working"
+              span.when
+                "last active 3 hours ago"
+              span.acts
+                button.closebtn tabindex=-1 type="button" aria-label="Close: the build is slow"
+                  "Close"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: the build is slow"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: the build is slow. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/gamma"
+          h3.gtitle
+            span.gname
+              "gamma"
+            span.gpath
+              "/work/gamma"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/gamma" aria-label="New session in gamma"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: rename the settings (9 days ago)"
+          ul.srows
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000004"
+              a.open tabindex=-1 href="/?w=cccccccc-0000-4000-8000-000000000004" title="Watch this session: another program has it open, so it cannot be driven from here"
+                "rename the settings"
+              span.when
+                "last active 9 days ago"
+              span.held data-held="held"
+                "Running in another program (it is working). Open it to watch it; it cannot be driven from here."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: rename the settings"
+                  "Resume (asks first)"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: rename the settings"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: rename the settings. This makes a new session; this one is kept."
+                  "Fork"
+      p
+        button#more hidden type="button"
+      div#side-new.sidenew
+        form#startform
+          label htmlFor="cwd"
+            "Project folder (the full path)"
+          div.row
+            input#cwd type="text" name="cwd" placeholder="/path/to/your/project" autocapitalize="off" autocomplete="off" required="" spellcheck="false"
+            button#startbutton type="submit"
+              "Start session"
+      p#resume-note.hint
+        "Each past session says whether another program has it open, when cairn can tell. Open one that is running elsewhere and cairn only watches it. Resuming one that seems to be running elsewhere asks first, because two writers can lose a turn. Where cairn cannot tell, resume only one you have finished with."
+      p.hint.keys
+        "Keys in the list:"
+        kbd
+          "/"
+        "filter ("
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "/"
+        "from anywhere, the message box too),"
+        kbd
+          "n"
+        "the folder box for a new session,"
+        kbd
+          "Down"
+        "or"
+        kbd
+          "j"
+        "into the list and on,"
+        kbd
+          "Up"
+        "or"
+        kbd
+          "k"
+        "back,"
+        kbd
+          "Home"
+        "and"
+        kbd
+          "End"
+        "first and last,"
+        kbd
+          "Enter"
+        "opens (reads a past session, or goes to a live one; the one you leave keeps running)."
+        kbd
+          "y"
+        "and"
+        kbd
+          "n"
+        "never answer a request from here;"
+        kbd
+          "Esc"
+        "here never stops a turn (it closes a row's question, or folds the list in a narrow window)."
+        kbd
+          "Tab"
+        "reaches Resume, Close, Rename and Fork for the row you are on;"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "Tab"
+        "its project's Continue and New session;"
+        kbd
+          "Enter"
+        "or"
+        kbd
+          "Space"
+        "presses one. From a session,"
+        kbd
+          "s"
+        "comes to this list."
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "S"
+        "folds the list away or brings it back (in a narrow window it is folded while a session is open)."
+      nav aria-label="Theme"
+        a href="/t/plain/" aria-current="page"
+          "plain"
+        a href="/t/mindfulness/"
+          "mindfulness"
+  main#start.page hidden
+    h1
+      "cairn"
+    p.lead
+      strong
+        "No session is open."
+    p#start-hint.hint
+      "Choose a session in the list, press New session beside one of its projects, or start a session in another folder here."
+    div#start-new.startnew
+  div#session.session
+    header#bar
+      div.line.status
+        strong#phase.phase aria-live="polite" data-phase="finished" role="status"
+          "Finished"
+        span#now.now
+          "Waiting for your next message."
+        span#name.name
+          "look at the logs"
+      p#conn.conn hidden data-connection="live" role="status"
+      div.line.controls
+        span#where.where title="/work/alpha"
+          "/work/alpha"
+        span#pastmodel.pastmodel hidden
+          "Model: Haiku (fake)"
+        label.live-only
+          "Mode"
+          select#mode value="default"
+            option value="default"
+              "default (ask before acting)"
+            option value="acceptEdits"
+              "acceptEdits (accept edits)"
+            option value="plan"
+              "plan (plan only)"
+        label.live-only
+          "Model"
+          select#model value="haiku"
+            option value="haiku"
+              "Haiku (fake)"
+            option value="sonnet"
+              "Sonnet (fake)"
+            option value="opus"
+              "Opus (fake)"
+        label.live-only
+          "Effort"
+          select#effort
+            option disabled
+              "default (not set)"
+            option value="low"
+              "low"
+            option value="medium"
+              "medium"
+            option value="high"
+              "high"
+            option value="xhigh"
+              "xhigh"
+            option value="max"
+              "max"
+        button#rename type="button" title="Give this session a name"
+          "Rename"
+        button#fork type="button" title="Make a new session from this one; this one is kept"
+          "Fork"
+        button#changes-open type="button" title="What changed in this session's folder, read from git" aria-expanded="false"
+          "Changes"
+        button#stop.live-only disabled type="button"
+          "Stop (Esc)"
+        button#close.live-only type="button"
+          "Close session"
+      div#agents-line.line hidden
+        button#agents-count.agents-count type="button"
+      div#close-confirm.closeconfirm hidden role="alert"
+        p#close-why
+        button#close-yes type="button"
+          "Close it anyway"
+        button#close-no type="button"
+          "Keep it open"
+    section#pastbar.pastbar hidden aria-label="This is a past session"
+      p
+        strong
+          "A past session."
+        "You are reading it; nothing here can be sent, and nothing runs."
+      div.row
+        button#resume type="button"
+          "Resume it"
+        span#resume-why.hint
+      p.hint
+        "Resuming makes it a live session whose log starts with this history. cairn cannot tell whether it is also running in a terminal, so resume only one you have finished with there. Forking makes a new live session from it and keeps this one. A rewind needs the session live: resume it first."
+    section#watchbar.watchbar hidden aria-label="This session is running in another program" data-mode=""
+      p role="status"
+        strong#watch-head
+      p#watch-words
+      p#watch-held.hint
+      div.row
+        button#watch-read type="button"
+          "Read it as it is now"
+        button#watch-resume type="button"
+          "Resume it here"
+        button#watch-back type="button"
+          "Back to all sessions"
+    details#agents.agents hidden
+      summary#agents-summary
+      div#agents-list
+    details#statuspanel.statuspanel
+      summary#status-summary
+        "Status (t to open or close): context not known"
+      div#status-body
+    p#status-say.sr role="alert"
+    p#limits.limits hidden role="status"
+      strong
+        "Usage:"
+      span#limits-text.limits-text
+    section#acts.actspanel hidden aria-label="Rename, fork and rewind"
+      p#acts-say.actssay role="status"
+      form#renameform.renameform hidden
+        label htmlFor="name-input"
+          "Name for this session"
+        div.row
+          input#name-input type="text" autocomplete="off" spellcheck="false"
+          button#rename-save type="submit"
+            "Save name"
+          button#rename-cancel type="button"
+            "Cancel"
+        p#rename-problem.problem hidden role="alert"
+      div#rewind-q.rewindq hidden aria-labelledby="rewind-title" role="group"
+      div.actsproblem
+        p#acts-problem.problem hidden role="alert"
+        button#acts-dismiss hidden type="button"
+          "Dismiss"
+    section#changes.changes hidden aria-labelledby="changes-title"
+      div.chhead
+        h2#changes-title
+          "Changes in this folder"
+        button#changes-refresh type="button"
+          "Refresh"
+        button#changes-close type="button"
+          "Close the changes"
+      p#changes-basis.chbasis
+      p#changes-summary.chsummary role="status"
+      ul#changes-list.chlist aria-label="Changed files"
+      div#changes-diff.chdiff hidden
+    div.logwrap
+      div#log.log tabindex=0 aria-label="Conversation" role="log"
+        button#earlier.earlier hidden type="button"
+        p#empty.hint hidden
+          "Nothing has been said yet. Type a message below. Enter sends, Shift+Enter starts a new line, Esc stops the turn. Start with / for a command, or type @ for a file."
+        div#items
+          div.item.prompt
+            span.tag
+              "You"
+            div.capped
+              pre.text.prose
+                "look at the logs"
+            div.actrow
+              button.act.rewind-act type="button" aria-label="Rewind to before this prompt: look at the logs" data-item="p0"
+                "Rewind to before this prompt"
+          details.item.step data-status="ok"
+            summary
+              span.st
+                "ok"
+              span.label
+                "Bash ls logs"
+            div.body
+          div.item.reply
+            span.tag
+              "Claude"
+            div.capped
+              div.md
+                p
+                  "There are two logs, a.log and b.log."
+        section#live-thinking.item.live.thinking hidden
+          span.tag
+            "Thinking"
+          div.text
+        section#live-text.item.live.reply hidden
+          span.tag
+            "Claude"
+          div.text
+      button#jump hidden type="button"
+        "Jump to latest"
+    section#queue.queue.live-only hidden aria-label="Queued messages"
+      h2
+        "Queued: sent, not yet read by Claude"
+      ol#queue-list
+    section#request.request hidden aria-live="assertive"
+    form#promptform.promptform.live-only
+      label htmlFor="prompt"
+        "Message"
+      div#picker.picker hidden
+        p#picker-words.hint role="status"
+        ul#picker-list.picklist role="listbox"
+      textarea#prompt aria-autocomplete="list" aria-controls="picker-list" aria-describedby="prompt-help" autocomplete="off" rows="3"
+      ul#attachments.attachments hidden aria-label="Images attached to the next message"
+      p#prompt-problem.problem hidden role="alert"
+      p#request-hint.request-hint hidden role="status"
+      div.row
+        button#send type="submit"
+          "Send (Enter)"
+        button#attach type="button"
+          "Attach image"
+        input#attach-input hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple=""
+        span#prompt-help.hint
+          "Shift+Enter: new line. Esc: stop. /: jump to this box. In the box: / first for a command, @ for a file, or paste or drop an image."
+
+=== working
+--- focus() calls: input#cwd | textarea#prompt
+--- cursor: textarea#prompt
+--- sent: nothing
+--- list of sessions: shown
+--- page
+div#error.banner.error hidden role="alert"
+  span#error-text
+  button#error-dismiss type="button"
+    "Dismiss"
+div#notice.banner.notice hidden role="status"
+  span#notice-text
+  button#notice-dismiss type="button"
+    "Dismiss"
+section#heldq.heldq hidden aria-describedby="heldq-body" aria-labelledby="heldq-head" role="alertdialog"
+  div.heldq-body
+    h2#heldq-head
+    p#heldq-body
+    p#heldq-server.heldq-server hidden
+    p#heldq-why.problem hidden role="status"
+  div.heldq-foot
+    button#heldq-no type="button"
+    button#heldq-yes type="button"
+noscript
+  p.page
+    "cairn needs JavaScript to run."
+div#app.app
+  button#sidebar-toggle.rail type="button" title="Show or hide the list of projects and sessions (Ctrl+Shift+S)" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+Shift+S"
+    "Sessions (Ctrl+Shift+S)"
+  p#rail-say.sr role="status"
+  nav#sidebar.sidebar aria-labelledby="sessions-title"
+    p#side-waiting.sidewaiting hidden role="status"
+    div.sidescroll
+      h2#sessions-title
+        "Projects and sessions"
+      div.row.filterrow
+        label htmlFor="filter"
+          "Filter"
+        input#filter type="search" placeholder="words from the title or the folder" autocomplete="off" spellcheck="false"
+        button#refresh type="button"
+          "Refresh the list"
+      p#list-status.hint role="status"
+        "5 sessions in 3 folders."
+      div#groups.groups
+        section.group data-group="/work/alpha"
+          h3.gtitle
+            span.gname
+              "alpha"
+            span.gpath
+              "/work/alpha"
+          p.gactions
+            button.newhere type="button" title="Start a new session in /work/alpha" aria-label="New session in alpha"
+              "New session"
+            button.continue type="button" aria-describedby="resume-note"
+              "Continue the latest here: look at the logs (open now)"
+          ul.srows
+            li.srow.live.current.active data-key="live:live-a"
+              a.open href="/?s=live-a" title="This session is the one shown" aria-current="true"
+                "look at the logs"
+              strong.rphase data-phase="working"
+                "Working"
+              span.here
+                "Showing"
+              span.acts
+                button.closebtn type="button" aria-label="Close: look at the logs"
+                  "Close"
+                button.renamebtn type="button" aria-label="Rename: look at the logs"
+                  "Rename"
+                button.forkbtn type="button" aria-label="Fork: look at the logs. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000001"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000001" title="Read this past session"
+                "tidy the readme"
+              span.when
+                "last active an hour ago"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: tidy the readme"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: tidy the readme"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: tidy the readme. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000002"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000002" title="Read this past session"
+                "add a test for the parser"
+              span.when
+                "last active yesterday"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: add a test for the parser"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: add a test for the parser"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: add a test for the parser. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/beta"
+          h3.gtitle
+            span.gname
+              "beta"
+            span.gpath
+              "/work/beta"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/beta" aria-label="New session in beta"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: the build is slow (3 hours ago)"
+          ul.srows
+            li.srow.live data-key="live:live-b"
+              a.open tabindex=-1 href="/?s=live-b" title="Go to this session (the one shown now keeps running)"
+                "the build is slow"
+              strong.rphase data-phase="working"
+                "Working"
+              span.when
+                "last active 3 hours ago"
+              span.acts
+                button.closebtn tabindex=-1 type="button" aria-label="Close: the build is slow"
+                  "Close"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: the build is slow"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: the build is slow. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/gamma"
+          h3.gtitle
+            span.gname
+              "gamma"
+            span.gpath
+              "/work/gamma"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/gamma" aria-label="New session in gamma"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: rename the settings (9 days ago)"
+          ul.srows
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000004"
+              a.open tabindex=-1 href="/?w=cccccccc-0000-4000-8000-000000000004" title="Watch this session: another program has it open, so it cannot be driven from here"
+                "rename the settings"
+              span.when
+                "last active 9 days ago"
+              span.held data-held="held"
+                "Running in another program (it is working). Open it to watch it; it cannot be driven from here."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: rename the settings"
+                  "Resume (asks first)"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: rename the settings"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: rename the settings. This makes a new session; this one is kept."
+                  "Fork"
+      p
+        button#more hidden type="button"
+      div#side-new.sidenew
+        form#startform
+          label htmlFor="cwd"
+            "Project folder (the full path)"
+          div.row
+            input#cwd type="text" name="cwd" placeholder="/path/to/your/project" autocapitalize="off" autocomplete="off" required="" spellcheck="false"
+            button#startbutton type="submit"
+              "Start session"
+      p#resume-note.hint
+        "Each past session says whether another program has it open, when cairn can tell. Open one that is running elsewhere and cairn only watches it. Resuming one that seems to be running elsewhere asks first, because two writers can lose a turn. Where cairn cannot tell, resume only one you have finished with."
+      p.hint.keys
+        "Keys in the list:"
+        kbd
+          "/"
+        "filter ("
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "/"
+        "from anywhere, the message box too),"
+        kbd
+          "n"
+        "the folder box for a new session,"
+        kbd
+          "Down"
+        "or"
+        kbd
+          "j"
+        "into the list and on,"
+        kbd
+          "Up"
+        "or"
+        kbd
+          "k"
+        "back,"
+        kbd
+          "Home"
+        "and"
+        kbd
+          "End"
+        "first and last,"
+        kbd
+          "Enter"
+        "opens (reads a past session, or goes to a live one; the one you leave keeps running)."
+        kbd
+          "y"
+        "and"
+        kbd
+          "n"
+        "never answer a request from here;"
+        kbd
+          "Esc"
+        "here never stops a turn (it closes a row's question, or folds the list in a narrow window)."
+        kbd
+          "Tab"
+        "reaches Resume, Close, Rename and Fork for the row you are on;"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "Tab"
+        "its project's Continue and New session;"
+        kbd
+          "Enter"
+        "or"
+        kbd
+          "Space"
+        "presses one. From a session,"
+        kbd
+          "s"
+        "comes to this list."
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "S"
+        "folds the list away or brings it back (in a narrow window it is folded while a session is open)."
+      nav aria-label="Theme"
+        a href="/t/plain/" aria-current="page"
+          "plain"
+        a href="/t/mindfulness/"
+          "mindfulness"
+  main#start.page hidden
+    h1
+      "cairn"
+    p.lead
+      strong
+        "No session is open."
+    p#start-hint.hint
+      "Choose a session in the list, press New session beside one of its projects, or start a session in another folder here."
+    div#start-new.startnew
+  div#session.session
+    header#bar
+      div.line.status
+        strong#phase.phase aria-live="polite" data-phase="working" role="status"
+          "Working"
+        span#now.now
+          "Read logs/a.log"
+        span#name.name
+          "look at the logs"
+      p#conn.conn hidden data-connection="live" role="status"
+      div.line.controls
+        span#where.where title="/work/alpha"
+          "/work/alpha"
+        span#pastmodel.pastmodel hidden
+          "Model: Haiku (fake)"
+        label.live-only
+          "Mode"
+          select#mode value="default"
+            option value="default"
+              "default (ask before acting)"
+            option value="acceptEdits"
+              "acceptEdits (accept edits)"
+            option value="plan"
+              "plan (plan only)"
+        label.live-only
+          "Model"
+          select#model value="haiku"
+            option value="haiku"
+              "Haiku (fake)"
+            option value="sonnet"
+              "Sonnet (fake)"
+            option value="opus"
+              "Opus (fake)"
+        label.live-only
+          "Effort"
+          select#effort
+            option disabled
+              "default (not set)"
+            option value="low"
+              "low"
+            option value="medium"
+              "medium"
+            option value="high"
+              "high"
+            option value="xhigh"
+              "xhigh"
+            option value="max"
+              "max"
+        button#rename type="button" title="Give this session a name"
+          "Rename"
+        button#fork type="button" title="Make a new session from this one; this one is kept"
+          "Fork"
+        button#changes-open type="button" title="What changed in this session's folder, read from git" aria-expanded="false"
+          "Changes"
+        button#stop.live-only type="button"
+          "Stop (Esc)"
+        button#close.live-only type="button"
+          "Close session"
+      div#agents-line.line hidden
+        button#agents-count.agents-count type="button"
+      div#close-confirm.closeconfirm hidden role="alert"
+        p#close-why
+        button#close-yes type="button"
+          "Close it anyway"
+        button#close-no type="button"
+          "Keep it open"
+    section#pastbar.pastbar hidden aria-label="This is a past session"
+      p
+        strong
+          "A past session."
+        "You are reading it; nothing here can be sent, and nothing runs."
+      div.row
+        button#resume type="button"
+          "Resume it"
+        span#resume-why.hint
+      p.hint
+        "Resuming makes it a live session whose log starts with this history. cairn cannot tell whether it is also running in a terminal, so resume only one you have finished with there. Forking makes a new live session from it and keeps this one. A rewind needs the session live: resume it first."
+    section#watchbar.watchbar hidden aria-label="This session is running in another program" data-mode=""
+      p role="status"
+        strong#watch-head
+      p#watch-words
+      p#watch-held.hint
+      div.row
+        button#watch-read type="button"
+          "Read it as it is now"
+        button#watch-resume type="button"
+          "Resume it here"
+        button#watch-back type="button"
+          "Back to all sessions"
+    details#agents.agents hidden
+      summary#agents-summary
+      div#agents-list
+    details#statuspanel.statuspanel
+      summary#status-summary
+        "Status (t to open or close): context not known"
+      div#status-body
+    p#status-say.sr role="alert"
+    p#limits.limits hidden role="status"
+      strong
+        "Usage:"
+      span#limits-text.limits-text
+    section#acts.actspanel hidden aria-label="Rename, fork and rewind"
+      p#acts-say.actssay role="status"
+      form#renameform.renameform hidden
+        label htmlFor="name-input"
+          "Name for this session"
+        div.row
+          input#name-input type="text" autocomplete="off" spellcheck="false"
+          button#rename-save type="submit"
+            "Save name"
+          button#rename-cancel type="button"
+            "Cancel"
+        p#rename-problem.problem hidden role="alert"
+      div#rewind-q.rewindq hidden aria-labelledby="rewind-title" role="group"
+      div.actsproblem
+        p#acts-problem.problem hidden role="alert"
+        button#acts-dismiss hidden type="button"
+          "Dismiss"
+    section#changes.changes hidden aria-labelledby="changes-title"
+      div.chhead
+        h2#changes-title
+          "Changes in this folder"
+        button#changes-refresh type="button"
+          "Refresh"
+        button#changes-close type="button"
+          "Close the changes"
+      p#changes-basis.chbasis
+      p#changes-summary.chsummary role="status"
+      ul#changes-list.chlist aria-label="Changed files"
+      div#changes-diff.chdiff hidden
+    div.logwrap
+      div#log.log tabindex=0 aria-label="Conversation" role="log"
+        button#earlier.earlier hidden type="button"
+        p#empty.hint hidden
+          "Nothing has been said yet. Type a message below. Enter sends, Shift+Enter starts a new line, Esc stops the turn. Start with / for a command, or type @ for a file."
+        div#items
+          div.item.prompt
+            span.tag
+              "You"
+            div.capped
+              pre.text.prose
+                "look at the logs"
+            div.actrow
+              button.act.rewind-act tabindex=-1 type="button" aria-label="Rewind to before this prompt: look at the logs" data-item="p0"
+                "Rewind to before this prompt"
+          details.item.step data-status="ok"
+            summary
+              span.st
+                "ok"
+              span.label
+                "Bash ls logs"
+            div.body
+          div.item.reply
+            span.tag
+              "Claude"
+            div.capped
+              div.md
+                p
+                  "There are two logs, a.log and b.log."
+          div.item.prompt
+            span.tag
+              "You"
+            div.capped
+              pre.text.prose
+                "read a.log"
+            div.actrow
+              button.act.fork-act type="button" aria-label="Fork a new session from before this prompt: read a.log" data-item="p3"
+                "Fork before this prompt"
+              button.act.rewind-act tabindex=-1 type="button" aria-label="Rewind to before this prompt: read a.log" data-item="p3"
+                "Rewind to before this prompt"
+          details.item.step data-status="running"
+            summary
+              span.st
+                "running"
+              span.label
+                "Read logs/a.log"
+            div.body
+        section#live-thinking.item.live.thinking hidden
+          span.tag
+            "Thinking"
+          div.text
+        section#live-text.item.live.reply hidden
+          span.tag
+            "Claude"
+          div.text
+      button#jump hidden type="button"
+        "Jump to latest"
+    section#queue.queue.live-only hidden aria-label="Queued messages"
+      h2
+        "Queued: sent, not yet read by Claude"
+      ol#queue-list
+    section#request.request hidden aria-live="assertive"
+    form#promptform.promptform.live-only
+      label htmlFor="prompt"
+        "Message"
+      div#picker.picker hidden
+        p#picker-words.hint role="status"
+        ul#picker-list.picklist role="listbox"
+      textarea#prompt aria-autocomplete="list" aria-controls="picker-list" aria-describedby="prompt-help" autocomplete="off" rows="3"
+      ul#attachments.attachments hidden aria-label="Images attached to the next message"
+      p#prompt-problem.problem hidden role="alert"
+      p#request-hint.request-hint hidden role="status"
+      div.row
+        button#send type="submit"
+          "Send (Enter)"
+        button#attach type="button"
+          "Attach image"
+        input#attach-input hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple=""
+        span#prompt-help.hint
+          "Shift+Enter: new line. Esc: stop. /: jump to this box. In the box: / first for a command, @ for a file, or paste or drop an image."
+
+=== a plain tool request waiting
+# the request arrived with the cursor in the message box; 600 ms later
+--- focus() calls: none
+--- cursor: textarea#prompt
+--- sent: nothing
+--- list of sessions: shown
+--- page
+div#error.banner.error hidden role="alert"
+  span#error-text
+  button#error-dismiss type="button"
+    "Dismiss"
+div#notice.banner.notice hidden role="status"
+  span#notice-text
+  button#notice-dismiss type="button"
+    "Dismiss"
+section#heldq.heldq hidden aria-describedby="heldq-body" aria-labelledby="heldq-head" role="alertdialog"
+  div.heldq-body
+    h2#heldq-head
+    p#heldq-body
+    p#heldq-server.heldq-server hidden
+    p#heldq-why.problem hidden role="status"
+  div.heldq-foot
+    button#heldq-no type="button"
+    button#heldq-yes type="button"
+noscript
+  p.page
+    "cairn needs JavaScript to run."
+div#app.app
+  button#sidebar-toggle.rail type="button" title="Show or hide the list of projects and sessions (Ctrl+Shift+S)" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+Shift+S"
+    "Sessions (Ctrl+Shift+S)"
+  p#rail-say.sr role="status"
+  nav#sidebar.sidebar aria-labelledby="sessions-title"
+    p#side-waiting.sidewaiting hidden role="status"
+    div.sidescroll
+      h2#sessions-title
+        "Projects and sessions"
+      div.row.filterrow
+        label htmlFor="filter"
+          "Filter"
+        input#filter type="search" placeholder="words from the title or the folder" autocomplete="off" spellcheck="false"
+        button#refresh type="button"
+          "Refresh the list"
+      p#list-status.hint role="status"
+        "5 sessions in 3 folders."
+      div#groups.groups
+        section.group data-group="/work/alpha"
+          h3.gtitle
+            span.gname
+              "alpha"
+            span.gpath
+              "/work/alpha"
+          p.gactions
+            button.newhere type="button" title="Start a new session in /work/alpha" aria-label="New session in alpha"
+              "New session"
+            button.continue type="button" aria-describedby="resume-note"
+              "Continue the latest here: look at the logs (open now)"
+          ul.srows
+            li.srow.live.current.active data-key="live:live-a"
+              a.open href="/?s=live-a" title="This session is the one shown" aria-current="true"
+                "look at the logs"
+              strong.rphase data-phase="waiting"
+                "Waiting on you (1 request waiting)"
+              span.here
+                "Showing"
+              span.acts
+                button.closebtn type="button" aria-label="Close: look at the logs"
+                  "Close"
+                button.renamebtn type="button" aria-label="Rename: look at the logs"
+                  "Rename"
+                button.forkbtn type="button" aria-label="Fork: look at the logs. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000001"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000001" title="Read this past session"
+                "tidy the readme"
+              span.when
+                "last active an hour ago"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: tidy the readme"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: tidy the readme"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: tidy the readme. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000002"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000002" title="Read this past session"
+                "add a test for the parser"
+              span.when
+                "last active yesterday"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: add a test for the parser"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: add a test for the parser"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: add a test for the parser. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/beta"
+          h3.gtitle
+            span.gname
+              "beta"
+            span.gpath
+              "/work/beta"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/beta" aria-label="New session in beta"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: the build is slow (3 hours ago)"
+          ul.srows
+            li.srow.live data-key="live:live-b"
+              a.open tabindex=-1 href="/?s=live-b" title="Go to this session (the one shown now keeps running)"
+                "the build is slow"
+              strong.rphase data-phase="working"
+                "Working"
+              span.when
+                "last active 3 hours ago"
+              span.acts
+                button.closebtn tabindex=-1 type="button" aria-label="Close: the build is slow"
+                  "Close"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: the build is slow"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: the build is slow. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/gamma"
+          h3.gtitle
+            span.gname
+              "gamma"
+            span.gpath
+              "/work/gamma"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/gamma" aria-label="New session in gamma"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: rename the settings (9 days ago)"
+          ul.srows
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000004"
+              a.open tabindex=-1 href="/?w=cccccccc-0000-4000-8000-000000000004" title="Watch this session: another program has it open, so it cannot be driven from here"
+                "rename the settings"
+              span.when
+                "last active 9 days ago"
+              span.held data-held="held"
+                "Running in another program (it is working). Open it to watch it; it cannot be driven from here."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: rename the settings"
+                  "Resume (asks first)"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: rename the settings"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: rename the settings. This makes a new session; this one is kept."
+                  "Fork"
+      p
+        button#more hidden type="button"
+      div#side-new.sidenew
+        form#startform
+          label htmlFor="cwd"
+            "Project folder (the full path)"
+          div.row
+            input#cwd type="text" name="cwd" placeholder="/path/to/your/project" autocapitalize="off" autocomplete="off" required="" spellcheck="false"
+            button#startbutton type="submit"
+              "Start session"
+      p#resume-note.hint
+        "Each past session says whether another program has it open, when cairn can tell. Open one that is running elsewhere and cairn only watches it. Resuming one that seems to be running elsewhere asks first, because two writers can lose a turn. Where cairn cannot tell, resume only one you have finished with."
+      p.hint.keys
+        "Keys in the list:"
+        kbd
+          "/"
+        "filter ("
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "/"
+        "from anywhere, the message box too),"
+        kbd
+          "n"
+        "the folder box for a new session,"
+        kbd
+          "Down"
+        "or"
+        kbd
+          "j"
+        "into the list and on,"
+        kbd
+          "Up"
+        "or"
+        kbd
+          "k"
+        "back,"
+        kbd
+          "Home"
+        "and"
+        kbd
+          "End"
+        "first and last,"
+        kbd
+          "Enter"
+        "opens (reads a past session, or goes to a live one; the one you leave keeps running)."
+        kbd
+          "y"
+        "and"
+        kbd
+          "n"
+        "never answer a request from here;"
+        kbd
+          "Esc"
+        "here never stops a turn (it closes a row's question, or folds the list in a narrow window)."
+        kbd
+          "Tab"
+        "reaches Resume, Close, Rename and Fork for the row you are on;"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "Tab"
+        "its project's Continue and New session;"
+        kbd
+          "Enter"
+        "or"
+        kbd
+          "Space"
+        "presses one. From a session,"
+        kbd
+          "s"
+        "comes to this list."
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "S"
+        "folds the list away or brings it back (in a narrow window it is folded while a session is open)."
+      nav aria-label="Theme"
+        a href="/t/plain/" aria-current="page"
+          "plain"
+        a href="/t/mindfulness/"
+          "mindfulness"
+  main#start.page hidden
+    h1
+      "cairn"
+    p.lead
+      strong
+        "No session is open."
+    p#start-hint.hint
+      "Choose a session in the list, press New session beside one of its projects, or start a session in another folder here."
+    div#start-new.startnew
+  div#session.session
+    header#bar
+      div.line.status
+        strong#phase.phase aria-live="polite" data-phase="waiting" role="status"
+          "Waiting on you"
+        span#now.now
+          "Waiting for you: Bash"
+        span#name.name
+          "look at the logs"
+      p#conn.conn hidden data-connection="live" role="status"
+      div.line.controls
+        span#where.where title="/work/alpha"
+          "/work/alpha"
+        span#pastmodel.pastmodel hidden
+          "Model: Haiku (fake)"
+        label.live-only
+          "Mode"
+          select#mode value="default"
+            option value="default"
+              "default (ask before acting)"
+            option value="acceptEdits"
+              "acceptEdits (accept edits)"
+            option value="plan"
+              "plan (plan only)"
+        label.live-only
+          "Model"
+          select#model value="haiku"
+            option value="haiku"
+              "Haiku (fake)"
+            option value="sonnet"
+              "Sonnet (fake)"
+            option value="opus"
+              "Opus (fake)"
+        label.live-only
+          "Effort"
+          select#effort
+            option disabled
+              "default (not set)"
+            option value="low"
+              "low"
+            option value="medium"
+              "medium"
+            option value="high"
+              "high"
+            option value="xhigh"
+              "xhigh"
+            option value="max"
+              "max"
+        button#rename type="button" title="Give this session a name"
+          "Rename"
+        button#fork type="button" title="Make a new session from this one; this one is kept"
+          "Fork"
+        button#changes-open type="button" title="What changed in this session's folder, read from git" aria-expanded="false"
+          "Changes"
+        button#stop.live-only type="button"
+          "Stop (Esc)"
+        button#close.live-only type="button"
+          "Close session"
+      div#agents-line.line hidden
+        button#agents-count.agents-count type="button"
+      div#close-confirm.closeconfirm hidden role="alert"
+        p#close-why
+        button#close-yes type="button"
+          "Close it anyway"
+        button#close-no type="button"
+          "Keep it open"
+    section#pastbar.pastbar hidden aria-label="This is a past session"
+      p
+        strong
+          "A past session."
+        "You are reading it; nothing here can be sent, and nothing runs."
+      div.row
+        button#resume type="button"
+          "Resume it"
+        span#resume-why.hint
+      p.hint
+        "Resuming makes it a live session whose log starts with this history. cairn cannot tell whether it is also running in a terminal, so resume only one you have finished with there. Forking makes a new live session from it and keeps this one. A rewind needs the session live: resume it first."
+    section#watchbar.watchbar hidden aria-label="This session is running in another program" data-mode=""
+      p role="status"
+        strong#watch-head
+      p#watch-words
+      p#watch-held.hint
+      div.row
+        button#watch-read type="button"
+          "Read it as it is now"
+        button#watch-resume type="button"
+          "Resume it here"
+        button#watch-back type="button"
+          "Back to all sessions"
+    details#agents.agents hidden
+      summary#agents-summary
+      div#agents-list
+    details#statuspanel.statuspanel
+      summary#status-summary
+        "Status (t to open or close): context not known"
+      div#status-body
+    p#status-say.sr role="alert"
+    p#limits.limits hidden role="status"
+      strong
+        "Usage:"
+      span#limits-text.limits-text
+    section#acts.actspanel hidden aria-label="Rename, fork and rewind"
+      p#acts-say.actssay role="status"
+      form#renameform.renameform hidden
+        label htmlFor="name-input"
+          "Name for this session"
+        div.row
+          input#name-input type="text" autocomplete="off" spellcheck="false"
+          button#rename-save type="submit"
+            "Save name"
+          button#rename-cancel type="button"
+            "Cancel"
+        p#rename-problem.problem hidden role="alert"
+      div#rewind-q.rewindq hidden aria-labelledby="rewind-title" role="group"
+      div.actsproblem
+        p#acts-problem.problem hidden role="alert"
+        button#acts-dismiss hidden type="button"
+          "Dismiss"
+    section#changes.changes hidden aria-labelledby="changes-title"
+      div.chhead
+        h2#changes-title
+          "Changes in this folder"
+        button#changes-refresh type="button"
+          "Refresh"
+        button#changes-close type="button"
+          "Close the changes"
+      p#changes-basis.chbasis
+      p#changes-summary.chsummary role="status"
+      ul#changes-list.chlist aria-label="Changed files"
+      div#changes-diff.chdiff hidden
+    div.logwrap
+      div#log.log tabindex=0 aria-label="Conversation" role="log"
+        button#earlier.earlier hidden type="button"
+        p#empty.hint hidden
+          "Nothing has been said yet. Type a message below. Enter sends, Shift+Enter starts a new line, Esc stops the turn. Start with / for a command, or type @ for a file."
+        div#items
+          div.item.prompt
+            span.tag
+              "You"
+            div.capped
+              pre.text.prose
+                "look at the logs"
+            div.actrow
+              button.act.rewind-act tabindex=-1 type="button" aria-label="Rewind to before this prompt: look at the logs" data-item="p0"
+                "Rewind to before this prompt"
+          details.item.step data-status="ok"
+            summary
+              span.st
+                "ok"
+              span.label
+                "Bash ls logs"
+            div.body
+          div.item.reply
+            span.tag
+              "Claude"
+            div.capped
+              div.md
+                p
+                  "There are two logs, a.log and b.log."
+          div.item.prompt
+            span.tag
+              "You"
+            div.capped
+              pre.text.prose
+                "read a.log"
+            div.actrow
+              button.act.fork-act type="button" aria-label="Fork a new session from before this prompt: read a.log" data-item="p3"
+                "Fork before this prompt"
+              button.act.rewind-act tabindex=-1 type="button" aria-label="Rewind to before this prompt: read a.log" data-item="p3"
+                "Rewind to before this prompt"
+          details.item.step data-status="running"
+            summary
+              span.st
+                "running"
+              span.label
+                "Read logs/a.log"
+            div.body
+        section#live-thinking.item.live.thinking hidden
+          span.tag
+            "Thinking"
+          div.text
+        section#live-text.item.live.reply hidden
+          span.tag
+            "Claude"
+          div.text
+      button#jump hidden type="button"
+        "Jump to latest"
+    section#queue.queue.live-only hidden aria-label="Queued messages"
+      h2
+        "Queued: sent, not yet read by Claude"
+      ol#queue-list
+    section#request.request aria-labelledby="request-title" aria-live="assertive"
+      div.request-body
+        h2#request-title
+          "Waiting on you: Claude wants to use Bash"
+        p.what
+          "Remove the old log"
+        div.input
+          h3
+            "Bash will be given"
+          div.part
+            span.key
+              "command"
+            div.capped
+              pre.text
+                "rm logs/b.log"
+        div.suggestions aria-labelledby="suggest-title" role="group"
+          h3#suggest-title
+            "Or allow this request and also save a choice (each button does both):"
+          div.suggestion
+            button.suggest type="button"
+              "this project, only for you (.claude/settings.local.json): Always allow the command \"rm\""
+        p.hint.keys
+          "Press y to allow or n to deny, when you are not typing in a box and the cursor is not in the message form; after a key there they wait about 2 seconds, so a word being typed is never an answer. y never picks one of the \"always\" choices: use Tab to reach one. Tab moves between the controls; Enter or Space presses the one you are on; r (outside a box) or Ctrl+. (from anywhere, the message box too) comes back to this request; Esc stops the whole turn."
+        p.more-waiting
+        p.stayed
+          "Your cursor is in the message box area, so it stayed there and nothing you type can answer this. Press Ctrl+. to come to this request."
+      div.request-foot
+        div.actions
+          button.allow type="button"
+            "Allow (y)"
+          button.deny type="button"
+            "Deny (n)"
+    form#promptform.promptform.live-only
+      label htmlFor="prompt"
+        "Message"
+      div#picker.picker hidden
+        p#picker-words.hint role="status"
+        ul#picker-list.picklist role="listbox"
+      textarea#prompt aria-autocomplete="list" aria-controls="picker-list" aria-describedby="prompt-help" autocomplete="off" rows="3"
+      ul#attachments.attachments hidden aria-label="Images attached to the next message"
+      p#prompt-problem.problem hidden role="alert"
+      p#request-hint.request-hint role="status"
+        "A request is waiting for you, above. Press Ctrl+. to go to it, from here too. Nothing typed in this box can answer it."
+      div.row
+        button#send type="submit"
+          "Send (Enter)"
+        button#attach type="button"
+          "Attach image"
+        input#attach-input hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple=""
+        span#prompt-help.hint
+          "Shift+Enter: new line. Esc: stop. /: jump to this box. In the box: / first for a command, @ for a file, or paste or drop an image."
+
+===   y in the message box
+--- focus() calls: none
+--- cursor: textarea#prompt
+--- sent: nothing
+--- list of sessions: shown
+===   Enter in the message box
+--- focus() calls: none
+--- cursor: textarea#prompt
+--- sent: nothing
+--- list of sessions: shown
+===   a in the message box, the cursor to the conversation, y at once
+--- focus() calls: div#log.log "Conversation"
+--- cursor: div#log.log "Conversation"
+--- sent: nothing
+--- list of sessions: shown
+===   Enter in the conversation, 2.1 s later
+--- focus() calls: none
+--- cursor: div#log.log "Conversation"
+--- sent: nothing
+--- list of sessions: shown
+===   y in the conversation
+--- focus() calls: none
+--- cursor: div#log.log "Conversation"
+--- sent: POST /api/sessions/live-a/answer {"requestId":"req-1","answer":{"allow":true}}
+--- list of sessions: shown
+===   Ctrl+. from the conversation
+--- focus() calls: section#request.request "Waiting on you: Claude wants to use Bash"
+--- cursor: section#request.request "Waiting on you: Claude wants to use Bash"
+--- sent: nothing
+--- list of sessions: shown
+
+=== the list open beside a session
+# from the conversation, s
+--- focus() calls: div#log.log "Conversation" | a.open "look at the logs"
+--- cursor: a.open "look at the logs"
+--- sent: nothing
+--- list of sessions: shown
+--- page
+div#error.banner.error hidden role="alert"
+  span#error-text
+  button#error-dismiss type="button"
+    "Dismiss"
+div#notice.banner.notice hidden role="status"
+  span#notice-text
+  button#notice-dismiss type="button"
+    "Dismiss"
+section#heldq.heldq hidden aria-describedby="heldq-body" aria-labelledby="heldq-head" role="alertdialog"
+  div.heldq-body
+    h2#heldq-head
+    p#heldq-body
+    p#heldq-server.heldq-server hidden
+    p#heldq-why.problem hidden role="status"
+  div.heldq-foot
+    button#heldq-no type="button"
+    button#heldq-yes type="button"
+noscript
+  p.page
+    "cairn needs JavaScript to run."
+div#app.app
+  button#sidebar-toggle.rail type="button" title="Show or hide the list of projects and sessions (Ctrl+Shift+S)" aria-controls="sidebar" aria-expanded="true" aria-keyshortcuts="Control+Shift+S"
+    "Sessions (Ctrl+Shift+S)"
+  p#rail-say.sr role="status"
+  nav#sidebar.sidebar aria-labelledby="sessions-title"
+    p#side-waiting.sidewaiting hidden role="status"
+    div.sidescroll
+      h2#sessions-title
+        "Projects and sessions"
+      div.row.filterrow
+        label htmlFor="filter"
+          "Filter"
+        input#filter type="search" placeholder="words from the title or the folder" autocomplete="off" spellcheck="false"
+        button#refresh type="button"
+          "Refresh the list"
+      p#list-status.hint role="status"
+        "5 sessions in 3 folders."
+      div#groups.groups
+        section.group data-group="/work/alpha"
+          h3.gtitle
+            span.gname
+              "alpha"
+            span.gpath
+              "/work/alpha"
+          p.gactions
+            button.newhere type="button" title="Start a new session in /work/alpha" aria-label="New session in alpha"
+              "New session"
+            button.continue type="button" aria-describedby="resume-note"
+              "Continue the latest here: look at the logs (open now)"
+          ul.srows
+            li.srow.live.current.active data-key="live:live-a"
+              a.open href="/?s=live-a" title="This session is the one shown" aria-current="true"
+                "look at the logs"
+              strong.rphase data-phase="finished"
+                "Finished"
+              span.here
+                "Showing"
+              span.acts
+                button.closebtn type="button" aria-label="Close: look at the logs"
+                  "Close"
+                button.renamebtn type="button" aria-label="Rename: look at the logs"
+                  "Rename"
+                button.forkbtn type="button" aria-label="Fork: look at the logs. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000001"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000001" title="Read this past session"
+                "tidy the readme"
+              span.when
+                "last active an hour ago"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: tidy the readme"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: tidy the readme"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: tidy the readme. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000002"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000002" title="Read this past session"
+                "add a test for the parser"
+              span.when
+                "last active yesterday"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: add a test for the parser"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: add a test for the parser"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: add a test for the parser. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/beta"
+          h3.gtitle
+            span.gname
+              "beta"
+            span.gpath
+              "/work/beta"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/beta" aria-label="New session in beta"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: the build is slow (3 hours ago)"
+          ul.srows
+            li.srow.live data-key="live:live-b"
+              a.open tabindex=-1 href="/?s=live-b" title="Go to this session (the one shown now keeps running)"
+                "the build is slow"
+              strong.rphase data-phase="working"
+                "Working"
+              span.when
+                "last active 3 hours ago"
+              span.acts
+                button.closebtn tabindex=-1 type="button" aria-label="Close: the build is slow"
+                  "Close"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: the build is slow"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: the build is slow. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/gamma"
+          h3.gtitle
+            span.gname
+              "gamma"
+            span.gpath
+              "/work/gamma"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/gamma" aria-label="New session in gamma"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: rename the settings (9 days ago)"
+          ul.srows
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000004"
+              a.open tabindex=-1 href="/?w=cccccccc-0000-4000-8000-000000000004" title="Watch this session: another program has it open, so it cannot be driven from here"
+                "rename the settings"
+              span.when
+                "last active 9 days ago"
+              span.held data-held="held"
+                "Running in another program (it is working). Open it to watch it; it cannot be driven from here."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: rename the settings"
+                  "Resume (asks first)"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: rename the settings"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: rename the settings. This makes a new session; this one is kept."
+                  "Fork"
+      p
+        button#more hidden type="button"
+      div#side-new.sidenew
+        form#startform
+          label htmlFor="cwd"
+            "Project folder (the full path)"
+          div.row
+            input#cwd type="text" name="cwd" placeholder="/path/to/your/project" autocapitalize="off" autocomplete="off" required="" spellcheck="false"
+            button#startbutton type="submit"
+              "Start session"
+      p#resume-note.hint
+        "Each past session says whether another program has it open, when cairn can tell. Open one that is running elsewhere and cairn only watches it. Resuming one that seems to be running elsewhere asks first, because two writers can lose a turn. Where cairn cannot tell, resume only one you have finished with."
+      p.hint.keys
+        "Keys in the list:"
+        kbd
+          "/"
+        "filter ("
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "/"
+        "from anywhere, the message box too),"
+        kbd
+          "n"
+        "the folder box for a new session,"
+        kbd
+          "Down"
+        "or"
+        kbd
+          "j"
+        "into the list and on,"
+        kbd
+          "Up"
+        "or"
+        kbd
+          "k"
+        "back,"
+        kbd
+          "Home"
+        "and"
+        kbd
+          "End"
+        "first and last,"
+        kbd
+          "Enter"
+        "opens (reads a past session, or goes to a live one; the one you leave keeps running)."
+        kbd
+          "y"
+        "and"
+        kbd
+          "n"
+        "never answer a request from here;"
+        kbd
+          "Esc"
+        "here never stops a turn (it closes a row's question, or folds the list in a narrow window)."
+        kbd
+          "Tab"
+        "reaches Resume, Close, Rename and Fork for the row you are on;"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "Tab"
+        "its project's Continue and New session;"
+        kbd
+          "Enter"
+        "or"
+        kbd
+          "Space"
+        "presses one. From a session,"
+        kbd
+          "s"
+        "comes to this list."
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "S"
+        "folds the list away or brings it back (in a narrow window it is folded while a session is open)."
+      nav aria-label="Theme"
+        a href="/t/plain/" aria-current="page"
+          "plain"
+        a href="/t/mindfulness/"
+          "mindfulness"
+  main#start.page hidden
+    h1
+      "cairn"
+    p.lead
+      strong
+        "No session is open."
+    p#start-hint.hint
+      "Choose a session in the list, press New session beside one of its projects, or start a session in another folder here."
+    div#start-new.startnew
+  div#session.session
+    header#bar
+      div.line.status
+        strong#phase.phase aria-live="polite" data-phase="finished" role="status"
+          "Finished"
+        span#now.now
+          "Waiting for your next message."
+        span#name.name
+          "look at the logs"
+      p#conn.conn hidden data-connection="live" role="status"
+      div.line.controls
+        span#where.where title="/work/alpha"
+          "/work/alpha"
+        span#pastmodel.pastmodel hidden
+          "Model: Haiku (fake)"
+        label.live-only
+          "Mode"
+          select#mode value="default"
+            option value="default"
+              "default (ask before acting)"
+            option value="acceptEdits"
+              "acceptEdits (accept edits)"
+            option value="plan"
+              "plan (plan only)"
+        label.live-only
+          "Model"
+          select#model value="haiku"
+            option value="haiku"
+              "Haiku (fake)"
+            option value="sonnet"
+              "Sonnet (fake)"
+            option value="opus"
+              "Opus (fake)"
+        label.live-only
+          "Effort"
+          select#effort
+            option disabled
+              "default (not set)"
+            option value="low"
+              "low"
+            option value="medium"
+              "medium"
+            option value="high"
+              "high"
+            option value="xhigh"
+              "xhigh"
+            option value="max"
+              "max"
+        button#rename type="button" title="Give this session a name"
+          "Rename"
+        button#fork type="button" title="Make a new session from this one; this one is kept"
+          "Fork"
+        button#changes-open type="button" title="What changed in this session's folder, read from git" aria-expanded="false"
+          "Changes"
+        button#stop.live-only disabled type="button"
+          "Stop (Esc)"
+        button#close.live-only type="button"
+          "Close session"
+      div#agents-line.line hidden
+        button#agents-count.agents-count type="button"
+      div#close-confirm.closeconfirm hidden role="alert"
+        p#close-why
+        button#close-yes type="button"
+          "Close it anyway"
+        button#close-no type="button"
+          "Keep it open"
+    section#pastbar.pastbar hidden aria-label="This is a past session"
+      p
+        strong
+          "A past session."
+        "You are reading it; nothing here can be sent, and nothing runs."
+      div.row
+        button#resume type="button"
+          "Resume it"
+        span#resume-why.hint
+      p.hint
+        "Resuming makes it a live session whose log starts with this history. cairn cannot tell whether it is also running in a terminal, so resume only one you have finished with there. Forking makes a new live session from it and keeps this one. A rewind needs the session live: resume it first."
+    section#watchbar.watchbar hidden aria-label="This session is running in another program" data-mode=""
+      p role="status"
+        strong#watch-head
+      p#watch-words
+      p#watch-held.hint
+      div.row
+        button#watch-read type="button"
+          "Read it as it is now"
+        button#watch-resume type="button"
+          "Resume it here"
+        button#watch-back type="button"
+          "Back to all sessions"
+    details#agents.agents hidden
+      summary#agents-summary
+      div#agents-list
+    details#statuspanel.statuspanel
+      summary#status-summary
+        "Status (t to open or close): context not known"
+      div#status-body
+    p#status-say.sr role="alert"
+    p#limits.limits hidden role="status"
+      strong
+        "Usage:"
+      span#limits-text.limits-text
+    section#acts.actspanel hidden aria-label="Rename, fork and rewind"
+      p#acts-say.actssay role="status"
+      form#renameform.renameform hidden
+        label htmlFor="name-input"
+          "Name for this session"
+        div.row
+          input#name-input type="text" autocomplete="off" spellcheck="false"
+          button#rename-save type="submit"
+            "Save name"
+          button#rename-cancel type="button"
+            "Cancel"
+        p#rename-problem.problem hidden role="alert"
+      div#rewind-q.rewindq hidden aria-labelledby="rewind-title" role="group"
+      div.actsproblem
+        p#acts-problem.problem hidden role="alert"
+        button#acts-dismiss hidden type="button"
+          "Dismiss"
+    section#changes.changes hidden aria-labelledby="changes-title"
+      div.chhead
+        h2#changes-title
+          "Changes in this folder"
+        button#changes-refresh type="button"
+          "Refresh"
+        button#changes-close type="button"
+          "Close the changes"
+      p#changes-basis.chbasis
+      p#changes-summary.chsummary role="status"
+      ul#changes-list.chlist aria-label="Changed files"
+      div#changes-diff.chdiff hidden
+    div.logwrap
+      div#log.log tabindex=0 aria-label="Conversation" role="log"
+        button#earlier.earlier hidden type="button"
+        p#empty.hint hidden
+          "Nothing has been said yet. Type a message below. Enter sends, Shift+Enter starts a new line, Esc stops the turn. Start with / for a command, or type @ for a file."
+        div#items
+          div.item.prompt
+            span.tag
+              "You"
+            div.capped
+              pre.text.prose
+                "look at the logs"
+            div.actrow
+              button.act.rewind-act type="button" aria-label="Rewind to before this prompt: look at the logs" data-item="p0"
+                "Rewind to before this prompt"
+          details.item.step data-status="ok"
+            summary
+              span.st
+                "ok"
+              span.label
+                "Bash ls logs"
+            div.body
+          div.item.reply
+            span.tag
+              "Claude"
+            div.capped
+              div.md
+                p
+                  "There are two logs, a.log and b.log."
+        section#live-thinking.item.live.thinking hidden
+          span.tag
+            "Thinking"
+          div.text
+        section#live-text.item.live.reply hidden
+          span.tag
+            "Claude"
+          div.text
+      button#jump hidden type="button"
+        "Jump to latest"
+    section#queue.queue.live-only hidden aria-label="Queued messages"
+      h2
+        "Queued: sent, not yet read by Claude"
+      ol#queue-list
+    section#request.request hidden aria-live="assertive"
+    form#promptform.promptform.live-only
+      label htmlFor="prompt"
+        "Message"
+      div#picker.picker hidden
+        p#picker-words.hint role="status"
+        ul#picker-list.picklist role="listbox"
+      textarea#prompt aria-autocomplete="list" aria-controls="picker-list" aria-describedby="prompt-help" autocomplete="off" rows="3"
+      ul#attachments.attachments hidden aria-label="Images attached to the next message"
+      p#prompt-problem.problem hidden role="alert"
+      p#request-hint.request-hint hidden role="status"
+      div.row
+        button#send type="submit"
+          "Send (Enter)"
+        button#attach type="button"
+          "Attach image"
+        input#attach-input hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple=""
+        span#prompt-help.hint
+          "Shift+Enter: new line. Esc: stop. /: jump to this box. In the box: / first for a command, @ for a file, or paste or drop an image."
+
+=== a narrow window with the list folded
+--- focus() calls: input#cwd | textarea#prompt
+--- cursor: textarea#prompt
+--- sent: nothing
+--- list of sessions: folded
+--- page
+div#error.banner.error hidden role="alert"
+  span#error-text
+  button#error-dismiss type="button"
+    "Dismiss"
+div#notice.banner.notice hidden role="status"
+  span#notice-text
+  button#notice-dismiss type="button"
+    "Dismiss"
+section#heldq.heldq hidden aria-describedby="heldq-body" aria-labelledby="heldq-head" role="alertdialog"
+  div.heldq-body
+    h2#heldq-head
+    p#heldq-body
+    p#heldq-server.heldq-server hidden
+    p#heldq-why.problem hidden role="status"
+  div.heldq-foot
+    button#heldq-no type="button"
+    button#heldq-yes type="button"
+noscript
+  p.page
+    "cairn needs JavaScript to run."
+div#app.app
+  button#sidebar-toggle.rail type="button" title="Show or hide the list of projects and sessions (Ctrl+Shift+S)" aria-controls="sidebar" aria-expanded="false" aria-keyshortcuts="Control+Shift+S"
+    "Sessions (Ctrl+Shift+S)"
+  p#rail-say.sr role="status"
+  nav#sidebar.sidebar hidden aria-labelledby="sessions-title"
+    p#side-waiting.sidewaiting hidden role="status"
+    div.sidescroll
+      h2#sessions-title
+        "Projects and sessions"
+      div.row.filterrow
+        label htmlFor="filter"
+          "Filter"
+        input#filter type="search" placeholder="words from the title or the folder" autocomplete="off" spellcheck="false"
+        button#refresh type="button"
+          "Refresh the list"
+      p#list-status.hint role="status"
+        "5 sessions in 3 folders."
+      div#groups.groups
+        section.group data-group="/work/alpha"
+          h3.gtitle
+            span.gname
+              "alpha"
+            span.gpath
+              "/work/alpha"
+          p.gactions
+            button.newhere type="button" title="Start a new session in /work/alpha" aria-label="New session in alpha"
+              "New session"
+            button.continue type="button" aria-describedby="resume-note"
+              "Continue the latest here: look at the logs (open now)"
+          ul.srows
+            li.srow.live.current.active data-key="live:live-a"
+              a.open href="/?s=live-a" title="This session is the one shown" aria-current="true"
+                "look at the logs"
+              strong.rphase data-phase="finished"
+                "Finished"
+              span.here
+                "Showing"
+              span.acts
+                button.closebtn type="button" aria-label="Close: look at the logs"
+                  "Close"
+                button.renamebtn type="button" aria-label="Rename: look at the logs"
+                  "Rename"
+                button.forkbtn type="button" aria-label="Fork: look at the logs. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000001"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000001" title="Read this past session"
+                "tidy the readme"
+              span.when
+                "last active an hour ago"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: tidy the readme"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: tidy the readme"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: tidy the readme. This makes a new session; this one is kept."
+                  "Fork"
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000002"
+              a.open tabindex=-1 href="/?p=cccccccc-0000-4000-8000-000000000002" title="Read this past session"
+                "add a test for the parser"
+              span.when
+                "last active yesterday"
+              span.held data-held="free"
+                "No other program has it open."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: add a test for the parser"
+                  "Resume"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: add a test for the parser"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: add a test for the parser. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/beta"
+          h3.gtitle
+            span.gname
+              "beta"
+            span.gpath
+              "/work/beta"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/beta" aria-label="New session in beta"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: the build is slow (3 hours ago)"
+          ul.srows
+            li.srow.live data-key="live:live-b"
+              a.open tabindex=-1 href="/?s=live-b" title="Go to this session (the one shown now keeps running)"
+                "the build is slow"
+              strong.rphase data-phase="working"
+                "Working"
+              span.when
+                "last active 3 hours ago"
+              span.acts
+                button.closebtn tabindex=-1 type="button" aria-label="Close: the build is slow"
+                  "Close"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: the build is slow"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: the build is slow. This makes a new session; this one is kept."
+                  "Fork"
+        section.group data-group="/work/gamma"
+          h3.gtitle
+            span.gname
+              "gamma"
+            span.gpath
+              "/work/gamma"
+          p.gactions
+            button.newhere tabindex=-1 type="button" title="Start a new session in /work/gamma" aria-label="New session in gamma"
+              "New session"
+            button.continue tabindex=-1 type="button" aria-describedby="resume-note"
+              "Continue the latest here: rename the settings (9 days ago)"
+          ul.srows
+            li.srow data-key="past:cccccccc-0000-4000-8000-000000000004"
+              a.open tabindex=-1 href="/?w=cccccccc-0000-4000-8000-000000000004" title="Watch this session: another program has it open, so it cannot be driven from here"
+                "rename the settings"
+              span.when
+                "last active 9 days ago"
+              span.held data-held="held"
+                "Running in another program (it is working). Open it to watch it; it cannot be driven from here."
+              span.acts
+                button.resume tabindex=-1 type="button" aria-describedby="resume-note" aria-label="Resume: rename the settings"
+                  "Resume (asks first)"
+                button.renamebtn tabindex=-1 type="button" aria-label="Rename: rename the settings"
+                  "Rename"
+                button.forkbtn tabindex=-1 type="button" aria-label="Fork: rename the settings. This makes a new session; this one is kept."
+                  "Fork"
+      p
+        button#more hidden type="button"
+      div#side-new.sidenew
+        form#startform
+          label htmlFor="cwd"
+            "Project folder (the full path)"
+          div.row
+            input#cwd type="text" name="cwd" placeholder="/path/to/your/project" autocapitalize="off" autocomplete="off" required="" spellcheck="false"
+            button#startbutton type="submit"
+              "Start session"
+      p#resume-note.hint
+        "Each past session says whether another program has it open, when cairn can tell. Open one that is running elsewhere and cairn only watches it. Resuming one that seems to be running elsewhere asks first, because two writers can lose a turn. Where cairn cannot tell, resume only one you have finished with."
+      p.hint.keys
+        "Keys in the list:"
+        kbd
+          "/"
+        "filter ("
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "/"
+        "from anywhere, the message box too),"
+        kbd
+          "n"
+        "the folder box for a new session,"
+        kbd
+          "Down"
+        "or"
+        kbd
+          "j"
+        "into the list and on,"
+        kbd
+          "Up"
+        "or"
+        kbd
+          "k"
+        "back,"
+        kbd
+          "Home"
+        "and"
+        kbd
+          "End"
+        "first and last,"
+        kbd
+          "Enter"
+        "opens (reads a past session, or goes to a live one; the one you leave keeps running)."
+        kbd
+          "y"
+        "and"
+        kbd
+          "n"
+        "never answer a request from here;"
+        kbd
+          "Esc"
+        "here never stops a turn (it closes a row's question, or folds the list in a narrow window)."
+        kbd
+          "Tab"
+        "reaches Resume, Close, Rename and Fork for the row you are on;"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "Tab"
+        "its project's Continue and New session;"
+        kbd
+          "Enter"
+        "or"
+        kbd
+          "Space"
+        "presses one. From a session,"
+        kbd
+          "s"
+        "comes to this list."
+        kbd
+          "Ctrl"
+        "+"
+        kbd
+          "Shift"
+        "+"
+        kbd
+          "S"
+        "folds the list away or brings it back (in a narrow window it is folded while a session is open)."
+      nav aria-label="Theme"
+        a href="/t/plain/" aria-current="page"
+          "plain"
+        a href="/t/mindfulness/"
+          "mindfulness"
+  main#start.page hidden
+    h1
+      "cairn"
+    p.lead
+      strong
+        "No session is open."
+    p#start-hint.hint
+      "The list of sessions is folded away: the Sessions button at the left, or Ctrl+Shift+S, brings it back. Or start a session in a folder here."
+    div#start-new.startnew
+  div#session.session
+    header#bar
+      div.line.status
+        strong#phase.phase aria-live="polite" data-phase="finished" role="status"
+          "Finished"
+        span#now.now
+          "Waiting for your next message."
+        span#name.name
+          "look at the logs"
+      p#conn.conn hidden data-connection="live" role="status"
+      div.line.controls
+        span#where.where title="/work/alpha"
+          "/work/alpha"
+        span#pastmodel.pastmodel hidden
+          "Model: Haiku (fake)"
+        label.live-only
+          "Mode"
+          select#mode value="default"
+            option value="default"
+              "default (ask before acting)"
+            option value="acceptEdits"
+              "acceptEdits (accept edits)"
+            option value="plan"
+              "plan (plan only)"
+        label.live-only
+          "Model"
+          select#model value="haiku"
+            option value="haiku"
+              "Haiku (fake)"
+            option value="sonnet"
+              "Sonnet (fake)"
+            option value="opus"
+              "Opus (fake)"
+        label.live-only
+          "Effort"
+          select#effort
+            option disabled
+              "default (not set)"
+            option value="low"
+              "low"
+            option value="medium"
+              "medium"
+            option value="high"
+              "high"
+            option value="xhigh"
+              "xhigh"
+            option value="max"
+              "max"
+        button#rename type="button" title="Give this session a name"
+          "Rename"
+        button#fork type="button" title="Make a new session from this one; this one is kept"
+          "Fork"
+        button#changes-open type="button" title="What changed in this session's folder, read from git" aria-expanded="false"
+          "Changes"
+        button#stop.live-only disabled type="button"
+          "Stop (Esc)"
+        button#close.live-only type="button"
+          "Close session"
+      div#agents-line.line hidden
+        button#agents-count.agents-count type="button"
+      div#close-confirm.closeconfirm hidden role="alert"
+        p#close-why
+        button#close-yes type="button"
+          "Close it anyway"
+        button#close-no type="button"
+          "Keep it open"
+    section#pastbar.pastbar hidden aria-label="This is a past session"
+      p
+        strong
+          "A past session."
+        "You are reading it; nothing here can be sent, and nothing runs."
+      div.row
+        button#resume type="button"
+          "Resume it"
+        span#resume-why.hint
+      p.hint
+        "Resuming makes it a live session whose log starts with this history. cairn cannot tell whether it is also running in a terminal, so resume only one you have finished with there. Forking makes a new live session from it and keeps this one. A rewind needs the session live: resume it first."
+    section#watchbar.watchbar hidden aria-label="This session is running in another program" data-mode=""
+      p role="status"
+        strong#watch-head
+      p#watch-words
+      p#watch-held.hint
+      div.row
+        button#watch-read type="button"
+          "Read it as it is now"
+        button#watch-resume type="button"
+          "Resume it here"
+        button#watch-back type="button"
+          "Back to all sessions"
+    details#agents.agents hidden
+      summary#agents-summary
+      div#agents-list
+    details#statuspanel.statuspanel
+      summary#status-summary
+        "Status (t to open or close): context not known"
+      div#status-body
+    p#status-say.sr role="alert"
+    p#limits.limits hidden role="status"
+      strong
+        "Usage:"
+      span#limits-text.limits-text
+    section#acts.actspanel hidden aria-label="Rename, fork and rewind"
+      p#acts-say.actssay role="status"
+      form#renameform.renameform hidden
+        label htmlFor="name-input"
+          "Name for this session"
+        div.row
+          input#name-input type="text" autocomplete="off" spellcheck="false"
+          button#rename-save type="submit"
+            "Save name"
+          button#rename-cancel type="button"
+            "Cancel"
+        p#rename-problem.problem hidden role="alert"
+      div#rewind-q.rewindq hidden aria-labelledby="rewind-title" role="group"
+      div.actsproblem
+        p#acts-problem.problem hidden role="alert"
+        button#acts-dismiss hidden type="button"
+          "Dismiss"
+    section#changes.changes hidden aria-labelledby="changes-title"
+      div.chhead
+        h2#changes-title
+          "Changes in this folder"
+        button#changes-refresh type="button"
+          "Refresh"
+        button#changes-close type="button"
+          "Close the changes"
+      p#changes-basis.chbasis
+      p#changes-summary.chsummary role="status"
+      ul#changes-list.chlist aria-label="Changed files"
+      div#changes-diff.chdiff hidden
+    div.logwrap
+      div#log.log tabindex=0 aria-label="Conversation" role="log"
+        button#earlier.earlier hidden type="button"
+        p#empty.hint hidden
+          "Nothing has been said yet. Type a message below. Enter sends, Shift+Enter starts a new line, Esc stops the turn. Start with / for a command, or type @ for a file."
+        div#items
+          div.item.prompt
+            span.tag
+              "You"
+            div.capped
+              pre.text.prose
+                "look at the logs"
+            div.actrow
+              button.act.rewind-act type="button" aria-label="Rewind to before this prompt: look at the logs" data-item="p0"
+                "Rewind to before this prompt"
+          details.item.step data-status="ok"
+            summary
+              span.st
+                "ok"
+              span.label
+                "Bash ls logs"
+            div.body
+          div.item.reply
+            span.tag
+              "Claude"
+            div.capped
+              div.md
+                p
+                  "There are two logs, a.log and b.log."
+        section#live-thinking.item.live.thinking hidden
+          span.tag
+            "Thinking"
+          div.text
+        section#live-text.item.live.reply hidden
+          span.tag
+            "Claude"
+          div.text
+      button#jump hidden type="button"
+        "Jump to latest"
+    section#queue.queue.live-only hidden aria-label="Queued messages"
+      h2
+        "Queued: sent, not yet read by Claude"
+      ol#queue-list
+    section#request.request hidden aria-live="assertive"
+    form#promptform.promptform.live-only
+      label htmlFor="prompt"
+        "Message"
+      div#picker.picker hidden
+        p#picker-words.hint role="status"
+        ul#picker-list.picklist role="listbox"
+      textarea#prompt aria-autocomplete="list" aria-controls="picker-list" aria-describedby="prompt-help" autocomplete="off" rows="3"
+      ul#attachments.attachments hidden aria-label="Images attached to the next message"
+      p#prompt-problem.problem hidden role="alert"
+      p#request-hint.request-hint hidden role="status"
+      div.row
+        button#send type="submit"
+          "Send (Enter)"
+        button#attach type="button"
+          "Attach image"
+        input#attach-input hidden type="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple=""
+        span#prompt-help.hint
+          "Shift+Enter: new line. Esc: stop. /: jump to this box. In the box: / first for a command, @ for a file, or paste or drop an image."
+
+===   Ctrl+Shift+S from the message box
+--- focus() calls: none
+--- cursor: textarea#prompt
+--- sent: nothing
+--- list of sessions: shown
+===   Ctrl+Shift+S again
+--- focus() calls: none
+--- cursor: textarea#prompt
+--- sent: nothing
+--- list of sessions: folded

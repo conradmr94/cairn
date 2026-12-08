@@ -1,0 +1,844 @@
+// The Claude adapter: the only code that talks to the Claude Code SDK (N17). It turns SDK
+// messages into SessionEvents (via claude-map.js) and cairn's commands into SDK calls.
+// Claude Code stays the thing doing the work; this runs no agent loop, tools or prompts of its own.
+//
+//   const adapter = createAdapter({ query?, env?, pathToClaudeCodeExecutable?, capabilitiesRetryMs? });
+//   adapter.capabilities() -> Promise<{ modes: string[], models: { id, label, efforts }[], commands: { name, description, argumentHint? }[] }>
+//        `commands` is the SDK's supportedCommands(), less the commands docs/requirements.md keeps in the CLI (commands.js).
+//   adapter.commandsIn(cwd) -> Promise<{ name, description, argumentHint? }[]>   what `/` offers in a session started in that folder, before any
+//        session exists (the new-session window): see "A folder's commands" below. Never throws; with no folder, or when Claude Code cannot
+//        say, it is capabilities().commands.
+//   adapter.open({ cwd, resume?, mode?, model?, effort? }) -> Session
+//   adapter.inspect({ cwd }) -> Promise<{ ... }>   Claude-only: what is in effect, before any prompt
+//   adapter.listSessions({ limit?, offset? }?) -> Promise<[{ sessionId, cwd, title, updatedAt, startedIn }]>   past sessions of
+//        every project, newest first: all of them (paged for, up to MAX_PAST), or the `limit` from `offset`
+//   adapter.history(sessionId) -> Promise<SessionEvent[]>   a past session, as the events the live mapper would have sent
+//   adapter.renameSession(sessionId, title) -> Promise<string>   a session that is not live: the SDK's static function; the title as stored
+//   adapter.forkPoint(sessionId, promptId) -> Promise<{ messageId }>   the message just before that prompt (the SDK's cut is inclusive)
+//   adapter.checkOptions({ mode? })   throws what open() would throw for them (nothing is opened)
+//   adapter.heldElsewhere([{ sessionId, updatedAt? }]) -> Promise<Map<sessionId, { held: true | false | null, status? }>>   whether another
+//        process has the session open (E3, below)
+//   adapter.forkSession(sessionId, { upToMessageId?, title? }) -> Promise<{ sessionId }>   a new session; the original is untouched
+//   Session: events (AsyncIterable<SessionEvent>), sessionId, send(text), interrupt(), close(),
+//            answer(requestId, answer), setMode(mode), setModel(model, effort?), stopTask(taskId),
+//            rename(title) -> Promise<string>, rewindFiles(promptId, { dryRun? }) -> Promise<{ canRewind, error?, files, added, removed, skipped }>   (skipped: links a real restore did not follow)
+//     stopTask: asks Claude Code's own query.stopTask to stop one background task (an id the session reported).
+//            The service checks the id first; this does not look for one. It sends no prompt.
+//     answer: { allow: true, answers?, choice?, mode? } | { allow: false, message? }; see answers.js.
+//     It throws AnswerRefused (and the request stays open) when the answer does not fit the request.
+//
+// A folder's commands: capabilities() asks with no settings sources, so its `commands` are the built-in ones only; the skills, the custom
+// commands and the plugins a folder brings are known to a session started there (Session.commands()). commandsIn(cwd) asks for the same
+// before there is a session: a query started as a session in `cwd` is (the same options as open()'s for the folder, the default settings
+// sources, the same environment and executable; `persistSession: false`), sent no prompt, asked supportedCommands() and closed. The list is
+// offeredCommands() of it, less what the SDK says is terminal-only (its initialization result), as Session.commands() gives it. Each
+// query starts a Claude Code process, so: one query at a time per folder, whatever the number of callers; a list is kept `commandsTtlMs`
+// (5 minutes), a failure `commandsRetryMs` (10 s); at most `commandsMax` (8) folders are kept, the oldest dropped first.
+//
+// Past sessions (PLAN-2026-12-06-3, E3): the SDK lists and reads sessions itself, uncut (docs/sdk-findings.md,
+// third spike), so cairn has no transcript reader. listSessions() and history() call the SDK's
+// listSessions, getSessionMessages, listSubagents and getSubagentMessages (claude-history.js maps them), and
+// nothing else of the SDK's session functions (the acts above are separate, and reached only by their own methods): reading never
+// writes to a transcript. A session id that came
+// from a client is checked for its shape (session-id.js) before it reaches any of them, and open() checks
+// `resume` the same way. A resumed session replays no history into its stream: its state starts from
+// history(sessionId) reduced, and the live events follow (the session service does that).
+//   `startedIn` is where the session was started, when the listing says. The SDK's listing has no such field,
+//   so here it is always null; it is never guessed (the fake adapter fills it in). A client treats null as unknown.
+//   The SDK's listSessions returns a limited number (300) when it is given no `limit`, so the whole list is read
+//   a page at a time. That is also how one session is found by its id (the session service searches the whole
+//   list), so it does not depend on the session being in the first page.
+//
+// Held elsewhere (PLAN-2026-12-07-2, E3; docs/sdk-findings.md, fifth spike): Claude Code keeps a small file per running process in
+// `<config dir>/sessions/<pid>.json` (the config dir is CLAUDE_CONFIG_DIR of `env`, else ~/.claude). heldElsewhere() reads those files
+// and takes THREE keys only: `pid`, `sessionId` and `status` (a plain word such as busy, waiting or idle). Everything else in them
+// (folders, names, sockets) is never kept, returned or logged. A file whose process is gone (`process.kill(pid, 0)`; a refusal for lack of
+// permission counts as alive) is ignored. At most 500 files of at most 64 KiB are looked at. For each session asked about:
+//   - a live registry entry names it: { held: true, status? };
+//   - else its transcript was written in the last minute (`updatedAt`, `heldWindowMs` 60 s): { held: true } (the registry may be missing
+//     or changed; a process that has just closed also looks like this for a minute);
+//   - else { held: false } when the registry could be read and made sense (an empty folder does; files none of which have a pid and a
+//     session id do not), else { held: null }: not known. A missing or changed registry is never an error.
+// A process "has the session open" does not mean a turn is running: `status` says that, when it says anything. Options for tests:
+// `registryDir`, `now`, `isAlive(pid)`, `heldWindowMs`. With `sessions` injected (a test's SDK) and no `registryDir`, the registry is not read: not known.
+//
+// Session acts (PLAN-2026-12-07-2, E2): rename, fork and rewind. They are the only calls here that write, and each is a
+// call Claude Code makes (docs/sdk-findings.md, fifth spike); cairn adds no behaviour of its own to them.
+//   - Rename: a live session through its own query (Query.renameSession; the SDK writes the title, and says so with a
+//     `system/session_title_changed`, which the mapper turns into a `title` event). A session that is not live through the SDK's
+//     static renameSession. The SDK can throw after it wrote the title, so after a throw the stored title is read back
+//     (getSessionInfo) and that is what is reported. The SDK checks a title thinly, so cairn checks it first (acts.js).
+//   - Fork: forkSession(id, { upToMessageId }) makes a new session; the cut is inclusive, so "before this prompt" is the message
+//     just before it (forkPoint). A fork has no checkpoints for the prompts it inherited, so it cannot rewind those.
+//   - Rewind: Query.rewindFiles(promptId, { dryRun }). The dry run says which files would change; a real restore says nothing
+//     about them, so a caller takes the dry run first. Only a prompt's own id works.
+//   - D2a (PLAN-2026-12-07-2): `enableFileCheckpointing: true` is passed for EVERY session cairn starts or resumes, because a
+//     session that began without it can never rewind: Claude Code answers "File rewinding is not enabled", and it cannot be turned
+//     on later. Claude Code then keeps a copy of each file it edits (under ~/.claude/file-history) so a rewind can put it back;
+//     that is its own bookkeeping, and cairn reads or writes none of it.
+//   A rewind never sends a prompt: a resumed query that is sent nothing still answers rewindFiles.
+//
+// Options:
+//   sessions  the SDK's session functions: the four readers { listSessions, getSessionMessages, listSubagents, getSubagentMessages }
+//          and, for the acts, { renameSession, forkSession, getSessionInfo? }. `query` is injectable too (test/replay-sessions.js holds
+//          recorded transcripts in memory and has no writers, so a reader-only double refuses the acts). Default: the real ones.
+//   capabilitiesRetryMs  how long a failed capabilities() answer is kept before asking again (30 s).
+//   commandsTtlMs, commandsRetryMs, commandsMax  how long a folder's list is kept (5 min), how long a failure is (10 s), how many folders (8).
+//   now    the clock (ms) for what is kept, and for heldElsewhere (default Date.now).
+//   query  the SDK's `query` function. Default: the real one, imported on first use, so tests
+//          that pass their own (see replay-query.js) never load the SDK.
+//   env    the environment the Claude Code process gets (default: this process's). ANTHROPIC_API_KEY
+//          and ANTHROPIC_AUTH_TOKEN are removed from it: cairn drives the user's own login.
+//
+// How a session is run:
+// - Options as the CLI would start: the `claude_code` system prompt preset, the default settings
+//   sources (the user's CLAUDE.md, rules and hooks apply), partial messages, and replay of user
+//   messages (that is how a `prompt` event, and the moment a queued message is read, are known).
+// - The agent's task list (PLAN-2026-12-07, E3): `allowedTools` is exactly TaskCreate, TaskGet, TaskList and TaskUpdate,
+//   the opt-in that makes Claude Code offer them in the SDK. A tool in `allowedTools` skips canUseTool, so these four
+//   are never asked about (they only keep the agent's own list); every other tool still asks as before. Nothing else about
+//   the tools or the permissions is set. The list the agent keeps reaches the state through claude-map.js.
+// - Status: at the end of each turn (never on a timer) getContextUsage({ detail: "summary" }) is asked once and its
+//   totalTokens, maxTokens and percentage are carried as a `context` event; a failure leaves what was known. When a query
+//   starts, accountInfo() is asked once and only its subscriptionType (the plan name) is carried; the account's email and
+//   organisation are never read into anything.
+// - /compact and /clear go through send() as the slash commands they are. /compact keeps the session id and is marked;
+//   /clear starts a new session id, which the mapper announces, and the next query resumes that one.
+// - Never a bypass mode (N4): `bypassPermissions` is refused in open() and setMode(), and
+//   `allowDangerouslySkipPermissions` is never set. `auto` is not offered either: untested.
+// - Approvals: a tool call the settings do not already decide reaches `canUseTool`. That emits a
+//   `request`; the call waits for `answer()`. Nothing is ever allowed without an answer.
+//   Questions and plan approvals arrive as requests of type "question" (with `questions`) and
+//   "plan" (with `plan`). The SDK's permission suggestions are shown as plain words
+//   (`suggestions: [{ kind, label, destination, where }]`); the SDK's own objects stay in here, and
+//   exactly one is echoed back, when the answer names it by `choice`. Never otherwise.
+// - `send()` while a turn runs emits `queued {text, queueId}`; the SDK reads the message at its next
+//   step and replays it, which is the `prompt` event, carrying the same `queueId` (null for a message
+//   that was not queued). One `turn_end` covers both messages. A queued message that will never be
+//   read (the SDK stream died, or the session closed) gets `unqueued {text, queueId, reason}`.
+// - If the SDK's iterator throws (it did after an interrupt, when the input was closed), the
+//   adapter emits `turn_error` and the session stays open: the next `send()` starts a new
+//   query that resumes the same session. A `turn_error` ends the turn; no `turn_end` follows it
+//   unless one was already sent.
+// - Mode and model: tracked from the stream (`system/init`, `system/status`, assistant messages) and
+//   from what cairn set. Effort cannot be read back, so it is what cairn last set (or null).
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createChannel } from "./channel.js";
+import { createMapper } from "./claude-map.js";
+import { describeSuggestions, normalizeQuestions, resolveAnswer } from "./answers.js";
+import { historyEvents, isTypedPrompt } from "./claude-history.js";
+import { assertSessionId, isSessionId } from "./session-id.js";
+import { checkImages, describeImages, imageBlocks } from "./images.js";
+import { checkCommand, cliOnlyNames, offeredCommands, slashName, terminalCommandsOf } from "./commands.js";
+import { ActRefused, checkTitle, rewindAnswer } from "./acts.js";
+
+// Every mode Claude Code has but the bypass one (N4): `auto` lets its classifier decide and still asks when unsure; `dontAsk` denies
+// what is not already allowed.
+const MODES = ["default", "acceptEdits", "plan", "auto", "dontAsk"];
+export const STRIPPED_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
+const TASK_TOOLS = ["TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]; // the agent's own task list; see "How a session is run"
+const PROMPT_KIND = { AskUserQuestion: "question", ExitPlanMode: "plan" };
+
+function checkMode(mode) {
+  if (/bypass/i.test(String(mode))) throw new Error("cairn never starts or switches a session into bypass mode");
+  if (!MODES.includes(mode)) throw new Error(`unsupported mode: ${mode}`);
+}
+
+const TITLE_MAX = 100;
+const PAGE = 250; // sessions asked of the SDK at a time (below the 300 it returns when given no limit)
+const MAX_PAST = 10_000; // the most sessions listSessions() reads in all
+
+/** One line, at most TITLE_MAX characters. */
+function oneLine(text) {
+  const s = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!s) return "(no title)";
+  return s.length <= TITLE_MAX ? s : `${s.slice(0, TITLE_MAX - 1).trimEnd()}…`;
+}
+
+/** The SDK's listing entry as cairn's past-session entry; null for one that is not usable. */
+function pastEntry(e) {
+  if (!e || !isSessionId(e.sessionId)) return null;
+  const ms = typeof e.lastModified === "number" ? e.lastModified : Date.parse(e.lastModified ?? e.createdAt ?? "");
+  const named = typeof e.customTitle === "string" && e.customTitle.trim() ? e.customTitle.trim() : null;
+  return {
+    sessionId: e.sessionId,
+    cwd: typeof e.cwd === "string" && e.cwd ? e.cwd : null,
+    title: oneLine(named || e.summary || e.firstPrompt),
+    ...(named ? { customTitle: named } : {}), // only a session that was named (a rename, or the SDK's own title of a fork)
+    updatedAt: Number.isFinite(ms) ? new Date(ms).toISOString() : null,
+    startedIn: null, // the SDK's listing does not say
+  };
+}
+
+const MAX_REGISTRY_FILES = 500;
+const MAX_REGISTRY_BYTES = 64 * 1024;
+const HELD_WINDOW_MS = 60_000;
+const STATUS = /^[a-z_-]{1,20}$/;
+
+/** A process id is running (a process we may not signal still is). */
+function pidAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+}
+
+export function createAdapter({ query, sessions, env = process.env, pathToClaudeCodeExecutable, capabilitiesRetryMs = 30_000, commandsTtlMs = 5 * 60_000, commandsRetryMs = 10_000, commandsMax = 8, registryDir, now = Date.now, isAlive = pidAlive, heldWindowMs = HELD_WINDOW_MS } = {}) {
+  let sdk = null;
+  const loadSdk = () => (sdk ??= import("@anthropic-ai/claude-agent-sdk"));
+  const getQuery = async () => query ?? (await loadSdk()).query;
+  // The four readers, and only those: nothing of the SDK that renames, tags, forks or deletes a session.
+  const getReaders = async () => {
+    const src = sessions ?? (await loadSdk());
+    const readers = {};
+    for (const name of ["listSessions", "getSessionMessages", "listSubagents", "getSubagentMessages"]) {
+      if (typeof src?.[name] !== "function") throw new Error(`this SDK cannot read past sessions (no ${name})`);
+      readers[name] = (...args) => src[name](...args);
+    }
+    return readers;
+  };
+
+  // The SDK's writers, found when an act needs them (never for reading): rename and fork, and getSessionInfo to read a title back.
+  const getActs = async () => {
+    const src = sessions ?? (await loadSdk());
+    for (const name of ["renameSession", "forkSession"]) if (typeof src?.[name] !== "function") throw new Error(`this SDK cannot do that (no ${name})`);
+    return {
+      renameSession: (...a) => src.renameSession(...a),
+      forkSession: (...a) => src.forkSession(...a),
+      getSessionInfo: typeof src.getSessionInfo === "function" ? (...a) => src.getSessionInfo(...a) : null,
+    };
+  };
+
+  /** The title the SDK has stored for a session, or null when it cannot be read. */
+  async function storedTitle(acts, sessionId) {
+    try {
+      const info = acts.getSessionInfo ? await acts.getSessionInfo(sessionId) : null;
+      return typeof info?.customTitle === "string" ? info.customTitle : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Claude Code's registry of running processes: { known, byId: Map(sessionId -> status | null) }. Only pid, sessionId and status are
+   * taken from a file, and only for a process that is alive. `known` is false when the folder cannot be read, has files none of
+   * which look as expected, or could not be looked at whole: more than MAX_REGISTRY_FILES files, a file over MAX_REGISTRY_BYTES, or a
+   * file that did not read or parse (it may be being written). A process found in what was read is held either way.
+   */
+  async function readRegistry() {
+    if (registryDir === undefined && sessions) return { known: false, byId: new Map() }; // an injected SDK is a test's: no real processes to ask
+    const dir = registryDir ?? path.join(env?.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "sessions");
+    let names;
+    try {
+      names = (await fs.promises.readdir(dir)).filter((n) => n.endsWith(".json"));
+    } catch {
+      return { known: false, byId: new Map() };
+    }
+    let complete = names.length <= MAX_REGISTRY_FILES;
+    names = names.slice(0, MAX_REGISTRY_FILES);
+    const byId = new Map();
+    let recognised = 0;
+    for (const name of names) {
+      try {
+        const file = path.join(dir, name);
+        const st = await fs.promises.stat(file);
+        if (!st.isFile()) continue;
+        if (st.size > MAX_REGISTRY_BYTES) {
+          complete = false;
+          continue;
+        }
+        const raw = JSON.parse(await fs.promises.readFile(file, "utf8"));
+        if (!raw || typeof raw !== "object" || !Number.isInteger(raw.pid) || raw.pid <= 0 || !isSessionId(raw.sessionId)) continue;
+        recognised++;
+        if (!isAlive(raw.pid)) continue;
+        const status = typeof raw.status === "string" && STATUS.test(raw.status) ? raw.status : null;
+        if (!byId.has(raw.sessionId) || (status && !byId.get(raw.sessionId))) byId.set(raw.sessionId, status);
+      } catch (err) {
+        if (err?.code !== "ENOENT") complete = false; // a file that went away is a process that ended; one that did not read or parse may be half-written
+      }
+    }
+    return { known: complete && (names.length === 0 || recognised > 0), byId };
+  }
+
+  function childEnv() {
+    const out = { ...env };
+    for (const k of STRIPPED_ENV) delete out[k];
+    return out;
+  }
+
+  // One query at a time answers every caller; a success is kept, a failure is kept for a short time
+  // (a page can ask for this at will, and each fresh query starts a Claude Code process).
+  let capsCache = null; // { value, until } (until: Infinity for a success)
+  let capsInFlight = null;
+
+  async function askCapabilities() {
+    try {
+      const fn = await getQuery();
+      const input = createChannel();
+      // Isolation (no settings sources, nothing saved): this only asks the SDK what it supports.
+      const q = fn({ prompt: input, options: { env: childEnv(), settingSources: [], persistSession: false, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
+      try {
+        const list = await q.supportedModels();
+        const models = list.map((m) => ({ id: m.value, label: m.displayName ?? m.value, efforts: m.supportedEffortLevels ?? [] }));
+        // Without settings sources this is the built-in list; a session's own (commands()) has the project's too.
+        const commands = await Promise.resolve(q.supportedCommands?.()).then(offeredCommands, () => []);
+        return { value: { modes: [...MODES], models, commands }, until: Infinity };
+      } finally {
+        input.end();
+        q.close();
+      }
+    } catch {
+      return { value: { modes: [...MODES], models: [], commands: [] }, until: Date.now() + capabilitiesRetryMs };
+    }
+  }
+
+  // The options a session's query starts with, as far as they are about the folder and not about a turn: the folder, the system
+  // prompt, the task tools, the environment and the executable. The settings sources are left to the SDK's default (the user's and
+  // the project's), which is what makes a project's own skills and commands known. open() adds what is for a turn to these.
+  function startOptions(cwd) {
+    const o = { cwd, systemPrompt: { type: "preset", preset: "claude_code" }, allowedTools: [...TASK_TOOLS], env: childEnv() };
+    if (pathToClaudeCodeExecutable) o.pathToClaudeCodeExecutable = pathToClaudeCodeExecutable;
+    return o;
+  }
+
+  // A folder's commands (see "A folder's commands" above): a list or a failure per folder, the oldest dropped past commandsMax.
+  const folderCache = new Map(); // cwd -> { value: Command[] | null, until }  (null: it failed)
+  const folderInFlight = new Map(); // cwd -> Promise<{ value, until }>
+
+  async function askFolder(cwd) {
+    const fn = await getQuery();
+    const input = createChannel(); // nothing is ever sent to it: no prompt, so no model is asked and nothing is saved
+    const q = fn({ prompt: input, options: { ...startOptions(cwd), persistSession: false } });
+    try {
+      if (typeof q.supportedCommands !== "function") throw new Error("Claude Code did not answer");
+      const rows = await q.supportedCommands();
+      const init = await Promise.resolve(q.initializationResult?.()).catch(() => null);
+      return offeredCommands(rows, terminalCommandsOf(init));
+    } finally {
+      input.end();
+      q.close();
+    }
+  }
+
+  /** The SDK's listing as cairn's entries, newest first: one page of `limit` from `offset`, or all (paged for). */
+  async function listPast({ limit, offset = 0 } = {}) {
+    const readers = await getReaders();
+    const time = (e) => (e.updatedAt ? Date.parse(e.updatedAt) : -Infinity);
+    const newestFirst = (list) => list.sort((a, b) => time(b) - time(a));
+    if (limit !== undefined) return newestFirst((await readers.listSessions({ limit, offset })).map(pastEntry).filter(Boolean));
+    const seen = new Set();
+    const list = [];
+    for (let at = 0; list.length < MAX_PAST; ) {
+      const page = await readers.listSessions({ limit: PAGE, offset: at });
+      if (!Array.isArray(page) || !page.length) break;
+      const before = seen.size;
+      for (const e of page) {
+        const entry = pastEntry(e);
+        if (entry && !seen.has(entry.sessionId)) {
+          seen.add(entry.sessionId);
+          list.push(entry);
+        }
+      }
+      at += page.length;
+      if (seen.size === before && page.every((e) => seen.has(e?.sessionId))) break; // nothing new: the SDK ignores `offset`
+    }
+    return newestFirst(list);
+  }
+
+  async function capabilities() {
+    if (capsCache && capsCache.until > Date.now()) return capsCache.value;
+    capsInFlight ??= askCapabilities()
+      .then((r) => (capsCache = r))
+      .finally(() => (capsInFlight = null));
+    return (await capsInFlight).value;
+  }
+
+  return {
+    /** Whether another process has each session open (see "Held elsewhere" above). Never throws. */
+    async heldElsewhere(entries = []) {
+      const out = new Map();
+      let registry;
+      try {
+        registry = await readRegistry();
+      } catch {
+        registry = { known: false, byId: new Map() };
+      }
+      const t = now();
+      for (const e of entries) {
+        const id = e?.sessionId;
+        if (!isSessionId(id)) continue;
+        if (registry.byId.has(id)) {
+          const status = registry.byId.get(id);
+          out.set(id, { held: true, ...(status ? { status } : {}) });
+          continue;
+        }
+        const written = typeof e.updatedAt === "number" ? e.updatedAt : Date.parse(e.updatedAt ?? "");
+        if (Number.isFinite(written) && t - written < heldWindowMs) out.set(id, { held: true });
+        else out.set(id, { held: registry.known ? false : null });
+      }
+      return out;
+    },
+
+    capabilities,
+
+    /** What `/` offers in a session started in `cwd` (see "A folder's commands" above). Never throws. */
+    async commandsIn(cwd) {
+      if (typeof cwd !== "string" || !cwd) return (await capabilities()).commands;
+      let found = folderCache.get(cwd);
+      if (!found || found.until <= now()) {
+        let asking = folderInFlight.get(cwd);
+        if (!asking) {
+          asking = askFolder(cwd)
+            .then((value) => ({ value, until: now() + commandsTtlMs }), () => ({ value: null, until: now() + commandsRetryMs }))
+            .then((r) => {
+              folderCache.delete(cwd);
+              folderCache.set(cwd, r);
+              while (folderCache.size > commandsMax) folderCache.delete(folderCache.keys().next().value);
+              return r;
+            })
+            .finally(() => folderInFlight.delete(cwd));
+          folderInFlight.set(cwd, asking);
+        }
+        found = await asking;
+      }
+      return found.value ? found.value.map((c) => ({ ...c })) : (await capabilities()).commands;
+    },
+
+    /** What is in effect before any prompt: login, versions, settings sources, hooks, MCP servers. */
+    async inspect({ cwd }) {
+      const mod = query ? null : await loadSdk();
+      const fn = query ?? mod.query;
+      const input = createChannel();
+      const q = fn({ prompt: input, options: { cwd, env: childEnv(), systemPrompt: { type: "preset", preset: "claude_code" }, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
+      try {
+        const init = await q.initializationResult();
+        const account = (await q.accountInfo?.()) ?? init.account ?? {};
+        const mcp = (await q.mcpServerStatus?.()) ?? [];
+        let settings = null;
+        let settingsError = null;
+        if (!mod?.resolveSettings) settingsError = query ? "a custom query was given" : "the SDK has no resolveSettings";
+        else try {
+          const r = await mod.resolveSettings({ cwd });
+          const hooks = r.effective?.hooks ?? {};
+          settings = {
+            sources: r.sources.map((s) => ({ source: s.source, path: s.path ?? null })),
+            hookEvents: Object.keys(hooks),
+            hookCount: Object.values(hooks).reduce((n, list) => n + (Array.isArray(list) ? list.length : 0), 0),
+            permissionRules: ["allow", "ask", "deny"].map((k) => `${k}:${r.effective?.permissions?.[k]?.length ?? 0}`).join(" "),
+          };
+        } catch (err) {
+          settingsError = String(err?.message ?? err);
+        }
+        return { account, claudeCodeVersion: init.claude_code_version ?? null, mcpServers: mcp.map((s) => ({ name: s.name, status: s.status })), settings, settingsError, models: init.models ?? [] };
+      } finally {
+        input.end();
+        q.close();
+      }
+    },
+
+    /**
+     * Past sessions of every project, newest first. Reads only. Without `limit`: all of them, a page at a time
+     * (the SDK itself stops at 300), up to MAX_PAST. With `limit`: that many from `offset`.
+     */
+    listSessions: (page) => listPast(page),
+
+    /** One past session as SessionEvents (what the live mapper would have sent for it). Reads only. */
+    async history(sessionId) {
+      assertSessionId(sessionId);
+      return historyEvents({ sessionId, sdk: await getReaders() });
+    },
+
+    /**
+     * Renames a session that is not live (the SDK's static function). The title is checked first. Resolves to the title as stored:
+     * the SDK can throw after it wrote it, so after a throw the stored title is read back, and only a title that is not the one asked for is an error.
+     */
+    async renameSession(sessionId, title) {
+      assertSessionId(sessionId);
+      const clean = checkTitle(title);
+      const acts = await getActs();
+      try {
+        await acts.renameSession(sessionId, clean);
+      } catch (err) {
+        if ((await storedTitle(acts, sessionId)) !== clean) throw err;
+      }
+      return clean;
+    },
+
+    /**
+     * The message to cut a fork at so that it holds everything before `promptId`: the message just before that prompt (the SDK's cut
+     * is inclusive). Refused (ActRefused) when the id is not a prompt of the session, when it is the first one (nothing is before it),
+     * and when the message before it is a tool call that has no result yet (what a cut there does is not known).
+     */
+    async forkPoint(sessionId, promptId) {
+      assertSessionId(sessionId);
+      const readers = await getReaders();
+      const list = await readers.getSessionMessages(sessionId);
+      const messages = Array.isArray(list) ? list : [];
+      const at = typeof promptId === "string" && promptId ? messages.findIndex((m) => m?.uuid === promptId && isTypedPrompt(m)) : -1;
+      if (at < 0) throw new ActRefused("That is not a prompt of this session.", "no_such_prompt");
+      if (at === 0) throw new ActRefused("There is nothing before the first prompt to fork at.", "first_prompt");
+      const before = messages[at - 1];
+      if (typeof before?.uuid !== "string") throw new ActRefused("The message before that prompt has no id, so the conversation cannot be cut there.", "no_message_id");
+      if (before.type === "assistant" && Array.isArray(before.message?.content) && before.message.content.some((b) => b?.type === "tool_use")) {
+        throw new ActRefused("That prompt came while a tool call had no result yet, so the conversation cannot be cut cleanly before it.", "tool_call");
+      }
+      return { messageId: before.uuid };
+    },
+
+    /** A new session from `sessionId` (up to and including `upToMessageId`, when given). The original is not touched. */
+    async forkSession(sessionId, { upToMessageId, title } = {}) {
+      assertSessionId(sessionId);
+      const clean = title === undefined ? undefined : checkTitle(title); // a title is checked as a rename's is, before the SDK is asked
+      const acts = await getActs();
+      const out = await acts.forkSession(sessionId, { ...(upToMessageId ? { upToMessageId } : {}), ...(clean ? { title: clean } : {}) });
+      if (!isSessionId(out?.sessionId)) throw new Error("the SDK did not say which session the fork is");
+      return { sessionId: out.sessionId };
+    },
+
+    /** Throws what open() would throw for these options (a mode cairn does not allow), without opening anything. */
+    checkOptions({ mode } = {}) {
+      if (mode != null) checkMode(mode);
+    },
+
+    open(opts = {}) {
+      const { cwd, resume = null } = opts;
+      if (!cwd) throw new Error("open() needs a cwd");
+      if (resume !== null) assertSessionId(resume);
+      if (opts.mode != null) checkMode(opts.mode); // no mode given: the user's own default applies
+
+      const events = createChannel();
+      const initialId = resume ?? randomUUID();
+      const mapper = createMapper({ sessionId: initialId, cwd, tasks: opts.tasks });
+      mapper.state.mode = opts.mode ?? null;
+      mapper.state.model = opts.model ?? null;
+      mapper.state.effort = opts.effort ?? null;
+      const push = (list) => {
+        for (const e of list) events.push(e);
+      };
+
+      let closed = false;
+      let busy = false; // a turn is running (from send() until its result)
+      const sent = []; // messages sent and not yet read by the SDK, in order: { text, queueId, sendId? } (queueId null if sent while idle; sendId when it was said at once)
+      let queueSeq = 0;
+      let sendSeq = 0;
+      const pending = new Map(); // requestId -> { input, resolve }
+      let cur = null; // { input, q, ready }: the running SDK query, if any
+      let rowsSeen = []; // the SDK's last list of commands, for the aliases of the blocked ones
+      let terminalOnly = []; // what the SDK's init says is terminal-only (`terminal_slash_commands`)
+      const resetNames = new Set(["clear", "reset", "new"]); // the names a /clear can be typed under: these, and the aliases the SDK reports
+      let blocked = cliOnlyNames(); // the names that stay in the CLI: the list, the aliases the SDK reported, and its terminal-only commands
+
+      push(mapper.note({}));
+
+      function buildOptions() {
+        const o = {
+          ...startOptions(cwd),
+          includePartialMessages: true,
+          extraArgs: { "replay-user-messages": null },
+          canUseTool,
+          enableFileCheckpointing: true, // D2a: a session without it can never rewind (see "Session acts" above)
+        };
+        if (mapper.state.mode) o.permissionMode = mapper.state.mode;
+        if (mapper.state.model) o.model = mapper.state.model;
+        if (mapper.state.effort) o.effort = mapper.state.effort;
+        // Resume what exists: the session Claude Code has named, else the one we were asked to resume.
+        // If it never named one (the first query died before init), start fresh with our own id.
+        const prior = mapper.state.reported ? mapper.state.sessionId : resume;
+        if (prior) o.resume = prior;
+        else o.sessionId = initialId;
+        return o;
+      }
+
+      function closeRequest(requestId, allowed, agentId = null) {
+        const p = pending.get(requestId);
+        if (!p) return null;
+        pending.delete(requestId);
+        push([mapper.event("request_closed", { requestId, allowed }, agentId)]);
+        return p;
+      }
+
+      function canUseTool(toolName, input, o = {}) {
+        const requestId = o.requestId ?? o.toolUseID ?? randomUUID();
+        const agentId = typeof o.agentID === "string" && o.agentID ? o.agentID : null;
+        const type = PROMPT_KIND[toolName] ?? "tool";
+        // Only a tool call's suggestions are offered; the SDK's own objects stay here.
+        const { shown, raw } = type === "tool" ? describeSuggestions(o.suggestions) : { shown: [], raw: [] };
+        const questions = type === "question" ? normalizeQuestions(input) : undefined;
+        const plan = type === "plan" ? (typeof input?.plan === "string" ? input.plan : "") : undefined;
+        return new Promise((resolve) => {
+          pending.set(requestId, { input, agentId, resolve, spec: { type, input, questions, suggestions: raw } });
+          push([
+            mapper.event(
+              "request",
+              {
+                requestId,
+                type,
+                tool: toolName,
+                input,
+                title: o.title ?? o.displayName ?? toolName,
+                description: o.description ?? o.decisionReason ?? null,
+                suggestions: shown,
+                ...(questions ? { questions } : {}),
+                ...(plan !== undefined ? { plan } : {}),
+                callId: o.toolUseID ?? null,
+              },
+              agentId,
+            ),
+          ]);
+          o.signal?.addEventListener("abort", () => {
+            const p = closeRequest(requestId, false, agentId);
+            if (p) p.resolve({ behavior: "deny", message: "The request was cancelled." });
+          });
+        });
+      }
+
+      function handle(e, c = null) {
+        if (e.kind === "prompt" && e.agentId === null) {
+          busy = true;
+          // A local command has no user row: its output row says which command ran (the SDK says /usage for /cost).
+          // The prompt is what was typed: the first message sent that is a command.
+          let i;
+          if (e.local) {
+            const { local, ...rest } = e;
+            i = sent.findIndex((x) => /^\s*\//.test(x.text));
+            e = i >= 0 ? { ...rest, text: sent[i].text.trim() } : rest;
+          } else {
+            // The SDK reads messages in the order they were sent: the first unread one with this text (spaces around it do not count).
+            i = sent.findIndex((x) => x.text.trim() === e.text.trim());
+          }
+          e = { ...e, queueId: i >= 0 ? sent[i].queueId : null, ...(i >= 0 && sent[i].sendId ? { sendId: sent[i].sendId } : {}) };
+          // A message read mid-turn has no row of its own in the transcript, so it has no id a fork or a rewind could name.
+          if (e.queueId) {
+            const { promptId, ...rest } = e;
+            e = rest;
+          }
+          if (i >= 0) sent.splice(i, 1);
+        } else if (e.kind === "turn_end") busy = false;
+        else if (e.kind === "cleared") {
+          // /clear has no row that echoes it: the one sent (under any of its names) is spent, so it must not stay waiting to be read.
+          const at = sent.findIndex((x) => resetNames.has(slashName(x.text) ?? ""));
+          if (at >= 0) {
+            const [spent] = sent.splice(at, 1);
+            if (spent.queueId) e = { ...e, queueId: spent.queueId };
+          }
+        }
+        events.push(e);
+        if (e.kind === "turn_end" && c) refreshContext(c);
+      }
+
+      /** How full the context is, as the SDK says, after a turn: asked once per turn, never on a timer. A failure keeps what was known. */
+      async function refreshContext(c) {
+        try {
+          if (typeof c.q?.getContextUsage !== "function") return;
+          const u = await c.q.getContextUsage({ detail: "summary" });
+          if (closed || !Number.isFinite(u?.totalTokens)) return;
+          events.push(mapper.event("context", { used: u.totalTokens, max: Number.isFinite(u.maxTokens) ? u.maxTokens : null, ...(Number.isFinite(u.percentage) ? { percent: u.percentage } : {}) }));
+        } catch { /* the numbers are not available now; the last ones stay */ }
+      }
+
+      /** The plan name, once per query: the account's subscription type and nothing else of what accountInfo() says. */
+      async function learnPlan(c) {
+        try {
+          const info = await c.q?.accountInfo?.();
+          const plan = typeof info?.subscriptionType === "string" && info.subscriptionType ? info.subscriptionType : null;
+          if (plan && !closed) push(mapper.note({ plan }));
+        } catch { /* no plan name: none is shown */ }
+      }
+
+      /** Messages that were queued and will not be read: say so, so nothing stays queued for ever. */
+      function dropQueued(reason) {
+        for (const x of sent.splice(0)) if (x.queueId) push([mapper.event("unqueued", { text: x.text, queueId: x.queueId, reason })]);
+      }
+
+      function endRun(c, error) {
+        if (cur === c) cur = null;
+        for (const [id] of [...pending]) {
+          const p = closeRequest(id, false, pending.get(id)?.agentId ?? null);
+          p?.resolve({ behavior: "deny", message: "The session ended." });
+        }
+        if (closed) return;
+        push(mapper.lost()); // what ran in the background is not followed any more
+        if (error || busy) {
+          busy = false;
+          dropQueued(error ? `Claude Code stopped: ${String(error?.message ?? error)}` : "Claude Code stopped before the turn finished");
+          push([mapper.event("turn_error", { message: error ? String(error?.message ?? error) : "Claude Code stopped before the turn finished." })]);
+        }
+        try { c.input.end(); } catch { /* already ended */ }
+      }
+
+      async function pump(c) {
+        try {
+          for await (const m of c.q) {
+            if (m?.type === "system" && m.subtype === "init") {
+              terminalOnly = terminalCommandsOf(m);
+              blocked = cliOnlyNames(rowsSeen, terminalOnly);
+            }
+            for (const e of mapper.map(m)) handle(e, c);
+          }
+          endRun(c, null);
+        } catch (err) {
+          endRun(c, err);
+        }
+      }
+
+      function ensure() {
+        if (cur) return cur;
+        const c = { input: createChannel(), q: null, ready: null };
+        cur = c;
+        c.ready = (async () => {
+          const fn = await getQuery();
+          c.q = fn({ prompt: c.input, options: buildOptions() });
+          pump(c);
+          learnPlan(c);
+          return c.q;
+        })().catch((err) => {
+          endRun(c, err);
+          return null;
+        });
+        return c;
+      }
+
+      return {
+        events,
+        get sessionId() {
+          return mapper.state.sessionId;
+        },
+
+        send(text, options) {
+          if (closed) throw new Error("the session is closed");
+          const images = checkImages(options?.images); // refused here, before anything is sent
+          checkCommand(text, blocked);
+          const words = images.length && !String(text ?? "").trim() ? "" : text; // an image alone has no text block
+          const c = ensure();
+          const entry = { text: words, queueId: null };
+          if (busy) {
+            entry.queueId = `q${++queueSeq}`;
+            push([mapper.event("queued", { text: words, queueId: entry.queueId })]);
+          } else {
+            // No turn runs: the message is said at once, so the page shows it while Claude Code starts up and reads it.
+            // (Not a slash command: what its row says, and whether it has one at all, is Claude Code's to tell. /clear has none.)
+            busy = true;
+            if (!/^\s*\//.test(words)) {
+              entry.sendId = `s${++sendSeq}`;
+              push([mapper.event("sending", { text: words, sendId: entry.sendId, ...(images.length ? { images: describeImages(images) } : {}) })]);
+            }
+          }
+          sent.push(entry);
+          const content = images.length ? [...imageBlocks(images), ...(words ? [{ type: "text", text: words }] : [])] : text;
+          c.input.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
+        },
+
+        /** This session's commands: the SDK's list for its folder and settings, less those that stay in the CLI. */
+        async commands() {
+          if (closed) throw new Error("the session is closed");
+          const q = await ensure().ready;
+          if (!q || typeof q.supportedCommands !== "function") throw new Error("Claude Code did not answer");
+          const rows = await q.supportedCommands();
+          const init = await Promise.resolve(q.initializationResult?.()).catch(() => null);
+          terminalOnly = [...new Set([...terminalOnly, ...terminalCommandsOf(init)])];
+          rowsSeen = rows;
+          blocked = cliOnlyNames(rows, terminalOnly);
+          for (const row of Array.isArray(rows) ? rows : []) {
+            const all = [row?.name, ...(Array.isArray(row?.aliases) ? row.aliases : [])].filter((n) => typeof n === "string").map((n) => n.toLowerCase());
+            if (all.some((n) => resetNames.has(n))) for (const n of all) resetNames.add(n);
+          }
+          return offeredCommands(rows, terminalOnly);
+        },
+
+        async interrupt() {
+          const c = cur;
+          if (!c) return;
+          const q = await c.ready;
+          try { await q?.interrupt(); } catch { /* the turn may already be over */ }
+        },
+
+        answer(requestId, answer) {
+          const p = pending.get(requestId);
+          if (!p) return;
+          const decision = resolveAnswer(p.spec, answer); // throws AnswerRefused: the request stays open
+          closeRequest(requestId, decision.behavior === "allow", p.agentId);
+          p.resolve(decision);
+        },
+
+        /** Stops one background task through Claude Code. The id is one the session reported (the service checks); it is not looked up here. */
+        async stopTask(taskId) {
+          if (closed) throw new Error("the session is closed");
+          const q = cur ? await cur.ready : null;
+          if (!q || typeof q.stopTask !== "function") throw new Error("Claude Code is not running a query that could stop it");
+          await q.stopTask(taskId);
+        },
+
+        /**
+         * Renames this session through its own query. Resolves to the title as stored. Refused (ActRefused) before the first prompt:
+         * until Claude Code has named the session there is nothing to rename. A throw after the title was written is not an error
+         * (the stored title is read back); a throw with another title stored is.
+         */
+        async rename(title) {
+          if (closed) throw new Error("the session is closed");
+          const clean = checkTitle(title);
+          if (!resume && !mapper.state.reported) throw new ActRefused("A session cannot be renamed before its first prompt.", "not_started");
+          const sessionId = mapper.state.sessionId;
+          const q = await ensure().ready;
+          if (!q || typeof q.renameSession !== "function") throw new Error("Claude Code did not answer");
+          try {
+            await q.renameSession(clean, sessionId);
+          } catch (err) {
+            let stored = null;
+            try { stored = await storedTitle(await getActs(), sessionId); } catch { /* no way to read it back */ }
+            if (stored !== clean) throw err;
+          }
+          if (!closed) push([mapper.event("title", { title: clean })]);
+          return clean;
+        },
+
+        /**
+         * Asks Claude Code to put the files back to how they were before `promptId` (a dry run only says what would change).
+         * Sends no prompt. Resolves to { canRewind, error?, files, added, removed }: the files as Claude Code names them (absolute).
+         */
+        async rewindFiles(promptId, { dryRun = false } = {}) {
+          if (closed) throw new Error("the session is closed");
+          const q = await ensure().ready;
+          if (!q || typeof q.rewindFiles !== "function") throw new Error("Claude Code did not answer");
+          return rewindAnswer(await q.rewindFiles(promptId, dryRun ? { dryRun: true } : {}));
+        },
+
+        async setMode(next) {
+          checkMode(next);
+          if (cur) await (await cur.ready)?.setPermissionMode(next);
+          push(mapper.note({ mode: next }));
+        },
+
+        async setModel(model, effort) {
+          if (cur) {
+            const q = await cur.ready;
+            await q?.setModel(model);
+            if (effort !== undefined && effort !== null) await q?.applyFlagSettings({ effortLevel: effort });
+          }
+          push(mapper.note(effort === undefined ? { model } : { model, effort }));
+        },
+
+        async close() {
+          if (closed) return;
+          for (const [id, p] of [...pending]) {
+            closeRequest(id, false, p.agentId);
+            p.resolve({ behavior: "deny", message: "The session was closed." });
+          }
+          dropQueued("The session was closed");
+          closed = true;
+          const c = cur;
+          cur = null;
+          if (c) {
+            c.input.end();
+            try { (c.q ?? (await c.ready))?.close(); } catch { /* ignore */ }
+          }
+          events.end();
+        },
+      };
+    },
+  };
+}

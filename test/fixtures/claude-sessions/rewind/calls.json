@@ -1,0 +1,982 @@
+{
+ "note": "Outputs of the rewind scripts: p2a = no option (N) and live S2 (dry runs, real restore); p2b = resumed S2; p2c = fork-then-continue, resumeSessionAt; p2d = env var removed. The prompt ids ua/ub/uc/ud are the uuids cairn supplied.",
+ "p2a": {
+  "disk0": {
+   "a.txt": null,
+   "b.txt": null,
+   "c.txt": null,
+   "d.txt": null,
+   "nc1.txt": null,
+   "notes.txt": "original",
+   "README.md": "Scratch project for a spike.",
+   "src/hello.txt": "hello"
+  },
+  "N": "e14b6b3d-3734-42fd-9c75-0c9ad5481d8f",
+  "un": "83a75001-7407-4a8c-9275-b81339721475",
+  "nState": {
+   "nc1": "one",
+   "snapRows": 1,
+   "snapShapes": [
+    {
+     "keys": [
+      "type",
+      "messageId",
+      "snapshot",
+      "isSnapshotUpdate"
+     ],
+     "isSnapshotUpdate": false,
+     "messageId": "83a75001",
+     "snapshotKeys": [
+      "messageId",
+      "trackedFileBackups",
+      "timestamp"
+     ],
+     "tracked": []
+    }
+   ],
+   "types": {
+    "session-owner": 4,
+    "derived-from": 1,
+    "api-request-route": 4,
+    "queue-operation": 2,
+    "user": 2,
+    "attachment": 16,
+    "data-flow-records": 3,
+    "last-prompt": 3,
+    "file-history-snapshot": 1,
+    "atis-latch": 3,
+    "api-request-shape": 1,
+    "api-request-blob": 3,
+    "api-request": 2,
+    "tools-used": 1,
+    "assistant": 2,
+    "file-history-delta": 1,
+    "system/stop_hook_summary": 1
+   },
+   "fileHistory": null
+  },
+  "nDry": {
+   "ok": true,
+   "r": {
+    "canRewind": true,
+    "filesChanged": [
+     "/scratch/work/nc1.txt"
+    ],
+    "insertions": 0,
+    "deletions": 1
+   },
+   "ms": 2
+  },
+  "nReal": {
+   "ok": true,
+   "r": {
+    "canRewind": true,
+    "skippedLinks": 0
+   },
+   "ms": 1
+  },
+  "nDiskAfter": null,
+  "S2": "803f95df-ac8b-47f2-a0dd-22a3efeb4c49",
+  "S2file": "/home/user/.claude/projects/-scratch-work/803f95df-ac8b-47f2-a0dd-22a3efeb4c49.jsonl",
+  "ua": "a88138b1-ddb4-4c2b-8fcc-04e66db3ef2b",
+  "afterA": {
+   "disk": {
+    "a.txt": "a1",
+    "b.txt": null,
+    "c.txt": null,
+    "d.txt": null,
+    "nc1.txt": null,
+    "notes.txt": "original",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   },
+   "snapRows": 1,
+   "snapShapes": [
+    {
+     "keys": [
+      "type",
+      "messageId",
+      "snapshot",
+      "isSnapshotUpdate"
+     ],
+     "isSnapshotUpdate": false,
+     "messageId": "a88138b1",
+     "snapshotKeys": [
+      "messageId",
+      "trackedFileBackups",
+      "timestamp"
+     ],
+     "tracked": []
+    }
+   ],
+   "fileHistory": null
+  },
+  "qRename": "returned",
+  "ub": "64669f7c-745e-4f8e-8392-92dfa8636cb6",
+  "afterB": {
+   "disk": {
+    "a.txt": "a1",
+    "b.txt": "b1",
+    "c.txt": null,
+    "d.txt": null,
+    "nc1.txt": null,
+    "notes.txt": "changed by b",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   },
+   "snapRows": 2,
+   "tracked": [
+    [],
+    [
+     "../a.txt"
+    ]
+   ],
+   "fileHistory": [
+    "1f48cb4d9e45bb29@v2",
+    "f7b485d2222996f5@v1"
+   ],
+   "titles": [
+    "custom-title:S2 via query",
+    "agent-name:S2 via query",
+    "custom-title:S2 via query",
+    "agent-name:S2 via query"
+   ]
+  },
+  "uc": "8532615a-2701-4c78-9bec-23fe2e09b984",
+  "afterC": {
+   "disk": {
+    "a.txt": "a2",
+    "b.txt": "b1",
+    "c.txt": "c1",
+    "d.txt": null,
+    "nc1.txt": null,
+    "notes.txt": "changed by b",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   },
+   "snapRows": 3,
+   "snapShapes": [
+    {
+     "keys": [
+      "type",
+      "messageId",
+      "snapshot",
+      "isSnapshotUpdate"
+     ],
+     "isSnapshotUpdate": false,
+     "messageId": "a88138b1",
+     "snapshotKeys": [
+      "messageId",
+      "trackedFileBackups",
+      "timestamp"
+     ],
+     "tracked": []
+    },
+    {
+     "keys": [
+      "type",
+      "messageId",
+      "snapshot",
+      "isSnapshotUpdate"
+     ],
+     "isSnapshotUpdate": false,
+     "messageId": "64669f7c",
+     "snapshotKeys": [
+      "messageId",
+      "trackedFileBackups",
+      "timestamp"
+     ],
+     "tracked": [
+      {
+       "path": "../a.txt",
+       "backupFileName": "<name>",
+       "version": 2,
+       "backupTime": "2026-12-07T16:54:28.831Z",
+       "realParentDir": "/scratch/work"
+      }
+     ]
+    },
+    {
+     "keys": [
+      "type",
+      "messageId",
+      "snapshot",
+      "isSnapshotUpdate"
+     ],
+     "isSnapshotUpdate": false,
+     "messageId": "8532615a",
+     "snapshotKeys": [
+      "messageId",
+      "trackedFileBackups",
+      "timestamp"
+     ],
+     "tracked": [
+      {
+       "path": "../a.txt",
+       "backupFileName": "<name>",
+       "version": 2,
+       "backupTime": "2026-12-07T16:54:28.831Z",
+       "realParentDir": "/scratch/work"
+      },
+      {
+       "path": "../b.txt",
+       "backupFileName": "<name>",
+       "version": 2,
+       "backupTime": "2026-12-07T16:54:33.889Z",
+       "realParentDir": "/scratch/work"
+      },
+      {
+       "path": "../notes.txt",
+       "backupFileName": "<name>",
+       "version": 2,
+       "backupTime": "2026-12-07T16:54:33.889Z",
+       "realParentDir": "/scratch/work"
+      }
+     ]
+    }
+   ],
+   "fileHistory": [
+    "024c81051ebb34b5@v2",
+    "1f48cb4d9e45bb29@v2",
+    "f7b485d2222996f5@v1",
+    "f7b485d2222996f5@v2"
+   ],
+   "titles": [
+    "custom-title:S2 via query",
+    "agent-name:S2 via query",
+    "custom-title:S2 via query",
+    "agent-name:S2 via query",
+    "custom-title:S2 via query",
+    "agent-name:S2 via query"
+   ],
+   "types": {
+    "session-owner": 6,
+    "derived-from": 1,
+    "api-request-route": 6,
+    "queue-operation": 6,
+    "user": 10,
+    "attachment": 24,
+    "data-flow-records": 9,
+    "last-prompt": 5,
+    "file-history-snapshot": 3,
+    "atis-latch": 5,
+    "api-request-shape": 1,
+    "api-request-blob": 13,
+    "api-request": 8,
+    "tools-used": 2,
+    "assistant": 11,
+    "file-history-delta": 4,
+    "system/stop_hook_summary": 3,
+    "custom-title": 3,
+    "agent-name": 3
+   }
+  },
+  "history": [
+   {
+    "type": "user",
+    "uuid": "a88138b1-ddb4-4c2b-8fcc-04e66db3ef2b",
+    "kind": "text"
+   },
+   {
+    "type": "assistant",
+    "uuid": "7317d993-e6a6-4794-971e-e032fe00944b",
+    "kind": "tool_use:Write"
+   },
+   {
+    "type": "user",
+    "uuid": "7f5eda79-0e5c-430c-ac2a-1d791403449c",
+    "kind": "tool_result"
+   },
+   {
+    "type": "assistant",
+    "uuid": "3a363e60-5b8a-44da-b06d-91eedf2ad9d6",
+    "kind": "thinking"
+   },
+   {
+    "type": "assistant",
+    "uuid": "f19c7fb6-192a-46b7-aad4-bf2a73ef01d6",
+    "kind": "text"
+   },
+   {
+    "type": "user",
+    "uuid": "64669f7c-745e-4f8e-8392-92dfa8636cb6",
+    "kind": "text"
+   },
+   {
+    "type": "assistant",
+    "uuid": "5ec7455f-fba9-4f8b-9f77-4a70bb07c352",
+    "kind": "tool_use:Write"
+   },
+   {
+    "type": "user",
+    "uuid": "a28bfab8-af6b-4a95-a8f2-e05ae39cf657",
+    "kind": "tool_result"
+   },
+   {
+    "type": "assistant",
+    "uuid": "9f43e269-786f-41f9-9301-0eba4c826d2e",
+    "kind": "tool_use:Read"
+   },
+   {
+    "type": "user",
+    "uuid": "e0d4b99e-3e2e-46bb-b8d3-0a249a63cf7d",
+    "kind": "tool_result"
+   },
+   {
+    "type": "assistant",
+    "uuid": "d0f7da2c-17c3-4c09-a016-2cd5ed7bfef3",
+    "kind": "tool_use:Write"
+   },
+   {
+    "type": "user",
+    "uuid": "8e2a334e-4212-4ec3-96dc-43624f088108",
+    "kind": "tool_result"
+   },
+   {
+    "type": "assistant",
+    "uuid": "687c412b-0c59-4f98-9bdb-88a3becbde98",
+    "kind": "text"
+   },
+   {
+    "type": "user",
+    "uuid": "8532615a-2701-4c78-9bec-23fe2e09b984",
+    "kind": "text"
+   },
+   {
+    "type": "assistant",
+    "uuid": "5ba9fb66-2d5a-4f46-8a93-f5cde7604034",
+    "kind": "tool_use:Read"
+   },
+   {
+    "type": "user",
+    "uuid": "92884790-7813-47d1-9dc8-21beb56a2baa",
+    "kind": "tool_result"
+   },
+   {
+    "type": "assistant",
+    "uuid": "a5f12d37-fb54-4c77-b92d-54892567d4e3",
+    "kind": "tool_use:Write"
+   },
+   {
+    "type": "user",
+    "uuid": "8c93f2d4-a08b-48cd-b30a-4ea44f8c5d58",
+    "kind": "tool_result"
+   },
+   {
+    "type": "assistant",
+    "uuid": "ef907523-7574-4cae-b0e1-c7c3f7a7c894",
+    "kind": "tool_use:Write"
+   },
+   {
+    "type": "user",
+    "uuid": "c6de4033-55b3-42f8-94f3-26787c758503",
+    "kind": "tool_result"
+   },
+   {
+    "type": "assistant",
+    "uuid": "6e87754f-5276-400c-b2d3-49d2cb35e70f",
+    "kind": "text"
+   }
+  ],
+  "promptIdsInHistory": {
+   "ua": true,
+   "ub": true,
+   "uc": true
+  },
+  "lastBeforeUb": "f19c7fb6-192a-46b7-aad4-bf2a73ef01d6",
+  "dryUc": {
+   "ok": true,
+   "r": {
+    "canRewind": true,
+    "filesChanged": [
+     "/scratch/work/a.txt",
+     "/scratch/work/c.txt"
+    ],
+    "insertions": 1,
+    "deletions": 2
+   },
+   "ms": 2
+  },
+  "dryUb": {
+   "ok": true,
+   "r": {
+    "canRewind": true,
+    "filesChanged": [
+     "/scratch/work/a.txt",
+     "/scratch/work/b.txt",
+     "/scratch/work/notes.txt",
+     "/scratch/work/c.txt"
+    ],
+    "insertions": 2,
+    "deletions": 4
+   },
+   "ms": 0
+  },
+  "dryUa": {
+   "ok": true,
+   "r": {
+    "canRewind": true,
+    "filesChanged": [
+     "/scratch/work/a.txt",
+     "/scratch/work/b.txt",
+     "/scratch/work/notes.txt",
+     "/scratch/work/c.txt"
+    ],
+    "insertions": 1,
+    "deletions": 4
+   },
+   "ms": 1
+  },
+  "dryUnknown": {
+   "ok": true,
+   "r": {
+    "canRewind": false,
+    "error": "No file checkpoint found for this message."
+   },
+   "ms": 0
+  },
+  "dryAssistant": {
+   "ok": true,
+   "r": {
+    "canRewind": false,
+    "error": "No file checkpoint found for this message."
+   },
+   "ms": 0
+  },
+  "dryChangedNothing": {
+   "before": {
+    "disk": {
+     "a.txt": "a2",
+     "b.txt": "b1",
+     "c.txt": "c1",
+     "d.txt": null,
+     "nc1.txt": null,
+     "notes.txt": "changed by b",
+     "README.md": "Scratch project for a spike.",
+     "src/hello.txt": "hello"
+    },
+    "rows": 123,
+    "sha": "fc19000f43",
+    "msgs": 178
+   },
+   "after": {
+    "disk": {
+     "a.txt": "a2",
+     "b.txt": "b1",
+     "c.txt": "c1",
+     "d.txt": null,
+     "nc1.txt": null,
+     "notes.txt": "changed by b",
+     "README.md": "Scratch project for a spike.",
+     "src/hello.txt": "hello"
+    },
+    "rows": 123,
+    "sha": "fc19000f43",
+    "msgs": 178
+   },
+   "same": true
+  },
+  "realUc": {
+   "ok": true,
+   "r": {
+    "canRewind": true,
+    "skippedLinks": 0
+   },
+   "ms": 1
+  },
+  "afterRealUc": {
+   "disk": {
+    "a.txt": "a1",
+    "b.txt": "b1",
+    "c.txt": null,
+    "d.txt": null,
+    "nc1.txt": null,
+    "notes.txt": "changed by b",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   },
+   "rowsAdded": [],
+   "historyBefore": 21,
+   "historyAfter": 21,
+   "liveMsgs": [],
+   "titles": [
+    "custom-title:S2 via query",
+    "agent-name:S2 via query",
+    "custom-title:S2 via query",
+    "agent-name:S2 via query",
+    "custom-title:S2 via query",
+    "agent-name:S2 via query"
+   ]
+  }
+ },
+ "p2b": {
+  "startDisk": {
+   "a.txt": "a1",
+   "b.txt": "b1",
+   "c.txt": null,
+   "d.txt": null,
+   "nc1.txt": null,
+   "notes.txt": "changed by b",
+   "README.md": "Scratch project for a spike.",
+   "src/hello.txt": "hello"
+  },
+  "r1": {
+   "initialMessages": [
+    "system/hook_started",
+    "system/hook_response",
+    "system/session_title_changed",
+    "system/commands_changed"
+   ],
+   "dryUb": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/b.txt",
+      "/scratch/work/notes.txt"
+     ],
+     "insertions": 1,
+     "deletions": 2
+    }
+   },
+   "dryUc": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "dryUa": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/a.txt",
+      "/scratch/work/b.txt",
+      "/scratch/work/notes.txt"
+     ],
+     "insertions": 1,
+     "deletions": 3
+    }
+   },
+   "dryUb2": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/b.txt",
+      "/scratch/work/notes.txt",
+      "/scratch/work/d.txt"
+     ],
+     "insertions": 1,
+     "deletions": 3
+    }
+   },
+   "dryUd": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/d.txt"
+     ],
+     "insertions": 0,
+     "deletions": 1
+    }
+   },
+   "realUb": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "skippedLinks": 0
+    }
+   },
+   "dryUbAgain": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   }
+  },
+  "ud": "029aeb90-f3af-4cf7-ad20-1cda48f1ceed",
+  "afterD": {
+   "disk": {
+    "a.txt": "a1",
+    "b.txt": "b1",
+    "c.txt": null,
+    "d.txt": "d1",
+    "nc1.txt": null,
+    "notes.txt": "changed by b",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   },
+   "snapRows": 4,
+   "initSessionId": [
+    "<S2>"
+   ],
+   "titles": [
+    "custom-title:S2 via query",
+    "agent-name:S2 via query",
+    "custom-title:S2 via query",
+    "agent-name:S2 via query",
+    "custom-title:S2 via query",
+    "agent-name:S2 via query"
+   ],
+   "fileHistory": [
+    "024c81051ebb34b5@v2",
+    "1f48cb4d9e45bb29@v2",
+    "f7b485d2222996f5@v1",
+    "f7b485d2222996f5@v2"
+   ]
+  },
+  "afterRealUb": {
+   "disk": {
+    "a.txt": "a1",
+    "b.txt": null,
+    "c.txt": null,
+    "d.txt": null,
+    "nc1.txt": null,
+    "notes.txt": "original",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   },
+   "expectedNotes": "original",
+   "historyBefore": 26,
+   "historyAfter": 26
+  },
+  "r2": {
+   "dryUa": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/a.txt"
+     ],
+     "insertions": 0,
+     "deletions": 1
+    }
+   },
+   "dryUc": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/b.txt",
+      "/scratch/work/notes.txt"
+     ],
+     "insertions": 2,
+     "deletions": 1
+    }
+   },
+   "dryUd": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/b.txt",
+      "/scratch/work/notes.txt"
+     ],
+     "insertions": 2,
+     "deletions": 1
+    }
+   },
+   "disk": {
+    "a.txt": "a1",
+    "b.txt": null,
+    "c.txt": null,
+    "d.txt": null,
+    "nc1.txt": null,
+    "notes.txt": "original",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   }
+  }
+ },
+ "p2c": {
+  "startDisk": {
+   "a.txt": "a1",
+   "b.txt": null,
+   "c.txt": null,
+   "d.txt": null,
+   "nc1.txt": null,
+   "notes.txt": "original",
+   "README.md": "Scratch project for a spike.",
+   "src/hello.txt": "hello"
+  },
+  "n2": {
+   "id": "105a7227-963d-49f4-b280-a4e56e6a40c4",
+   "notes": "n2",
+   "fileHistory": [
+    "f7b485d2222996f5@v1"
+   ],
+   "snapRows": 1,
+   "types": {
+    "session-owner": 4,
+    "derived-from": 1,
+    "api-request-route": 4,
+    "queue-operation": 2,
+    "user": 3,
+    "attachment": 17,
+    "data-flow-records": 4,
+    "last-prompt": 3,
+    "file-history-snapshot": 1,
+    "atis-latch": 3,
+    "api-request-shape": 1,
+    "api-request-blob": 4,
+    "api-request": 3,
+    "tools-used": 2,
+    "assistant": 4,
+    "file-history-delta": 1,
+    "system/stop_hook_summary": 1
+   },
+   "dry": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/notes.txt"
+     ],
+     "insertions": 1,
+     "deletions": 1
+    }
+   },
+   "real": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "skippedLinks": 0
+    }
+   },
+   "notesAfter": "original"
+  },
+  "state": {
+   "disk": {
+    "a.txt": "a1",
+    "b.txt": null,
+    "c.txt": null,
+    "d.txt": null,
+    "nc1.txt": null,
+    "notes.txt": "original",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   }
+  },
+  "F": "4b004a19-c264-456e-8286-c7d70f5c9b1a",
+  "fHistory": [
+   "user:Use the Write tool (not Edit) to create a.txt cont",
+   "assistant:tool_use:Write",
+   "user:tool_result",
+   "assistant:thinking",
+   "assistant:text"
+  ],
+  "fRows": {
+   "types": {
+    "api-request-route": 1,
+    "user": 2,
+    "attachment": 16,
+    "assistant": 3,
+    "atis-latch": 1,
+    "tools-used": 1,
+    "data-flow-records": 1,
+    "derived-from": 1,
+    "custom-title": 1
+   },
+   "snapshots": 0,
+   "fileHistory": null
+  },
+  "fReply": " |  |  |  |  | notes.txt contains \"original\", a.txt contains \"a1\", b.txt does not exist, and I don't remember creating b.txt (I only created a.txt in this conversation).",
+  "fAfter": {
+   "types": {
+    "api-request-route": 4,
+    "user": 6,
+    "attachment": 21,
+    "assistant": 9,
+    "atis-latch": 3,
+    "tools-used": 2,
+    "data-flow-records": 3,
+    "derived-from": 2,
+    "custom-title": 3,
+    "session-owner": 2,
+    "queue-operation": 2,
+    "file-history-snapshot": 1,
+    "api-request-shape": 1,
+    "api-request-blob": 7,
+    "api-request": 2,
+    "last-prompt": 1,
+    "mode": 1,
+    "system/stop_hook_summary": 1
+   },
+   "snapshots": 1,
+   "requests": [],
+   "sessionIds": [
+    "<F>"
+   ]
+  },
+  "fR": {
+   "dryOwn": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "dryInherited": {
+    "ok": true,
+    "r": {
+     "canRewind": false,
+     "error": "No file checkpoint found for this message."
+    }
+   },
+   "dryOriginalUb": {
+    "ok": true,
+    "r": {
+     "canRewind": false,
+     "error": "No file checkpoint found for this message."
+    }
+   }
+  },
+  "at": {
+   "reply": "ok\n\nNo. I don't remember creating b.txt. In this conversation I only created a.txt, and I haven't written any b.txt.",
+   "initSessionIds": [
+    "<S2>"
+   ],
+   "rowsBefore": 154,
+   "rowsAfter": 174,
+   "historyBefore": 26,
+   "historyAfter": 7,
+   "historyAfterList": [
+    "user:Use the Write tool (not Edit) to create a.txt cont",
+    "assistant:tool_use:Write",
+    "user:tool_result",
+    "assistant:thinking",
+    "assistant:text",
+    "user:Reply with the single word: ok. Then say, yes or n",
+    "assistant:text"
+   ],
+   "newUserParent": "<lastBeforeUb>",
+   "entry": {
+    "summary": "S2 via query",
+    "customTitle": "S2 via query",
+    "lastModified": 1796662580383
+   },
+   "disk": {
+    "a.txt": "a1",
+    "b.txt": null,
+    "c.txt": null,
+    "d.txt": null,
+    "nc1.txt": null,
+    "notes.txt": "original",
+    "README.md": "Scratch project for a spike.",
+    "src/hello.txt": "hello"
+   }
+  }
+ },
+ "p2d": {
+  "startDisk": {
+   "a.txt": "a1",
+   "b.txt": null,
+   "c.txt": null,
+   "d.txt": null,
+   "nc1.txt": null,
+   "notes.txt": "original",
+   "README.md": "Scratch project for a spike.",
+   "src/hello.txt": "hello"
+  },
+  "no-env-no-option": {
+   "id": "fcfd4813-d13e-4bfb-8940-a53915a56b4a",
+   "notes": "n3",
+   "created": true,
+   "fileHistory": null,
+   "types": {
+    "session-owner": 4,
+    "derived-from": 1,
+    "api-request-route": 4,
+    "queue-operation": 2,
+    "user": 4,
+    "attachment": 19,
+    "data-flow-records": 4,
+    "last-prompt": 3,
+    "atis-latch": 3,
+    "api-request-shape": 1,
+    "api-request-blob": 6,
+    "api-request": 3,
+    "tools-used": 2,
+    "assistant": 6,
+    "system/stop_hook_summary": 1
+   },
+   "snapshots": 0,
+   "dry": {
+    "ok": true,
+    "r": {
+     "canRewind": false,
+     "error": "File rewinding is not enabled."
+    }
+   },
+   "real": {
+    "ok": false,
+    "error": "Error: File rewinding is not enabled."
+   },
+   "after": {
+    "notes": "n3",
+    "created": true
+   }
+  },
+  "no-env-option": {
+   "id": "2678b05e-a2f7-4142-b350-032ed2e77858",
+   "notes": "n4",
+   "created": true,
+   "fileHistory": [
+    "f7b485d2222996f5@v1"
+   ],
+   "types": {
+    "session-owner": 4,
+    "derived-from": 1,
+    "api-request-route": 4,
+    "queue-operation": 2,
+    "user": 4,
+    "attachment": 17,
+    "data-flow-records": 4,
+    "last-prompt": 3,
+    "file-history-snapshot": 1,
+    "atis-latch": 3,
+    "api-request-shape": 1,
+    "api-request-blob": 6,
+    "api-request": 3,
+    "tools-used": 2,
+    "assistant": 5,
+    "file-history-delta": 2,
+    "system/stop_hook_summary": 1
+   },
+   "snapshots": 1,
+   "dry": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "filesChanged": [
+      "/scratch/work/notes.txt",
+      "/scratch/work/n4.txt"
+     ],
+     "insertions": 1,
+     "deletions": 2
+    }
+   },
+   "real": {
+    "ok": true,
+    "r": {
+     "canRewind": true,
+     "skippedLinks": 0
+    }
+   },
+   "after": {
+    "notes": "original",
+    "created": false
+   }
+  }
+ }
+}
