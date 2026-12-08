@@ -1,4 +1,4 @@
-// PLAN-2026-12-08-3, E4: the terminal panel. One command at a time in a live session's folder, its output streamed, with stop.
+// The terminal panel. One command at a time in a live session's folder, its output streamed, with stop.
 //   T6 a command runs in the session folder and its output and exit code arrive
 //   T7 stopping a run ends it and what it started          T8 one run at a time per session
 //   T9 the shell routes are guarded and bounded            T10 output is bounded           T10a output is text, never HTML

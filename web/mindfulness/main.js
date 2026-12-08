@@ -1,4 +1,4 @@
-// Mindfulness: the store on one side, the view on the other, and the keys. The first real theme (docs/requirements.md section 5).
+// Mindfulness: the store on one side, the view on the other, and the keys. The first real theme.
 //
 // Keys. Every key Plain has works the same here (they are the kit's, web/kit/keys.js); a few are the theme's own:
 //   Enter, Shift+Enter, Esc, / and @ in the message box, Ctrl+., y and n, r, /, Tab, a and t   as in Plain (see web/plain/main.js)

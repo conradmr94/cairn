@@ -14,7 +14,7 @@
 //       answer: { allow: true, answers?, choice?, mode? } | { allow: false, message? }
 //   cleanAnswer(answer) -> the same answer with only the fields that can mean something
 //
-// The rules (docs/plans/PLAN-2026-12-06-3.md, E2):
+// The rules:
 // - A question is allowed only with an answer for every question: text, or for a multi-select a
 //   list of text (joined with ", "). Free text is any text. An answer for a question nobody asked is refused.
 // - `choice` is an index into the request's suggestions; exactly that raw suggestion is returned as
@@ -22,7 +22,7 @@
 //   ever returned, whatever else the answer carries.
 // - `mode` ("acceptEdits" only) is for approving a plan: it becomes a setMode update for the session.
 // - A refusal may carry a message and nothing else. For a plan the message is framed the way the
-//   model was seen to follow (docs/sdk-findings.md, third spike); it is a plain deny, never an interrupt.
+//   model was seen to follow; it is a plain deny, never an interrupt.
 // - An answer that is refused changes nothing: the request stays open.
 
 export class AnswerRefused extends Error {

@@ -1,4 +1,4 @@
-/* Mindfulness: a calm room you are drawn into (docs/requirements.md section 5, the Lantern sketch in docs/mockups/).
+/* Mindfulness: a calm room you are drawn into.
  *
  * A deep navy ground and confident type. Each project has its own picture and hue (art.js): a map's level lines, a pile of
  * stones, or still water. Going into a project, its hue rises through the room from below, and the room closes around the work
@@ -1055,7 +1055,7 @@ body[data-ready] .tray:not([hidden]) { animation: sheet-in 600ms var(--ease); }
 
 .statuspanel { border-top: 1px solid var(--line); padding-top: 0.9rem; }
 
-/* ---- a panel beside the conversation (PLAN-2026-12-08-3): it lies on the room itself, one hairline between it and the work.
+/* ---- a panel beside the conversation: it lies on the room itself, one hairline between it and the work.
         In a narrow window it lies over the conversation instead, on the ground, and never over the foot. */
 .side {
   grid-row: 2 / 3;

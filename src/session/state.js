@@ -2,7 +2,7 @@
 //
 // `reduce(state, event)` is pure. It does no I/O, imports nothing, never changes what it is given, and
 // the same file is served to the browser. The server and the browser both fold the same SessionEvents
-// into the same SessionState. Event kinds are those in docs/plans/PLAN-2026-12-06-2.md (E2, Deviations).
+// into the same SessionState. Event kinds are those of events.js.
 
 /**
  * @typedef {"idle" | "working" | "waiting" | "failed" | "finished"} Phase
@@ -16,7 +16,7 @@
  * @property {string} [source]     Only when the user did not type it: "task-notification", Claude Code telling the model that a background task ended;
  *           "agent-message", a report a subagent handed back (`text` is the report alone).
  * @property {string} [from]       With source "agent-message": the id of the subagent that sent it.
- * @property {string} [promptId]   Only when the adapter gave one (PLAN-2026-12-07-2, E2): the id of this prompt that a fork or a rewind names
+ * @property {string} [promptId]   Only when the adapter gave one: the id of this prompt that a fork or a rewind names
  *           (Claude Code's own id of the message). A prompt that was read mid-turn from the queue has none.
  * @property {string | null} ts
  *
@@ -139,7 +139,7 @@
  *           The SDK's cost estimate so far (cumulative; restarts at /clear) and the model turns it covers. null until a turn ends.
  * @property {{ plan: string } | null} account   The plan name (the account's subscription type) and nothing else about the account.
  * @property {{ text: string } | null} limits    A rate-limit status that is not the normal one, in plain text; null otherwise.
- * @property {true} [watching]            Only on a past session cairn is watching (PLAN-2026-12-07-2, E3): another program runs it, cairn only reads it,
+ * @property {true} [watching]            Only on a past session cairn is watching: another program runs it, cairn only reads it,
  *           and nothing can be sent to it from here.
  * @property {string} [watchNote]         Only with `watching`: that, in a sentence.
  * @property {boolean} [heldElsewhere]    Only when it is known whether another program has this session open (a past session or a watched one).
@@ -303,7 +303,7 @@ function apply(state, e) {
     }
 
     case "rewound": {
-      // The files were put back (PLAN-2026-12-07-2, E2). A transcript does not record it, so a reload does not show this.
+      // The files were put back. A transcript does not record it, so a reload does not show this.
       // The marker says what was done and no more: `left` are the files a second look found still differing, `skipped` the
       // links the restore did not follow, `failed` a restore that stopped partway, `unchecked` that the second look failed.
       const count = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);

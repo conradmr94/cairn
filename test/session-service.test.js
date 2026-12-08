@@ -515,7 +515,7 @@ test("live sessions are capped", async (t) => {
 });
 
 test("a session that ends on its own is kept, ended, until it is closed", async () => {
-  // PLAN-2026-12-06-3, E3 (T11): this used to say it was dropped once its subscribers were told.
+  // This used to say it was dropped once its subscribers were told.
   const sc = scripted();
   const service = createSessionService({ adapter: sc.adapter });
   const live = service.create({ cwd: "/x" });
@@ -645,7 +645,7 @@ function scripted({ hang = false } = {}) {
   return out;
 }
 
-// ---- PLAN-2026-12-06-3, E2: the answer route and questions, plans and suggestions -----------------
+// ---- the answer route and questions, plans and suggestions -----------------
 
 /** A session whose first prompt makes the fake ask something; resolves with the request as the page saw it. */
 async function ask(t, ctx, text, extra = {}) {
@@ -794,7 +794,7 @@ test("an unknown request is a 404 and an ended request cannot be answered twice"
   assert.equal(answered(ctx).length, 1);
 });
 
-// ---- PLAN-2026-12-06-3, E3: an ended session can still be read ------------------------------------
+// ---- an ended session can still be read ------------------------------------
 
 /** An adapter whose sessions are driven by hand: one channel per open(). */
 function driven() {
@@ -883,7 +883,7 @@ test("a session whose stream failed stays readable, with its error, until it is 
   assert.deepEqual(service.list(), [], "shutdown closes ended sessions too");
 });
 
-// PLAN-2026-12-07, E2: the service passes images on, and only when there are some (T1, T2; test/composer.test.js has the rest).
+// The service passes images on, and only when there are some (T1, T2; test/composer.test.js has the rest).
 test("send passes images to the adapter only when there are some, and refuses a bad one first", async () => {
   const sent = [];
   const d = driven();

@@ -946,7 +946,7 @@ export function createStore(deps = {}) {
       await Promise.all([metaApi.refreshSessions(), meta.past ? metaApi.refreshPast() : null]);
       return { ok: true };
     },
-    // ---- the session acts (PLAN-2026-12-07-2, E4: F19 rename and fork, F20 rewind) ----------------------------
+    // ---- the session acts (rename, fork, rewind) ----------------------------
     // Each answers { ok, ... } or { ok: false, error } in the server's own words, and none raises the page's
     // banner: the words belong next to the control that asked. Nothing is sent for what cannot be asked.
 

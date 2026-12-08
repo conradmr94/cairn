@@ -1,4 +1,4 @@
-// The slash commands cairn does not send: docs/requirements.md, "Out of scope" ("These stay in the Claude Code CLI").
+// The slash commands cairn does not send: these stay in the Claude Code CLI.
 // One small list, one entry per requirement phrase. `requirement` is a phrase of that paragraph, copied exactly (a test
 // checks it is); `names` are the command names and aliases it covers, lower case, without the slash.
 //

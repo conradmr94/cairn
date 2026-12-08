@@ -1,4 +1,4 @@
-// What changed in a session's folder (PLAN-2026-12-07-2, E3; F28, D1a): the uncommitted changes of a git work tree, read with git
+// What changed in a session's folder: the uncommitted changes of a git work tree, read with git
 // and shown file by file. Reading only: nothing here writes to the folder, the index or the repository.
 //
 //   const changes = createChanges({ git?, execFile?, maxFiles?, maxDiffBytes?, timeMs? })

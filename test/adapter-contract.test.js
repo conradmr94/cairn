@@ -1,7 +1,7 @@
-// T1 to T6 of PLAN-2026-12-06-2 (E2), run against the fake adapter and against the Claude adapter
+// The adapter contract, run against the fake adapter and against the Claude adapter
 // fed the recorded session (test/fixtures/claude-session/stream.jsonl) through a replay `query`.
 //
-// Below them, T1 to T5 of PLAN-2026-12-06-3 (E2): answering questions, plans and suggestions, against
+// Below them: answering questions, plans and suggestions, against
 // the fake and against the recordings in test/fixtures/claude-answers/ (the second block of tests).
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
@@ -103,7 +103,7 @@ for (const h of harnesses) describe(h.name, () => {
     return { adapter, session, w: watch(session) };
   };
 
-  // PLAN-2026-12-07, E2: what a prompt may carry, the same for both adapters (T1, T2, T5 in test/composer.test.js).
+  // What a prompt may carry, the same for both adapters (T1, T2, T5 in test/composer.test.js).
   test("a prompt with an image or a CLI-only command is checked before anything is sent", async (t) => {
     const { session, w } = start(t);
     assert.throws(() => session.send(h.prompts.plain, { images: [{ mediaType: "image/svg+xml", base64: "AAAA" }] }), ImageRefused);
@@ -258,7 +258,7 @@ for (const h of harnesses) {
 }
 
 // =================================================================================================
-// PLAN-2026-12-06-3, E2: answers. T1 to T5.
+// Answers. T1 to T5.
 //
 // Each scenario is one session, started on the prompt that makes the model ask something:
 //   question     a call to AskUserQuestion (several questions, one of them multi-select)

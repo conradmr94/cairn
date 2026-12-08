@@ -1,8 +1,7 @@
 // A short real session through the Claude adapter: `npm run smoke`.
-// Checks the nine goal items of PLAN-2026-12-06-2 that need no UI, the three answers of
-// PLAN-2026-12-06-3 (a question, a plan, a project-scoped rule suggestion), and the composer of
-// PLAN-2026-12-07 (an image, slash commands, a background task stopped, a manual compaction), and the session acts of
-// PLAN-2026-12-07-2 (rename, fork, rewind; watching a session another process runs; the changes in a git folder), and prints pass / fail / inconclusive / skipped for each.
+// Checks what needs no UI: the basics of a session, the three answers (a question, a plan, a project-scoped rule suggestion),
+// the composer (an image, slash commands, a background task stopped, a manual compaction), and the session acts
+// (rename, fork, rewind; watching a session another process runs; the changes in a git folder), and prints pass / fail / inconclusive / skipped for each.
 // Exits 1 if any item fails.
 //
 //   npm run smoke                 real Claude Code, Haiku: all the steps, 28 short prompts in all (the counts per step are below).

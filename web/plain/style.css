@@ -327,7 +327,7 @@ pre.text.prose { font-family: var(--prose); }
 .item.error strong { color: var(--bad); }
 .item.unknown summary { cursor: pointer; font-family: var(--mono); font-size: 0.9rem; color: var(--muted); }
 
-/* ---- the session acts: rename, fork, rewind (PLAN-2026-12-07-2, E4) ------------------------------------------ */
+/* ---- the session acts: rename, fork, rewind ------------------------------------------ */
 
 /* The session's name sits on the status line, wrapping rather than pushing anything off. */
 .name { font-weight: 700; flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
@@ -371,7 +371,7 @@ body:has(.request:not([hidden])):has(#renameform:not([hidden]), #acts-problem:no
 .rewindq button { border-width: 3px; border-color: var(--ask-rule); color: var(--fg); background: var(--bg); }
 .rewindq button:disabled { color: var(--muted); border-style: dashed; }
 
-/* ---- watching a session another program runs, and resuming one (PLAN-2026-12-07-2, E5; F18) ------------------------------------- */
+/* ---- watching a session another program runs, and resuming one ------------------------------------- */
 
 /* The bar over a watched session: always there, in words, and it looks like the past session's bar so it is read the same way. */
 .watchbar { padding: 0.4rem 1rem; border-bottom: 3px solid var(--strong-rule); border-left: 10px solid var(--ask-rule); background: var(--ask-bg); color: var(--ask-fg); }
@@ -392,7 +392,7 @@ body:has(.request:not([hidden])):has(#renameform:not([hidden]), #acts-problem:no
 .heldq button { font-size: 1.1rem; padding: 0.25rem 1.2rem; border-width: 3px; border-color: var(--ask-rule); color: var(--fg); background: var(--bg); }
 .heldq button:disabled { color: var(--muted); border-style: dashed; }
 
-/* ---- the changes in the session's folder (PLAN-2026-12-07-2, E5; F28) -------------------------------------------------------------- */
+/* ---- the changes in the session's folder -------------------------------------------------------------- */
 
 /* While the changes are open they take the conversation's place (the log is back as soon as they are closed): the server's sentence about what
    they are compared with is long, and a list and a diff need the room. The panel takes what is left, so a request or the message box below it

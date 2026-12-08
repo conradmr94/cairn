@@ -310,7 +310,7 @@ test("a plan is approved, approved with edits accepted, or sent back with an opt
 
 // ---- the view is wired through all of it --------------------------------------------------------------
 
-// PLAN-2026-12-08-2, E2: the session's markup is the kit's, built with createElement, and Plain places it on its page. The tests that
+// The session's markup is the kit's, built with createElement, and Plain places it on its page. The tests that
 // read the page's HTML read it as built: index.html with the kit's parts placed (web/plain/place.js), written out as HTML.
 import { placeSession } from "../web/plain/place.js";
 import { parsePage } from "./fake-dom.js";
@@ -334,7 +334,7 @@ test("the view asks request.js before it takes focus or reacts to a key", () => 
   const view = (code("view.js") + code("../kit/session.js"));
   assert.equal((view.match(/\bpanel\.focus\(\)/g) ?? []).length, 1, "one place gives the panel focus");
   assert.match(view, /mayTakeFocus\([\s\S]{0,300}panel\.focus\(\)/, "and only after asking");
-  const main = code("../kit/keys.js"); // PLAN-2026-12-08-2, E1: the page's key handler moved from main.js to the kit
+  const main = code("../kit/keys.js"); // The page's key handler moved from main.js to the kit
   assert.match(main, /keyCommand|view\.answerKey|view\.key/, "the keys are decided by the pure function");
   assert.ok(!/key\s*===\s*["'][yn]["']/i.test(main), "main.js does not decide on y or n itself");
 });
@@ -611,7 +611,7 @@ test("the message box is shut for a past, ended or gone session, and open otherw
 });
 
 test("the view shuts or opens the message box before it moves the focus into it", () => {
-  // PLAN-2026-12-08-2, E2: two renders draw a session: Plain's (the page around the kit's session) and the kit's own (for a theme that
+  // Two renders draw a session: Plain's (the page around the kit's session) and the kit's own (for a theme that
   // leaves the page to the kit). Each is read on its own, from its first line to its closing brace, and each must shut or open the box
   // before it moves the focus into it.
   const renderIn = (file) => {
@@ -1204,7 +1204,7 @@ test("a lookup that throws is an answer in words, not a crash", async () => {
 // ---- how the view is wired -----------------------------------------------------------------------------------------
 
 test("the message box's keys are decided by composer.js, and picking never calls send", () => {
-  const main = code("../kit/keys.js"); // PLAN-2026-12-08-2, E1: the page's key handler moved from main.js to the kit
+  const main = code("../kit/keys.js"); // The page's key handler moved from main.js to the kit
   assert.match(main, /escapeAction\(/, "Esc goes through the pure function");
   assert.match(main, /boxKeyAction|view\.boxKey/, "the box's keys go through the pure function");
   const ui = code("../kit/composer-ui.js");
@@ -1248,7 +1248,7 @@ test("pastedImages: a pasted picture is taken, a paste with words is left alone"
 });
 
 // =====================================================================================================
-// E5 of PLAN-2026-12-07: the session's status in the plain client (F23, F24, F26, F27). What each part
+// The session's status in the plain client. What each part
 // says is in web/plain/status.js as plain functions, so it is all tested here without a page.
 // =====================================================================================================
 
@@ -1535,7 +1535,7 @@ test("the page: stopping a task goes through the store, compact and clear throug
 });
 
 test("the page: the account's email and organisation are never read anywhere in the client", () => {
-  const KIT_DIR = path.join(ROOT, "web", "kit"); // PLAN-2026-12-08-2, E2: the kit is client code too
+  const KIT_DIR = path.join(ROOT, "web", "kit"); // The kit is client code too
   const files = [path.join(ROOT, "web", "store.js"), ...[PLAIN, KIT_DIR].flatMap((dir) => fs.readdirSync(dir).filter((f) => f.endsWith(".js") || f.endsWith(".html")).map((f) => path.join(dir, f)))];
   for (const file of files) {
     const text = fs.readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
@@ -1966,7 +1966,7 @@ test("the page: the status does not find its controls with selector strings buil
 });
 
 // =====================================================================================================
-// PLAN-2026-12-07-2 E4: the client's session acts (F19 rename and fork, F20 rewind). The logic is in web/plain/acts.js;
+// The client's session acts (F19 rename and fork, F20 rewind). The logic is in web/plain/acts.js;
 // the store's half is in test/web-seam.test.js. Imported inside each test, so one missing file fails only these.
 // =====================================================================================================
 
@@ -2271,7 +2271,7 @@ test("acts: the style gives an open question room, and a rename refusal room whi
   assert.match(css, /body:has\(\.request:not\(\[hidden\]\)\):has\(#renameform:not\(\[hidden\]\),\s*#acts-problem:not\(\[hidden\]\)\)\s+\.request\s*\{[^}]*min-height/, "the request keeps a smaller floor then, so its heading, subject and buttons fit");
 });
 
-// PLAN-2026-12-07-2 E4 (after E2's review): the rewind's changed list, paths outside the folder, a cut list, links not restored.
+// The rewind's changed list, paths outside the folder, a cut list, links not restored.
 
 test("acts: a path outside the session's folder is said to be, in words, and a cut list says how many more are not listed", async () => {
   const { previewWords } = await acts();
@@ -2362,7 +2362,7 @@ test("acts: a rewind asks with the file list it showed, and a changed list is as
   assert.doesNotMatch(press, /while\s*\(|for\s*\(.*;;/);
 });
 
-// PLAN-2026-12-07-2 E4 fix round: what the question says, what the marker says, and the small decisions the page makes,
+// What the question says, what the marker says, and the small decisions the page makes,
 // each as a pure function so a test can hold it.
 
 test("acts: the question says what a files rewind does: created files are deleted, others overwritten, shell changes not undone", async () => {
@@ -2568,7 +2568,7 @@ test("typing: only a deliberate move to the request resets it: the page calls re
 });
 
 // =====================================================================================================
-// PLAN-2026-12-07-2 E5: watching a session another program runs (F18), resuming one that seems held, the changes view (F28),
+// Watching a session another program runs (F18), resuming one that seems held, the changes view (F28),
 // and the rewind question's buttons below its scroll.
 // =====================================================================================================
 
@@ -2852,7 +2852,7 @@ test("changes: the panel is read only, asks the store for the lists on open and 
   assert.match(view, /diffRows\(/);
   assert.match(view, /basisWords\(/);
   // The end marker is a comment, so the section is cut from the raw source and its comments are taken out after.
-  const raw = fs.readFileSync(path.join(ROOT, "web", "kit", "session.js"), "utf8"); // PLAN-2026-12-08-2, E2: the session view moved to the kit
+  const raw = fs.readFileSync(path.join(ROOT, "web", "kit", "session.js"), "utf8"); // The session view moved to the kit
   const panel = (/function openChanges[\s\S]*?\n  \/\/ -- end of changes/.exec(raw)?.[0] ?? "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
   assert.ok(panel, "found the changes section");
   assert.doesNotMatch(panel, /setInterval|setTimeout\(\s*\w+,\s*\d{4,}/, "no polling");
@@ -2964,7 +2964,7 @@ test("web/plain: no append(), prepend(), after(), before() or replaceChildren() 
   assert.deepEqual(nullableInsertions('ul.append(el("li", {}, kid ? el("b") : null));'), [], "inside el() a null is dropped by el");
   const bad = [];
   for (const file of fs.readdirSync(PLAIN).filter((f) => f.endsWith(".js"))) for (const hit of nullableInsertions(code(file))) bad.push(`${file}: ${hit}`);
-  // PLAN-2026-12-08-2, E2: and every file of the kit, which builds the session's parts.
+  // And every file of the kit, which builds the session's parts.
   for (const file of fs.readdirSync(path.join(ROOT, "web", "kit")).filter((f) => f.endsWith(".js"))) for (const hit of nullableInsertions(code(`../kit/${file}`))) bad.push(`kit/${file}: ${hit}`);
   assert.deepEqual(bad, []);
 });
@@ -2987,7 +2987,7 @@ test("displayName: invisible and bidi formatting characters are all made visible
 });
 
 // ======================================================================================================
-// PLAN-2026-12-08, E2: all projects, always there. The list of projects and sessions is a sidebar beside the open session.
+// All projects, always there. The list of projects and sessions is a sidebar beside the open session.
 // These tests build the real page (index.html, view.js) on a small stand-in for a browser (test/fake-dom.js) and look at what
 // it shows: which projects and rows there are, which is marked, what a row says, where the focus is.
 // ======================================================================================================
@@ -3459,7 +3459,7 @@ test("sidebar fix 3: the open session's row says its phase in the header's words
 });
 
 test("sidebar fix 4: Esc in the list never stops the turn; it closes a row's question, or folds a narrow drawer back to where the cursor was", async (t) => {
-  const main = code("../kit/keys.js"); // PLAN-2026-12-08-2, E1: the page's key handler moved from main.js to the kit
+  const main = code("../kit/keys.js"); // The page's key handler moved from main.js to the kit
   const esc = main.indexOf('if (e.key === "Escape")');
   assert.ok(esc > 0 && main.indexOf("view.sidebarEscape(e)") > esc && main.indexOf("view.sidebarEscape(e)") < main.indexOf("escapeAction(", esc), "the page asks the list before it stops a turn");
 

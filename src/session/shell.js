@@ -1,4 +1,4 @@
-// The terminal panel's runs (PLAN-2026-12-08-3, E4; requirement F33): one shell command at a time in a live session's folder, its output
+// The terminal panel's runs: one shell command at a time in a live session's folder, its output
 // kept (the last 1 MiB) and streamed to whoever is reading. Not a terminal: no keyboard reaches the command (its input is closed, so
 // a program that waits for keys sees the end of its input), and no terminal is attached (a program that needs one says so and exits).
 // Nothing here is written to a session's transcript and Claude does not see it.

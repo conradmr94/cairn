@@ -1,4 +1,4 @@
-// PLAN-2026-12-06-3, E3: past sessions. Listing, reading and resuming, through the Claude adapter
+// Past sessions. Listing, reading and resuming, through the Claude adapter
 // (with the SDK's readers replaced by test/replay-sessions.js, which holds the recorded transcripts
 // in memory: no SDK, no ~/.claude), the fake adapter, the session service and the HTTP routes.
 //

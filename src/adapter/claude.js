@@ -4,7 +4,7 @@
 //
 //   const adapter = createAdapter({ query?, env?, pathToClaudeCodeExecutable?, capabilitiesRetryMs? });
 //   adapter.capabilities() -> Promise<{ modes: string[], models: { id, label, efforts }[], commands: { name, description, argumentHint? }[] }>
-//        `commands` is the SDK's supportedCommands(), less the commands docs/requirements.md keeps in the CLI (commands.js).
+//        `commands` is the SDK's supportedCommands(), less the commands that stay in the Claude Code CLI (commands.js).
 //   adapter.commandsIn(cwd) -> Promise<{ name, description, argumentHint? }[]>   what `/` offers in a session started in that folder, before any
 //        session exists (the new-session window): see "A folder's commands" below. Never throws; with no folder, or when Claude Code cannot
 //        say, it is capabilities().commands.
@@ -35,8 +35,8 @@
 // query starts a Claude Code process, so: one query at a time per folder, whatever the number of callers; a list is kept `commandsTtlMs`
 // (5 minutes), a failure `commandsRetryMs` (10 s); at most `commandsMax` (8) folders are kept, the oldest dropped first.
 //
-// Past sessions (PLAN-2026-12-06-3, E3): the SDK lists and reads sessions itself, uncut (docs/sdk-findings.md,
-// third spike), so cairn has no transcript reader. listSessions() and history() call the SDK's
+// Past sessions: the SDK lists and reads sessions itself, uncut,
+// so cairn has no transcript reader. listSessions() and history() call the SDK's
 // listSessions, getSessionMessages, listSubagents and getSubagentMessages (claude-history.js maps them), and
 // nothing else of the SDK's session functions (the acts above are separate, and reached only by their own methods): reading never
 // writes to a transcript. A session id that came
@@ -49,7 +49,7 @@
 //   a page at a time. That is also how one session is found by its id (the session service searches the whole
 //   list), so it does not depend on the session being in the first page.
 //
-// Held elsewhere (PLAN-2026-12-07-2, E3; docs/sdk-findings.md, fifth spike): Claude Code keeps a small file per running process in
+// Held elsewhere: Claude Code keeps a small file per running process in
 // `<config dir>/sessions/<pid>.json` (the config dir is CLAUDE_CONFIG_DIR of `env`, else ~/.claude). heldElsewhere() reads those files
 // and takes THREE keys only: `pid`, `sessionId` and `status` (a plain word such as busy, waiting or idle). Everything else in them
 // (folders, names, sockets) is never kept, returned or logged. A file whose process is gone (`process.kill(pid, 0)`; a refusal for lack of
@@ -62,8 +62,8 @@
 // A process "has the session open" does not mean a turn is running: `status` says that, when it says anything. Options for tests:
 // `registryDir`, `now`, `isAlive(pid)`, `heldWindowMs`. With `sessions` injected (a test's SDK) and no `registryDir`, the registry is not read: not known.
 //
-// Session acts (PLAN-2026-12-07-2, E2): rename, fork and rewind. They are the only calls here that write, and each is a
-// call Claude Code makes (docs/sdk-findings.md, fifth spike); cairn adds no behaviour of its own to them.
+// Session acts: rename, fork and rewind. They are the only calls here that write, and each is a
+// call Claude Code makes; cairn adds no behaviour of its own to them.
 //   - Rename: a live session through its own query (Query.renameSession; the SDK writes the title, and says so with a
 //     `system/session_title_changed`, which the mapper turns into a `title` event). A session that is not live through the SDK's
 //     static renameSession. The SDK can throw after it wrote the title, so after a throw the stored title is read back
@@ -72,7 +72,7 @@
 //     just before it (forkPoint). A fork has no checkpoints for the prompts it inherited, so it cannot rewind those.
 //   - Rewind: Query.rewindFiles(promptId, { dryRun }). The dry run says which files would change; a real restore says nothing
 //     about them, so a caller takes the dry run first. Only a prompt's own id works.
-//   - D2a (PLAN-2026-12-07-2): `enableFileCheckpointing: true` is passed for EVERY session cairn starts or resumes, because a
+//   - D2a: `enableFileCheckpointing: true` is passed for EVERY session cairn starts or resumes, because a
 //     session that began without it can never rewind: Claude Code answers "File rewinding is not enabled", and it cannot be turned
 //     on later. Claude Code then keeps a copy of each file it edits (under ~/.claude/file-history) so a rewind can put it back;
 //     that is its own bookkeeping, and cairn reads or writes none of it.
@@ -94,7 +94,7 @@
 // - Options as the CLI would start: the `claude_code` system prompt preset, the default settings
 //   sources (the user's CLAUDE.md, rules and hooks apply), partial messages, and replay of user
 //   messages (that is how a `prompt` event, and the moment a queued message is read, are known).
-// - The agent's task list (PLAN-2026-12-07, E3): `allowedTools` is exactly TaskCreate, TaskGet, TaskList and TaskUpdate,
+// - The agent's task list: `allowedTools` is exactly TaskCreate, TaskGet, TaskList and TaskUpdate,
 //   the opt-in that makes Claude Code offer them in the SDK. A tool in `allowedTools` skips canUseTool, so these four
 //   are never asked about (they only keep the agent's own list); every other tool still asks as before. Nothing else about
 //   the tools or the permissions is set. The list the agent keeps reaches the state through claude-map.js.

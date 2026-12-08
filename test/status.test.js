@@ -1,4 +1,4 @@
-// PLAN-2026-12-07, E3: the session's status, through adapter, state and server. T6 to T10, against the
+// The session's status, through adapter, state and server. T6 to T10, against the
 // fake adapter and E1's recordings (test/fixtures/claude-daily/: `tasks-compact-clear` and `background`):
 //   T6 the task list follows the agent          T7 a background task is listed and stopped
 //   T8 context is reported, compaction marked   T9 cost and plan are carried
@@ -510,7 +510,7 @@ test("status survives a reload", async () => {
 });
 
 test("status survives a reload: after a compaction the reader returns the chain after the boundary, and the marker says so", async () => {
-  // What the SDK's reader returns after a compaction (docs/sdk-findings.md, 7): the summary row, the preserved tail,
+  // What the SDK's reader returns after a compaction: the summary row, the preserved tail,
   // the /compact command row and its output row, then what came after. Everything before is not returned.
   const summary = TRANSCRIPT.findIndex((r) => r.isCompactSummary === true);
   const tail = TRANSCRIPT.findIndex((r) => r.type === "assistant" && r.message.content.some((b) => b.type === "text" && b.text === "2"));

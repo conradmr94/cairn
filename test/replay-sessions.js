@@ -11,7 +11,7 @@
 //   const adapter = createAdapter({ query, sessions: sdk, env: {} });
 //   sdk.calls  [{ name, args }] in the order the adapter called the readers
 //
-// What the readers return follows docs/sdk-findings.md ("Third spike", past sessions): the main
+// What the readers return follows what the SDK was seen to return for past sessions: the main
 // conversation's user and assistant rows without the ones marked isMeta, each as
 // { type, uuid, session_id, message, parent_tool_use_id, parent_agent_id, timestamp }; a subagent's
 // own rows the same way; the listing newest first, in the SDK's field names. The listing is

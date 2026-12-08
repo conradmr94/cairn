@@ -26,7 +26,7 @@
 //                                      session has it, or one is being opened), TooManySessions, NotSupported. Nothing is
 //                                      sent to the session: no prompt, no answer. The folder is the past session's own.
 //
-//   service.renamePast(sessionId, title) -> Promise<string>   renames a session by its id (PLAN-2026-12-07-2, E2): through the live
+//   service.renamePast(sessionId, title) -> Promise<string>   renames a session by its id: through the live
 //                                      session that has it open, else the adapter's renameSession. The title is checked first
 //                                      (acts.js: trimmed, 1 to 200 characters, one line). Resolves to the title as stored.
 //   service.fork(sessionId, { at?, cwd?, mode?, model?, effort? }) -> Promise<LiveSession>   a new live session that is a fork of
@@ -37,7 +37,7 @@
 //                                      it), SessionBusy (the original is in the middle of a turn), TooManySessions, NotSupported,
 //                                      ActFailed. Nothing is sent to either session.
 //
-// Watching and held elsewhere (PLAN-2026-12-07-2, E3; watch.js, and the adapter's `heldElsewhere`):
+// Watching and held elsewhere (watch.js, and the adapter's `heldElsewhere`):
 //   service.watch(sessionId)        -> Promise<Watch>   starts (or joins) a read-only watch of a past session that another process
 //                                      runs: a Watch (watch.js) whose state says `watching: true`, and whose rows arrive as its transcript
 //                                      grows. Throws BadSessionId, PastNotFound, NotSupported, AlreadyLive (cairn has it open: that is
@@ -50,7 +50,7 @@
 //   when true and known, `heldStatus` ("busy", "waiting", "idle"): the adapter's `heldElsewhere(entries)` answer, asked once per call.
 //   A session cairn itself has open is `false` (it is not "elsewhere"). An adapter without `heldElsewhere` says null for all.
 //   service.resume(past, { ..., confirm? }): a session held elsewhere (heldElsewhere true) is refused with HeldElsewhere (carrying
-//   `heldStatus`) unless `confirm: true`: two processes writing one transcript lose a turn silently (docs/sdk-findings.md). cairn never
+//   `heldStatus`) unless `confirm: true`: two processes writing one transcript lose a turn silently. cairn never
 //   sets `confirm` itself: a person does, after being told. A fork's own opening (forkInto) is not asked: it is cairn's file.
 //   service.renamePast(sessionId, title) also refuses a session held elsewhere (HeldElsewhere): never rename what another process runs.
 //
@@ -492,7 +492,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
       },
 
 
-      // ---- session acts (PLAN-2026-12-07-2, E2) ----
+      // ---- session acts ----
 
       /** True while a turn runs or a message waits for one: nothing may be rewound or forked then. */
       get busy() {
@@ -919,7 +919,7 @@ const HELD_RESUME = "Another process seems to have this session open. If you res
 const HELD_RENAME = "Another process seems to have this session open, so cairn does not rename it from here: a second writer to one transcript can silently lose a turn. Rename it where it runs.";
 
 /**
- * cairn is watching this session: another process runs it, and nothing here may change it (PLAN-2026-12-07-2, E3).
+ * cairn is watching this session: another process runs it, and nothing here may change it.
  * A 409 in words, said before the adapter or the SDK is asked anything.
  */
 export class RunningElsewhere extends Error {

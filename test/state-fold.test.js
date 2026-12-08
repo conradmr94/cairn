@@ -1,4 +1,4 @@
-// PLAN-2026-12-06-3, E3 fix round: folding a whole history.
+// Folding a whole history.
 // `reduceAll(state, events)` gives what folding the events one at a time with `reduce` gives, in one pass:
 // reading a past session or seeding a resumed one must not cost time that grows with the square of its length.
 import test from "node:test";

@@ -1,6 +1,6 @@
 // A past session's messages -> SessionEvents. The Claude adapter's `history()` is this over what the
 // SDK's own readers return (getSessionMessages, listSubagents, getSubagentMessages), so there is no
-// transcript reader of cairn's own (docs/sdk-findings.md, third spike). No SDK import, no I/O of its
+// transcript reader of cairn's own. No SDK import, no I/O of its
 // own: the readers are passed in. Reading only: nothing here writes to a transcript.
 //
 //   historyEvents({ sessionId, sdk }) -> Promise<SessionEvent[]>
@@ -11,7 +11,7 @@
 // What the SDK's messages lack, and what is made up here from them:
 // - a user message is a prompt (the live stream marks it with isReplay; history sets that). An image block is read as
 //   it is live (`images: [{ mediaType, bytes }]`, never the bytes), and a custom command's XML row as what was typed;
-//   the reader's /usage for a typed /cost, and the missing output of a local command, are the SDK's (docs/sdk-findings.md);
+//   the reader's /usage for a typed /cost, and the missing output of a local command, are the SDK's;
 // - a subagent's report handed back (a user row holding an <agent-message from="…"> envelope) is not a prompt: it is read as a
 //   `prompt` with source "agent-message" and the report alone as its text, in its place, opening no turn and closing none;
 // - a turn's end: `turn_end` after the last message before the next prompt, and at the end. It is

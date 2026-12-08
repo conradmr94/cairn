@@ -141,7 +141,7 @@ test("package.json: cairn is this command", () => {
   assert.ok(fs.statSync(BIN).mode & 0o111, "and executable");
 });
 
-// PLAN-2026-12-08-2, E3 fix round: a second `cairn --theme X` while cairn runs does not drop the flag.
+// A second `cairn --theme X` while cairn runs does not drop the flag.
 
 /** A stand-in that says hello as cairn would, with `themes` (or without the field, as an older cairn does). */
 async function fakeCairn(t, hello) {

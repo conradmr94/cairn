@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme: the files panel's part (PLAN-2026-12-08-3, E3; F32). The session's folder as a tree that
+// The kit's (web/kit/), shared by every theme: the files panel's part. The session's folder as a tree that
 // opens a folder when it is chosen, and a pane that reads one file with its line numbers. Reading only: nothing here writes, runs
 // or sends anything. It ships no look: a theme places `node` and styles it by the ids and classes below. Everything that came from
 // the server (a name, a line of a file, a refusal) reaches the page as text (createTextNode / textContent), never as HTML, and the

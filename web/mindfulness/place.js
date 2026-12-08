@@ -42,7 +42,7 @@ export function placeSession(document, parts) {
   $("column").append(parts.pastBar, parts.watchBar, parts.acts, parts.log, parts.queue);
   $("foot").append(nowline, parts.request, parts.composer, parts.statusSay);
   $("tray-parts").append(parts.bar, parts.limits);
-  // The panels beside the conversation (PLAN-2026-12-08-3, E2): each of the kit's parts that is a panel has its own place there.
+  // The panels beside the conversation: each of the kit's parts that is a panel has its own place there.
   $("side-changes").append(parts.changes);
   // Background tasks are two of the kit's parts: the subagents, and the status (Claude's own task list, the background shell commands
   // with their Stop, the context and the cost).

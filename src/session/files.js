@@ -1,6 +1,6 @@
-// File names for the composer's "@" picker (E2, PLAN-2026-12-07): the names of files in a session's folder that match
+// File names for the composer's "@" picker: the names of files in a session's folder that match
 // a few typed letters. Names only: nothing here opens a file to read it. Below the picker's part, the files panel's two reads
-// (PLAN-2026-12-08-3, E3): a folder's entries and one file's contents, read only (see "The files panel").
+//: a folder's entries and one file's contents, read only (see "The files panel").
 //
 //   listFiles(dir, q, { limit?, maxScan?, timeMs? }?) -> Promise<{ files: string[], truncated: boolean }>
 //
@@ -172,7 +172,7 @@ export async function listFiles(dir, q = "", { limit = LIMIT, maxScan = MAX_SCAN
   return { files, truncated };
 }
 
-// The files panel (PLAN-2026-12-08-3, E3): read-only, inside the session's folder.
+// The files panel: read-only, inside the session's folder.
 //
 //   listTree(dir, rel?)  -> Promise<{ path, entries: [{ name, kind: "dir" | "file", size?, ignored? }], truncated }>
 //   readFile(dir, rel)   -> Promise<{ path, size, text, truncated } | { path, size, binary: true } | { path, size, image: true }>

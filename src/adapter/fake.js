@@ -32,7 +32,7 @@
 //   fail      a Bash step that fails (exit code 1), then the turn goes on
 //   slow      a slow streamed reply (about 8x slower per chunk), then two Bash steps of about
 //             20 chunks' time each, with a pause between them where a message sent mid-turn is read
-//   tasks     the agent keeps a task list (PLAN-2026-12-07, E3): three TaskCreate calls, then TaskUpdate calls, each
+//   tasks     the agent keeps a task list: three TaskCreate calls, then TaskUpdate calls, each
 //             followed by a `tasks` event with the whole list; it ends as completed, in_progress, pending
 //   background  a Bash call with run_in_background: a `background` event (running) and a short reply. The task
 //             runs for `backgroundMs` (default 320 x delayMs); then it ends by itself: `background` (running:
@@ -60,7 +60,7 @@
 //   thing: the prompt as typed, one reply, the end of the turn. /hello <word> is a custom command: the prompt as typed
 //   and one reply. Any other name is plain text, and the words choose the script.
 //
-// Session acts (PLAN-2026-12-07-2, E2): rename, fork and rewind, with what the Claude adapter does, deterministically.
+// Session acts: rename, fork and rewind, with what the Claude adapter does, deterministically.
 // - Every `prompt` event typed by the user (not one read from the queue mid-turn, and not a task notification) carries a
 //   `promptId` (fake-prompt-N): the id a fork or a rewind names. A past session's prompts have them too.
 // - The fake keeps what each session said (its durable events: prompts, replies, steps, ends of turns), so history(sessionId) works
@@ -78,7 +78,7 @@
 //   changes. The files are only tracked in memory unless the adapter is made with { writeFiles: true }: then they are written, and
 //   restored, on disk (use it only in a folder made for the test; tools/smoke.js --fake does).
 //
-// Watching and "held elsewhere" (PLAN-2026-12-07-2, E3): what another process does to a session, deterministically.
+// Watching and "held elsewhere": what another process does to a session, deterministically.
 // - adapter.heldElsewhere(entries) -> Map(sessionId -> { held: true | false | null, status? }) is what the service asks for the
 //   listing, a past session's state and a resume. Out of the box the registry is NOT KNOWN: every answer is { held: null }, so no
 //   listing or state says anything about it (the fields are absent). Once the adapter is made with `held` or `hold()` is called the
@@ -169,7 +169,7 @@ const FAKE_PLAN = {
   planFilePath: "/fake/plans/fake-plan.md",
 };
 
-/** What Claude Code tells the model once a question is answered (docs/sdk-findings.md). */
+/** What Claude Code tells the model once a question is answered. */
 const answeredText = (answers) => {
   const pairs = Object.entries(answers).map(([q, a]) => `"${q}"="${a}"`);
   return pairs.length === 1
