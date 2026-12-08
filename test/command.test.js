@@ -109,7 +109,7 @@ test("hello: read only, no token, nothing else in it", async (t) => {
   const { port } = await startCairn(t);
   const h = await get(port, "/api/hello");
   assert.equal(h.status, 200);
-  assert.deepEqual(JSON.parse(h.body), { cairn: true, version: VERSION, themes: ["plain", "mindfulness"] }); // E3: and the names of its themes
+  assert.deepEqual(JSON.parse(h.body), { cairn: true, version: VERSION, themes: ["mindfulness"] }); // E3: and the names of its themes
   assert.deepEqual(Object.keys(JSON.parse(h.body)).sort(), ["cairn", "themes", "version"]);
   assert.equal((await get(port, "/api/hello", { Host: "evil.example" })).status, 403, "the Host rule of the other routes");
   assert.equal((await get(port, "/api/hello", { Origin: "http://evil.example" })).status, 403, "and the Origin rule");
@@ -157,18 +157,18 @@ async function fakeCairn(t, hello) {
 test("hello lists the themes the running cairn has, and nothing else new", async (t) => {
   const { port } = await startCairn(t);
   const h = JSON.parse((await get(port, "/api/hello")).body);
-  assert.deepEqual(h, { cairn: true, version: VERSION, themes: ["plain", "mindfulness"] });
+  assert.deepEqual(h, { cairn: true, version: VERSION, themes: ["mindfulness"] });
   assert.deepEqual(Object.keys(h).sort(), ["cairn", "themes", "version"]);
 });
 
 test("a second cairn with --theme, while one runs: it opens that theme's address, or says why not", async (t) => {
   await t.test("a theme the running cairn has: its address is printed, and nothing is started", async (st) => {
     const first = await startCairn(st);
-    const second = run(st, ["--port", String(first.port), "--theme", "plain"]);
+    const second = run(st, ["--port", String(first.port), "--theme", "mindfulness"]);
     await second.done;
     assert.equal(second.code, 0);
     assert.match(second.out, /already running/);
-    assert.ok(second.out.includes(`${first.origin}/t/plain/`), `the theme's own address: ${second.out}`);
+    assert.ok(second.out.includes(`${first.origin}/t/mindfulness/`), `the theme's own address: ${second.out}`);
     assert.equal(first.r.code, undefined, "the first is untouched");
   });
 
@@ -182,10 +182,10 @@ test("a second cairn with --theme, while one runs: it opens that theme's address
 
   await t.test("a theme the running cairn does not have is said in words, with a non-zero exit", async (st) => {
     const port = await fakeCairn(st, { cairn: true, version: VERSION, themes: ["calm"] });
-    const second = run(st, ["--port", String(port), "--theme", "plain"]);
+    const second = run(st, ["--port", String(port), "--theme", "mindfulness"]);
     await second.done;
     assert.notEqual(second.code, 0);
-    assert.match(second.err, /plain/);
+    assert.match(second.err, /mindfulness/);
     assert.match(second.err, /calm/, "it names the themes that one has");
     assert.match(second.err, /does not have|no theme/i);
     assert.doesNotMatch(second.out, /http:\/\/127/, "and prints no address to open");
@@ -193,7 +193,7 @@ test("a second cairn with --theme, while one runs: it opens that theme's address
 
   await t.test("an older cairn that does not list its themes: said in words, not guessed", async (st) => {
     const port = await fakeCairn(st, { cairn: true, version: VERSION });
-    const second = run(st, ["--port", String(port), "--theme", "plain"]);
+    const second = run(st, ["--port", String(port), "--theme", "mindfulness"]);
     await second.done;
     assert.notEqual(second.code, 0);
     assert.match(second.err, /theme/i);
@@ -206,16 +206,16 @@ test("a second cairn with --theme, while one runs: it opens that theme's address
   });
 
   await t.test("a look-alike that lists themes but is not cairn is still not cairn", async (st) => {
-    const port = await fakeCairn(st, { cairn: true, themes: ["plain"] });
-    const second = run(st, ["--port", String(port), "--theme", "plain"]);
+    const port = await fakeCairn(st, { cairn: true, themes: ["mindfulness"] });
+    const second = run(st, ["--port", String(port), "--theme", "mindfulness"]);
     await second.done;
     assert.notEqual(second.code, 0);
     assert.match(second.err, /not cairn/i);
   });
 
   await t.test("a hello that lists something that is not a theme's name is not trusted", async (st) => {
-    const port = await fakeCairn(st, { cairn: true, version: VERSION, themes: ["plain", "../kit", 5] });
-    const second = run(st, ["--port", String(port), "--theme", "plain"]);
+    const port = await fakeCairn(st, { cairn: true, version: VERSION, themes: ["mindfulness", "../kit", 5] });
+    const second = run(st, ["--port", String(port), "--theme", "mindfulness"]);
     await second.done;
     assert.notEqual(second.code, 0);
     assert.doesNotMatch(second.out, /http:\/\/127/);

@@ -82,7 +82,7 @@ export function createView(actions, kit, own) {
     ],
     picking: () => picking(),
     pickDone: (r) => pickDone(r),
-    toList: () => comeOut(),
+    toList: () => comeOut(true),
     heldBack: () => null,
     render: () => render(),
   });
@@ -229,7 +229,7 @@ export function createView(actions, kit, own) {
     showAside = !showAside;
     renderOverview(true);
   });
-  nodes.toOverview.addEventListener("click", () => comeOut());
+  nodes.toOverview.addEventListener("click", () => comeOut(true));
   nodes.trayToggle.addEventListener("click", () => (nodes.tray.hidden ? openTray(true) : closeTray(true)));
   nodes.trayClose.addEventListener("click", () => closeTray(true));
   nodes.newHere.addEventListener("click", () => {
@@ -333,6 +333,7 @@ export function createView(actions, kit, own) {
   // has come (then it says only where it is, if the lists know). The project just left is this, as it was when you left.
   let lastSeen = null;
   let left = null; // what the overview says of the project just left (R5), for as long as the page is open
+  let backTo = null; // the project (its key) whose page coming out of a session opens, once the overview is drawn
   let firstDraw = true;
 
   function render() {
@@ -383,6 +384,12 @@ export function createView(actions, kit, own) {
     }
     renderOrb(inSession);
     renderOverview(false);
+    if (changed && !inSession && backTo !== null) {
+      // Out by Back or s: the session's own project page, the screen before it; that page's Back goes on to all projects.
+      const p = allProjects.find((x) => keyOf(x) === backTo);
+      backTo = null;
+      if (p) openProject(p);
+    }
     if (firstDraw) {
       firstDraw = false;
       // Transitions only once the first screen is drawn: a page opened on a session does not fade into it.
@@ -768,10 +775,15 @@ export function createView(actions, kit, own) {
     actions.navigate(href);
   }
 
-  /** Out to the overview: the session is let go, not stopped or closed; it keeps running and its project says where it stands. */
-  function comeOut() {
+  /**
+   * Out to the overview: the session is let go, not stopped or closed; it keeps running and its project says where it stands.
+   * `toProject`: out to the session's project page rather than to all projects.
+   */
+  function comeOut(toProject = false) {
     if (body.dataset.screen !== "session") return;
     goingTo = null;
+    const cwd = state?.cwd ?? lastSeen?.cwd ?? null;
+    backTo = toProject && cwd ? rootOf(cwd) : null;
     actions.navigate("/");
   }
 
@@ -971,7 +983,7 @@ export function createView(actions, kit, own) {
     return nodes.overview.contains(t);
   }
 
-  /** Ctrl+Shift+S, from anywhere, the message box too: out to the overview, or back in. It is Plain's key for its list of sessions. */
+  /** Ctrl+Shift+S, from anywhere, the message box too: out to the overview, or back in. */
   function sidebarKey(e) {
     if (!chord(e, "S")) return false;
     toggleOut();

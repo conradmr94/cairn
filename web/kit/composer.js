@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme; web/plain/composer.js passes it on under its old name.
+// The kit's (web/kit/), shared by every theme.
 // The message box's logic as plain functions: which images may be attached, what opens the `@` file picker and the
 // `/` command picker, how they are filtered and what picking puts in the box, and which key does what in which
 // state. No DOM, no network, so it is all tested without a page (test/web-view.test.js).

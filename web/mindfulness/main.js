@@ -1,8 +1,9 @@
 // Mindfulness: the store on one side, the view on the other, and the keys. The first real theme.
 //
-// Keys. Every key Plain has works the same here (they are the kit's, web/kit/keys.js); a few are the theme's own:
-//   Enter, Shift+Enter, Esc, / and @ in the message box, Ctrl+., y and n, r, /, Tab, a and t   as in Plain (see web/plain/main.js)
-//   s                (in a project, outside a box) back to all projects. The session is let go, not stopped: it keeps running.
+// Keys. The kit's keys work here as in every theme (listed in web/kit/keys.js); a few are the theme's own:
+//   Enter, Shift+Enter, Esc, / and @ in the message box, Ctrl+., y and n, r, /, Tab, a and t   the kit's (see web/kit/keys.js)
+//   s                (in a project, outside a box) back to the project's page (its sessions), the screen before. The session is
+//                    let go, not stopped: it keeps running.
 //   Ctrl+Shift+S     (anywhere, the message box too) back to all projects; from there, back into the session just left
 //   c                (in a project, outside a box) the session's controls: mode, model, effort, rename, fork, changes, stop, close,
 //                    the status, the subagents, this project's other sessions, the theme. Esc in them closes them.

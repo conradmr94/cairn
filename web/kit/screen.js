@@ -1,5 +1,5 @@
 // The kit's (web/kit/): the session screen's own keys, and whether its message box is shut. No DOM, no network, so it is all
-// tested without a page (test/web-view.test.js); web/plain/sessions.js passes them on under their old names.
+// tested without a page (test/web-view.test.js).
 
 const plain = (e) => !(e.ctrlKey || e.metaKey || e.altKey || e.isComposing);
 

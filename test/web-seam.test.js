@@ -1,4 +1,4 @@
-// The plain client's seam (E5). T18 and T19 are the plan's; the rest are small extras that guard the
+// The client's seam (E5). T18 and T19 are the plan's; the rest are small extras that guard the
 // same seam: the page is served with its token and nothing else is, the interface never renders session
 // text as HTML, the store refuses to approve by accident, and it copes with duplicated or missing events.
 import { test } from "node:test";
@@ -12,13 +12,13 @@ import { createAdapter } from "../src/adapter/fake.js";
 import { startSessionServer } from "../src/session/server.js";
 import { createStore } from "../web/store.js";
 import { initialState } from "../src/session/state.js";
-import { createAnswerGuard } from "../web/plain/guard.js";
-import { selectOptions } from "../web/plain/format.js";
+import { createAnswerGuard } from "../web/kit/guard.js";
+import { selectOptions } from "../web/kit/format.js";
 import { tempRoot, waitFor } from "./helpers.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
-const PLAIN = path.join(WEB, "plain");
+const THEME = path.join(WEB, "mindfulness"); // the default theme
 
 // ---- helpers: reading the files under web/ ------------------------------------------------------
 
@@ -47,14 +47,14 @@ function importsOf(src) {
 // And the kit (web/kit/), which every theme shares; test/kit.test.js holds it to the same rules.
 // A theme no longer reaches the store itself: the kit's entry (web/kit/start.js) makes it, and hands the theme the
 // store without the command that answers. So a theme's files may import only the theme's own folder and the kit, never web/store.js.
-const allowed = (file) => file.startsWith(PLAIN + path.sep) || file.startsWith(path.join(WEB, "kit") + path.sep);
+const allowed = (file) => file.startsWith(THEME + path.sep) || file.startsWith(path.join(WEB, "kit") + path.sep);
 
 // ---- T18 ----------------------------------------------------------------------------------------
 
 test("the interface reaches only the store", () => {
-  const files = listFiles(PLAIN);
-  assert.ok(files.some((f) => f.endsWith("index.html")), "web/plain/index.html exists");
-  assert.ok(files.some((f) => f.endsWith(".js")), "web/plain has scripts");
+  const files = listFiles(THEME);
+  assert.ok(files.some((f) => f.endsWith("index.html")), "web/mindfulness/index.html exists");
+  assert.ok(files.some((f) => f.endsWith(".js")), "web/mindfulness has scripts");
   assert.ok(fs.existsSync(path.join(WEB, "store.js")), "web/store.js exists");
 
   for (const file of files) {
@@ -64,7 +64,7 @@ test("the interface reaches only the store", () => {
       for (const spec of importsOf(src)) {
         assert.ok(spec.startsWith("./") || spec.startsWith("../"), `${rel} imports "${spec}": only relative imports of the interface or the store are allowed`);
         const target = path.resolve(path.dirname(file), spec);
-        assert.ok(allowed(target), `${rel} imports "${spec}", which is outside web/plain/ and web/store.js`);
+        assert.ok(allowed(target), `${rel} imports "${spec}", which is outside the theme and the kit`);
       }
       const code = stripComments(src);
       for (const banned of [/\bfetch\b/, /\bEventSource\b/, /\bXMLHttpRequest\b/, /\bWebSocket\b/, /\bsendBeacon\b/, /\bnavigator\s*\.\s*serviceWorker\b/]) {
@@ -78,7 +78,7 @@ test("the interface reaches only the store", () => {
         if (ref === "/" || ref.startsWith("/?") || ref.startsWith("?")) continue; // a link to the page itself
         assert.ok(!/^[a-z][a-z0-9+.-]*:/i.test(ref) && !ref.startsWith("//"), `${rel} references ${ref}: no remote assets`);
         const target = ref.startsWith("/") ? path.join(ROOT, ref.split(/[?#]/)[0]) : path.resolve(path.dirname(file), ref.split(/[?#]/)[0]);
-        assert.ok(allowed(target), `${rel} references ${ref}, which is outside web/plain/ and web/store.js`);
+        assert.ok(allowed(target), `${rel} references ${ref}, which is outside the theme and the kit`);
       }
     }
     if (file.endsWith(".css")) {
@@ -88,7 +88,7 @@ test("the interface reaches only the store", () => {
 });
 
 test("session text is never rendered as HTML", () => {
-  const files = [path.join(WEB, "store.js"), ...listFiles(PLAIN).filter((f) => f.endsWith(".js"))];
+  const files = [path.join(WEB, "store.js"), ...listFiles(THEME).filter((f) => f.endsWith(".js"))];
   assert.ok(files.length > 1);
   for (const file of files) {
     const code = stripComments(fs.readFileSync(file, "utf8"));
@@ -421,11 +421,11 @@ test("the server serves the page with its token, the store, the reducer and the 
   assert.equal(page.status, 200);
   assert.match(page.headers["content-type"], /text\/html/);
   assert.ok(page.body.includes(`<meta name="cairn-token" content="${srv.token}">`));
-  assert.match(page.body, /<script[^>]*type="module"[^>]*src="\/web\/plain\/main\.js"/);
+  assert.match(page.body, /<script[^>]*type="module"[^>]*src="\/web\/mindfulness\/main\.js"/);
   assert.match(page.headers["content-security-policy"], /script-src 'self'/);
   assert.equal((await get(srv, "/?s=anything")).status, 200, "the handle in the URL still gets the page");
 
-  for (const [url, file] of [["/web/store.js", "web/store.js"], ["/src/session/state.js", "src/session/state.js"], ["/web/plain/main.js", "web/plain/main.js"], ["/web/plain/style.css", "web/plain/style.css"]]) {
+  for (const [url, file] of [["/web/store.js", "web/store.js"], ["/src/session/state.js", "src/session/state.js"], ["/web/mindfulness/main.js", "web/mindfulness/main.js"], ["/web/mindfulness/style.css", "web/mindfulness/style.css"]]) {
     const r = await get(srv, url);
     assert.equal(r.status, 200, url);
     assert.equal(r.body, fs.readFileSync(path.join(ROOT, file), "utf8"), `${url} is served unchanged`);
@@ -433,7 +433,7 @@ test("the server serves the page with its token, the store, the reducer and the 
     assert.match(r.headers["content-type"], url.endsWith(".css") ? /text\/css/ : /text\/javascript/);
   }
 
-  for (const url of ["/package.json", "/web/", "/web", "/web/plain/", "/web/nope.js", "/web/../package.json", "/web/%2e%2e/package.json", "/web/plain/%2e%2e/%2e%2e/package.json", "/web/plain/..%2f..%2fpackage.json", "/web/plain%5cmain.js", "/src/session/server.js", "/src/session/service.js", "/src/adapter/fake.js", "/cairn-next.js", "/test/web-seam.test.js", "/.git/config", "/web/.hidden"]) {
+  for (const url of ["/package.json", "/web/", "/web", "/web/mindfulness/", "/web/nope.js", "/web/../package.json", "/web/%2e%2e/package.json", "/web/mindfulness/%2e%2e/%2e%2e/package.json", "/web/mindfulness/..%2f..%2fpackage.json", "/web/mindfulness%5cmain.js", "/src/session/server.js", "/src/session/service.js", "/src/adapter/fake.js", "/cairn-next.js", "/test/web-seam.test.js", "/.git/config", "/web/.hidden"]) {
     const r = await get(srv, url);
     assert.notEqual(r.status, 200, `${url} must not be served`);
     assert.ok(!r.body.includes('"name": "cairn"'), url);
@@ -479,9 +479,9 @@ test("an answer that failed can be tried again; a request that went away cannot 
 });
 
 test("the Allow and Deny buttons and the y/n keys share one guarded path", () => {
-  // The session view is the kit's. Every client file (the kit and Plain) is read: an answer is handed on in one
+  // The session view is the kit's. Every client file (the kit and the default theme) is read: an answer is handed on in one
   // place only, the kit's session view, behind its guard; and only the kit's session actions (web/kit/actions.js) give it to the store.
-  const files = [...listFiles(path.join(WEB, "kit")), ...listFiles(PLAIN)].filter((f) => f.endsWith(".js"));
+  const files = [...listFiles(path.join(WEB, "kit")), ...listFiles(THEME)].filter((f) => f.endsWith(".js"));
   const hits = (re) => files.flatMap((f) => (stripComments(fs.readFileSync(f, "utf8")).match(re) ?? []).map(() => path.relative(WEB, f)));
   assert.deepEqual(hits(/\bactions\s*\.\s*answer\s*\(/g), [path.join("kit", "session.js")], "only one place hands an answer on: the kit's session view");
   assert.deepEqual(hits(/\bcommands\s*\.\s*answer\s*\(|\bcommands\s*\[\s*["'`]answer/g), [path.join("kit", "actions.js")], "only the kit's session actions give an answer to the store");
@@ -489,7 +489,7 @@ test("the Allow and Deny buttons and the y/n keys share one guarded path", () =>
   assert.match(stripComments(view), /guard\.take\([^)]*\)[\s\S]{0,120}actions\.answer\(/, "and it is behind the guard");
   const kitActions = stripComments(fs.readFileSync(path.join(WEB, "kit", "actions.js"), "utf8"));
   assert.equal((kitActions.match(/\banswer\s*\(/g) ?? []).length, 2, "actions.js defines answer once and calls the store's once");
-  const main = stripComments(fs.readFileSync(path.join(PLAIN, "main.js"), "utf8"));
+  const main = stripComments(fs.readFileSync(path.join(THEME, "main.js"), "utf8"));
   assert.ok(!/store\.commands\.answer/.test(main.replace(/async answer[\s\S]*?\n  },/, "")), "nothing else in main answers");
 });
 
@@ -2105,7 +2105,7 @@ test("watching: while a watch is opening, the screen before it is gone, so nothi
   ];
   assert.ok(acted.every((r) => r.ok === false), JSON.stringify(acted));
   assert.equal(requests.slice(before).filter((q) => q.method === "POST").length, 0, "nothing was sent to the session that was on screen");
-  const { mayDrive } = await import("../web/plain/watch.js");
+  const { mayDrive } = await import("../web/kit/watch.js");
   assert.equal(mayDrive(store.meta.get()).ok, false, "and the page's own gate says so");
   assert.equal((await opening).ok, true);
   await waitFor(() => store.getState().watching === true);

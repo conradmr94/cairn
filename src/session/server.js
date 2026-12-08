@@ -4,7 +4,7 @@
 //   srv.port, srv.host, srv.origin, srv.token, srv.service, srv.close()
 //
 // Routes (JSON in and out; errors are { error: string }):
-//   GET  /                              the page of the theme the server was started with (`theme`, default "plain"; the `cairn --theme`
+//   GET  /                              the page of the theme the server was started with (`theme`, default "mindfulness"; the `cairn --theme`
 //                                       flag), see "Where the page comes from" below
 //   GET  /t/<name>/                     the page of a theme on the list THEMES, exactly as `/` serves its own: web/<name>/index.html with the
 //                                       token, under the same Host, Origin and CSP rules. A name that is not on the list is 404; the name is
@@ -352,7 +352,7 @@ const LOOPBACK_HOSTS = { "127.0.0.1": "127.0.0.1", localhost: "localhost", "::1"
  * `theme` is the theme `/` shows (a name on the list). `themes` and `webDir` (the list, and the folder the themes are in) are for tests.
  * @param {{ adapter: Object, port?: number, host?: string, maxBodyBytes?: number, maxPromptBodyBytes?: number, closeTimeoutMs?: number, maxSessions?: number, maxEnded?: number, onWarning?: (message: string) => void, pingMs?: number, watch?: Object, changes?: Object, shell?: Object, theme?: string, themes?: string[], webDir?: string }} opts
  */
-export async function startSessionServer({ adapter, port = 4378, host = "127.0.0.1", maxBodyBytes = DEFAULT_MAX_BODY, maxPromptBodyBytes = maxBodyBytes === DEFAULT_MAX_BODY ? DEFAULT_PROMPT_BODY : maxBodyBytes, closeTimeoutMs, maxSessions, maxEnded, onWarning, pingMs = PING_MS, watch, changes: changesOptions, shell: shellOptions, theme = "plain", themes = THEMES, webDir = path.join(REPO_ROOT, "web"), home } = {}) {
+export async function startSessionServer({ adapter, port = 4378, host = "127.0.0.1", maxBodyBytes = DEFAULT_MAX_BODY, maxPromptBodyBytes = maxBodyBytes === DEFAULT_MAX_BODY ? DEFAULT_PROMPT_BODY : maxBodyBytes, closeTimeoutMs, maxSessions, maxEnded, onWarning, pingMs = PING_MS, watch, changes: changesOptions, shell: shellOptions, theme = "mindfulness", themes = THEMES, webDir = path.join(REPO_ROOT, "web"), home } = {}) {
   const urlHost = LOOPBACK_HOSTS[host];
   if (!urlHost) throw new Error(`cairn listens on a loopback address only (127.0.0.1, localhost or ::1), not ${host}`);
   if (!themes.includes(theme)) throw new Error(`"${theme}" is not a theme cairn has. The themes are: ${themes.join(", ")}.`);

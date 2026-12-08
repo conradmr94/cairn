@@ -1,5 +1,28 @@
-// The kit's (web/kit/): the page's keys, the same in every theme. Which key does what is listed at the top of
-// web/plain/main.js; this is the wiring, in the order the page has always asked:
+// The kit's (web/kit/): the page's keys, the same in every theme. A theme lists its own beside these at the top of its main.js.
+//
+// Keys (the terminal's, U1):
+//   Enter            send the message (in the message box), unless a picker is open: then it picks
+//   Shift+Enter      a new line in the message box
+//   Esc              close the picker if one is open (and nothing else); otherwise stop the turn
+//   /                (first character of a message) the list of commands; Up and Down move, Enter or Tab put the name in the box
+//   @                (at the start of a word) the list of files in the project; the same keys put @path in the box
+//   Ctrl+.           (anywhere, the message box too) go to the request that is waiting on you
+//   y / n            allow / deny a plain tool request, when you are not typing in a field. Never for a
+//                    question or a plan, and never one of the "always allow" choices. They are ignored for
+//                    half a second after a request appears, within two seconds of a key pressed in the message
+//                    box, when held down, and with any modifier, so a stray key cannot answer. Enter never
+//                    answers: it only presses a button you have moved to yourself.
+//   r                go to the request waiting on you (in the message box, where r is a letter: Ctrl+.)
+//   /                jump to the message box (when you are not in a box)
+//   Tab, Shift+Tab   move between controls; Enter or Space opens a step or presses a button
+//   a                (in a session with subagents) open the list of subagents
+//   t                (in a session) open the status: task list, background tasks, context, cost and plan. It only moves the
+//                    focus. Stopping a background task, /compact and /clear are buttons in it that ask a second time.
+// A request that arrives while the cursor is in the message box never takes it; Ctrl+. is how you go to it.
+// Which key does what is decided by keyCommand in request.js, escapeAction below, boxKeyAction in composer.js, screenKey in
+// screen.js and statusKey in status.js (tested in test/web-view.test.js, test/kit.test.js and test/themes.test.js).
+//
+// This is the wiring, in the order the page has always asked:
 //
 //   in the message box     the box's own keys first (view.boxKey: Enter sends, or picks while a picker is open; Esc closes a picker)
 //   anywhere on the page   Ctrl+Shift+S (view.sidebarKey), then the list of sessions' own keys (view.listKey), then Esc (the list's
@@ -11,10 +34,13 @@
 // guard.js. Enter never answers. The theme's view supplies the decisions' facts (what is focused, whether a picker shows); the
 // theme's actions are the same `send` and `stop` its buttons use.
 
-/** What Esc does anywhere on the page: close a picker that is showing, else stop the turn that is running. */
-export function escapeAction({ pickerVisible, turnActive, inSelect, repeat }) {
+/**
+ * What Esc does anywhere on the page: close a picker that is showing, else stop the turn that is running. In full screen (or
+ * just after leaving it) Esc is the browser's way out of full screen, so it stops nothing.
+ */
+export function escapeAction({ pickerVisible, turnActive, inSelect, repeat, fullScreen = false }) {
   if (pickerVisible) return "close-picker";
-  if (inSelect || repeat) return null;
+  if (inSelect || repeat || fullScreen) return null;
   return turnActive ? "stop" : null;
 }
 
@@ -30,6 +56,14 @@ export const isField = (t) => t instanceof HTMLElement && (t.isContentEditable |
  *           actions: { send(): unknown, stop(): unknown } }} deps
  */
 export function wireKeys(document, { view, actions }) {
+  // When full screen ended, so an Esc the browser used to leave full screen, if the page sees it at all, stops nothing.
+  let leftFullAt = -Infinity;
+  const now = () => globalThis.performance?.now?.() ?? Date.now();
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement) leftFullAt = now();
+  });
+  const fullScreen = () => Boolean(document.fullscreenElement) || now() - leftFullAt < 500;
+
   view.prompt.addEventListener("keydown", (e) => {
     // The message box's own keys (composer.js boxKeyAction): Enter sends, or picks while a picker is open; Esc closes a picker.
     const taken = view.boxKey(e);
@@ -56,7 +90,7 @@ export function wireKeys(document, { view, actions }) {
         return;
       }
       // A picker that is showing takes the Esc, and the turn is left running (escapeAction).
-      const act = escapeAction({ pickerVisible: view.pickerVisible(), turnActive: view.turnActive(), inSelect: e.target instanceof HTMLSelectElement, repeat: e.repeat });
+      const act = escapeAction({ pickerVisible: view.pickerVisible(), turnActive: view.turnActive(), inSelect: e.target instanceof HTMLSelectElement, repeat: e.repeat, fullScreen: fullScreen() });
       if (act === "close-picker") {
         e.preventDefault();
         view.closePicker();

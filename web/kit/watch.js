@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme; web/plain/watch.js passes it on under its old name.
+// The kit's (web/kit/), shared by every theme.
 // Watching a session that another program runs, and resuming one that seems to be held. Pure: text and
 // small records in and out, so every rule is tested without a page. The store follows the stream; the view puts these words on
 // screen. Nothing here sends anything, binds a key or builds HTML.

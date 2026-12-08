@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme; web/plain/format.js passes it on under its old name.
+// The kit's (web/kit/), shared by every theme.
 // Plain functions from session state to words. No DOM, no network: the view uses them.
 // A session's phase in words (turnActive, phaseWords, summaryWords) is the kit's (web/kit/phase.js), so every theme says the same.
 export { turnActive, phaseWords, summaryWords } from "./phase.js";

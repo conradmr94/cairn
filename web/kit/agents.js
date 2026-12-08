@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme; web/plain/agents.js passes it on under its old name.
+// The kit's (web/kit/), shared by every theme.
 // The subagent list (F22) as plain data: what each was asked, its steps, whether it is running, what it
 // returned, and how many are out now. No DOM, no network; the view draws it (tested in test/web-view.test.js).
 //

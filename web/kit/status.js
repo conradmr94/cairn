@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme; web/plain/status.js passes it on under its old name.
+// The kit's (web/kit/), shared by every theme.
 // The session's status (F23, F24, F26, F27) as plain functions from state to words: the agent's task list, the
 // background tasks, how full the context is, the cost and the plan, and Claude Code's own rate-limit message.
 // No DOM, no network; the view draws what these say (tested in test/web-view.test.js).

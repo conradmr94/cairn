@@ -1,4 +1,4 @@
-// The kit's (web/kit/), shared by every theme; web/plain/composer-ui.js passes it on under its old name.
+// The kit's (web/kit/), shared by every theme.
 // The message box's parts on the page: the picker for `/` commands and `@` files, the attached images, and the note
 // next to the box. What each key does and what each picker says are composer.js's decisions (tested without a page);
 // this only draws them and moves the text. It never sends a message, answers a request or stops a turn: it hands

@@ -79,7 +79,7 @@ function run(t, args) {
 test("the server serves the themes it knows", async (t) => {
   // T6.
   await t.test("the list is one list in the server, and each name on it is a folder with a page", () => {
-    assert.ok(Array.isArray(THEMES) && THEMES.includes("plain"), "Plain is on the list");
+    assert.ok(Array.isArray(THEMES) && THEMES.includes("mindfulness"), "Mindfulness is on the list");
     assert.deepEqual([...THEMES].sort(), themeFolders(), "every theme folder is on the list, and every name on it is a folder");
     for (const name of THEMES) {
       assert.match(name, /^[a-z][a-z0-9-]*$/, "a name is plain letters");
@@ -102,20 +102,20 @@ test("the server serves the themes it knows", async (t) => {
       assert.equal(page.headers["cross-origin-resource-policy"], "same-origin");
       assert.equal(page.headers["x-content-type-options"], "nosniff");
     }
-    assert.equal((await call(srv.port, "/t/plain/")).body, home.body, "with Plain the default, / and /t/plain/ are the same page");
-    assert.doesNotMatch((await call(srv.port, "/t/plain/")).body, /\?token|token=/, "the token is in the page, never in a URL");
+    assert.equal((await call(srv.port, "/t/mindfulness/")).body, home.body, "with Mindfulness the default, / and /t/mindfulness/ are the same page");
+    assert.doesNotMatch((await call(srv.port, "/t/mindfulness/")).body, /\?token|token=/, "the token is in the page, never in a URL");
 
     // The rules of /: the Host, the Origin.
-    const bad = (headers) => call(srv.port, "/t/plain/", { headers });
+    const bad = (headers) => call(srv.port, "/t/mindfulness/", { headers });
     assert.equal((await bad({ Host: "evil.example" })).status, 403, "another Host");
     assert.equal((await bad({ Host: `127.0.0.1:${srv.port + 1}` })).status, 403, "another port");
     assert.equal((await bad({ Origin: "http://evil.example" })).status, 403, "another Origin");
     assert.equal((await bad({ Origin: `http://127.0.0.1:${srv.port}` })).status, 200, "its own Origin");
     assert.equal((await bad({ Host: `localhost:${srv.port}` })).status, 200, "localhost is its own host too");
-    assert.equal((await call(srv.port, "/t/plain/", { method: "POST" })).status, 403, "a POST needs the token, as everywhere");
-    assert.equal((await call(srv.port, "/t/plain/", { method: "DELETE" })).status, 405);
+    assert.equal((await call(srv.port, "/t/mindfulness/", { method: "POST" })).status, 403, "a POST needs the token, as everywhere");
+    assert.equal((await call(srv.port, "/t/mindfulness/", { method: "DELETE" })).status, 405);
     for (const q of ["?s=abc", "?p=abc", "?w=abc", "?s=abc&x=1"]) {
-      const r = await call(srv.port, `/t/plain/${q}`);
+      const r = await call(srv.port, `/t/mindfulness/${q}`);
       assert.equal(r.status, 200, q);
       assert.equal(r.body, home.body, `${q}: the same page; the address is for the page's script`);
     }
@@ -123,46 +123,46 @@ test("the server serves the themes it knows", async (t) => {
 
   await t.test("a name not on the list is 404, and no path is built from what was asked", async (st) => {
     const srv = await serve(st);
-    for (const p of ["/t/nope/", "/t/kit/", "/t/atmosphere/", "/t/Plain/", "/t/PLAIN/", "/t/plain/x", "/t/plain/index.html", "/t/plain//", "/t//", "/t/", "/t/../web/plain/", "/t/%2e%2e/", "/t/plain/%2e%2e/", "/t/plain%2f/", "/t/plain%2F..%2Fkit/", "/t/pla%69n/", "/t/.hidden/", "/t/plain%00/", "/t/constructor/", "/t/__proto__/", "/t/toString/", "/t/plain%5c/", "/t/nope/?s=1"]) {
+    for (const p of ["/t/nope/", "/t/kit/", "/t/atmosphere/", "/t/Mindfulness/", "/t/MINDFULNESS/", "/t/mindfulness/x", "/t/mindfulness/index.html", "/t/mindfulness//", "/t//", "/t/", "/t/../web/mindfulness/", "/t/%2e%2e/", "/t/mindfulness/%2e%2e/", "/t/mindfulness%2f/", "/t/mindfulness%2F..%2Fkit/", "/t/mindfulnes%73/", "/t/.hidden/", "/t/mindfulness%00/", "/t/constructor/", "/t/__proto__/", "/t/toString/", "/t/mindfulness%5c/", "/t/nope/?s=1"]) {
       const r = await call(srv.port, p);
       assert.equal(r.status, 404, `${p}`);
       assert.doesNotMatch(r.body, /cairn-token/, `${p} gives no page and so no token`);
     }
     assert.equal((await call(srv.port, "/t")).status, 404);
     // No directory listing, and the pages are not served any other way as a theme.
-    for (const p of ["/web/", "/web", "/web/plain/", "/web/kit/"]) assert.equal((await call(srv.port, p)).status, 404, p);
+    for (const p of ["/web/", "/web", "/web/mindfulness/", "/web/kit/"]) assert.equal((await call(srv.port, p)).status, 404, p);
   });
 
   await t.test("a theme's address without its slash goes to the one with it, keeping the session's address", async (st) => {
     const srv = await serve(st);
-    for (const [from, to] of [["/t/plain", "/t/plain/"], ["/t/plain?s=abc", "/t/plain/?s=abc"], ["/t/plain?p=a%20b", "/t/plain/?p=a%20b"]]) {
+    for (const [from, to] of [["/t/mindfulness", "/t/mindfulness/"], ["/t/mindfulness?s=abc", "/t/mindfulness/?s=abc"], ["/t/mindfulness?p=a%20b", "/t/mindfulness/?p=a%20b"]]) {
       const r = await call(srv.port, from);
       assert.equal(r.status, 308, from);
       assert.equal(r.headers.location, to);
       assert.doesNotMatch(r.body, /cairn-token/);
     }
     assert.equal((await call(srv.port, "/t/nope")).status, 404, "a name that is not on the list is not sent anywhere");
-    assert.equal((await call(srv.port, "/t/plain", { headers: { Host: "evil.example" } })).status, 403);
+    assert.equal((await call(srv.port, "/t/mindfulness", { headers: { Host: "evil.example" } })).status, 403);
   });
 
   await t.test("/ shows the theme the server was started with, and that one only", async (st) => {
-    const dir = webFolder(st, ["plain", "calm", "hidden"]);
-    const srv = await serve(st, { theme: "calm", themes: ["plain", "calm"], webDir: dir });
+    const dir = webFolder(st, ["mindfulness", "calm", "hidden"]);
+    const srv = await serve(st, { theme: "calm", themes: ["mindfulness", "calm"], webDir: dir });
     const home = await call(srv.port, "/");
     assert.equal(home.status, 200);
     assert.match(home.body, /the calm theme/, "/ is the theme that was named");
     assert.equal(tokenOf(home.body), srv.token);
     assert.equal(home.body, (await call(srv.port, "/t/calm/")).body);
-    assert.match((await call(srv.port, "/t/plain/")).body, /the plain theme/, "the others are one address away");
+    assert.match((await call(srv.port, "/t/mindfulness/")).body, /the mindfulness theme/, "the others are one address away");
     assert.equal((await call(srv.port, "/t/hidden/")).status, 404, "a folder that is not on the list is not a theme");
     assert.equal((await call(srv.port, "/web/calm/index.html")).status, 200, "files are served as before");
-    // Without a theme: Plain.
-    const plain = await serve(st, { themes: ["plain", "calm"], webDir: dir });
-    assert.match((await call(plain.port, "/")).body, /the plain theme/);
+    // Without a theme: Mindfulness.
+    const dflt = await serve(st, { themes: ["mindfulness", "calm"], webDir: dir });
+    assert.match((await call(dflt.port, "/")).body, /the mindfulness theme/);
   });
 
   await t.test("a theme that is not on the list cannot be the server's own", async () => {
-    for (const [theme, why] of [["nope", /nope[\s\S]*plain/], ["../kit", /not a theme/], ["constructor", /not a theme/]]) {
+    for (const [theme, why] of [["nope", /nope[\s\S]*mindfulness/], ["../kit", /not a theme/], ["constructor", /not a theme/]]) {
       let srv = null;
       try {
         srv = await startSessionServer({ adapter: createAdapter(), port: 0, host: "127.0.0.1", theme });
@@ -190,7 +190,7 @@ test("the server serves the themes it knows", async (t) => {
     await waitFor(() => /http:\/\/127\.0\.0\.1:\d+\//.test(eq.out), { timeoutMs: 8000 });
     await eq.stop();
 
-    for (const args of [["--theme", "nope"], ["--theme=nope"], ["--theme"], ["--theme", ""], ["--theme", "../kit"], ["--theme", "Plain"]]) {
+    for (const args of [["--theme", "nope"], ["--theme=nope"], ["--theme"], ["--theme", ""], ["--theme", "../kit"], ["--theme", "Mindfulness"]]) {
       const r = run(st, ["--port", "0", ...args]);
       await r.done;
       assert.notEqual(r.code, 0, `${args.join(" ")} is refused`);
@@ -226,7 +226,7 @@ test("a theme reaches only the store and the kit", () => {
   // T7. For each theme folder: every import is the kit or the folder itself (the store reaches a theme only through the kit's entry),
   // and no file makes a network call of its own.
   const themes = themeFolders();
-  assert.ok(themes.includes("plain"));
+  assert.ok(themes.includes("mindfulness"));
   for (const name of themes) {
     const dir = path.join(WEB, name);
     const mine = (target) => target.startsWith(dir + path.sep) || target.startsWith(KIT + path.sep);
@@ -309,7 +309,7 @@ const stateOf = (requests, extra = {}) => ({ ...initialState({ id: "scripted-1",
 
 /**
  * The page and the stand-in server around it. `html` is the theme's page; `script(world)` is what the theme's own script does once
- * the globals are in place (Plain: import main.js; the small page: call the kit's entry). Everything the page asks of the server is
+ * the globals are in place (a theme: import its main.js; the small page: call the kit's entry). Everything the page asks of the server is
  * answered here; what it POSTs is recorded.
  */
 let worldNow = null; // one page is installed at a time: a second one in a test takes the first one's place
@@ -416,40 +416,6 @@ async function world(t, { html, script }) {
 }
 
 /** The page's own boxes: the list of places a person types in beside the kit's message box, for each page. */
-const plainPage = {
-  name: "Plain (web/plain/)",
-  theme: "plain", // the name on the server's list of themes (THEMES) this page is
-  async build(t) {
-    const html = fs.readFileSync(path.join(WEB, "plain", "index.html"), "utf8");
-    const w = await world(t, {
-      html,
-      script: async (x) => {
-        x.loc.search = `?s=${LIVE_ID}`;
-        await import(`${pathToFileURL(path.join(WEB, "plain", "main.js")).href}?themes=${++built}`);
-      },
-    });
-    // The page's own first focus moves (into the list, then the message box) have been made: move the clock past their 2 seconds.
-    await w.show([]);
-    await w.clock(2500);
-    return {
-      ...w,
-      /** [name, find]: places a person types in or works in that are the theme's own, not the kit's. */
-      places: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")], ["the list's refresh", () => w.$("refresh")], ["a row", () => w.$("sidebar").querySelector("a.open")]],
-      /** The page's own boxes (a text box or area): each is a typing place without being named to the kit. */
-      boxes: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")]],
-      /** The page's own controls to press with the cursor in them. */
-      controls: () => [...w.$("sidebar").querySelectorAll("a, button")],
-      async showPast(requests) {
-        w.setPast(stateOf(requests, { id: PAST_ID }));
-        w.loc.search = `?p=${PAST_ID}`;
-        for (const fn of w.win._l.popstate ?? []) fn({});
-        await settle();
-        await w.clock(100);
-      },
-    };
-  },
-};
-
 const smallPage = {
   name: "a small page built from the kit's entry, with a textarea of its own",
   theme: null, // not one of cairn's themes: it is the kit's entry used alone
@@ -524,7 +490,7 @@ const mindfulnessPage = {
 };
 
 // A theme joins the list by one line.
-const PAGES = [plainPage, smallPage, mindfulnessPage];
+const PAGES = [smallPage, mindfulnessPage];
 
 /** The whole answer-safety set against one page: every case of test/kit.test.js T2, and the one with no typing option. */
 async function answerRules(t, page) {
@@ -749,7 +715,7 @@ async function answerRules(t, page) {
     assert.equal(sent[0].body.text, "hello");
   });
 
-  // The kit's other question that asks twice: a rewind (the sidebar's resume and close questions are Plain's own, and stay in its tests).
+  // The kit's other question that asks twice: a rewind (a list's resume and close questions are a theme's own).
   await t.test("the rewind question: its safe answer has the cursor, Yes is ignored for 400 ms, and what it would do is looked at again at the press", async (st) => {
     const p = await page.build(st);
     const prompt = (id, promptId, text) => ({ id, type: "prompt", agentId: null, text, promptId, ts: null });
@@ -807,7 +773,7 @@ async function answerRules(t, page) {
 
 test("every theme: the answer rules hold", async (t) => {
   // T8. A theme joins by one line in PAGES.
-  assert.ok(PAGES.length >= 2, "Plain and a page built from the kit's entry alone");
+  assert.ok(PAGES.length >= 2, "a theme and a page built from the kit's entry alone");
   // Every theme the server serves has a page here, so a theme added to THEMES cannot go without these checks.
   for (const name of THEMES) assert.ok(PAGES.some((x) => x.theme === name), `the server serves the theme "${name}", but PAGES has no page for it: add one line there`);
   for (const x of PAGES) assert.ok(x.theme === null || THEMES.includes(x.theme), `${x.name} says it is the theme "${x.theme}", which the server does not serve`);
@@ -832,13 +798,13 @@ test("themeSwitch is a plain control: a link to each theme, the current one mark
   const { themeSwitch, inThisTheme } = await import("../web/kit/themes.js");
   const page = loadPage("<!doctype html><html><head></head><body></body></html>");
   const doc = page.document;
-  const nav = themeSwitch(doc, ["plain", "mindfulness"], "plain");
+  const nav = themeSwitch(doc, ["calm", "mindfulness"], "calm");
   assert.equal(nav.tagName.toLowerCase(), "nav");
   assert.equal(nav.getAttribute("aria-label"), "Theme");
   const links = nav.children;
   assert.deepEqual(links.map((a) => a.tagName.toLowerCase()), ["a", "a"]);
-  assert.deepEqual(links.map((a) => a.getAttribute("href")), ["/t/plain/", "/t/mindfulness/"], "each to its page, in the order given");
-  assert.deepEqual(links.map((a) => a.textContent), ["plain", "mindfulness"], "the name, as text");
+  assert.deepEqual(links.map((a) => a.getAttribute("href")), ["/t/calm/", "/t/mindfulness/"], "each to its page, in the order given");
+  assert.deepEqual(links.map((a) => a.textContent), ["calm", "mindfulness"], "the name, as text");
   assert.deepEqual(links.map((a) => a.getAttribute("aria-current")), ["page", null], "the current one is marked");
   for (const n of [nav, ...links]) {
     assert.equal(n.getAttribute("style"), null, "no look of its own");
@@ -848,93 +814,42 @@ test("themeSwitch is a plain control: a link to each theme, the current one mark
   assert.ok(links.every((a) => !/[?#]/.test(a.getAttribute("href"))), "no session address, query or hash is carried over");
 
   // The current theme need not be on the list; no names make an empty control.
-  assert.deepEqual(themeSwitch(doc, ["plain"], "elsewhere").children.map((a) => a.getAttribute("aria-current")), [null]);
-  assert.equal(themeSwitch(doc, [], "plain").children.length, 0);
+  assert.deepEqual(themeSwitch(doc, ["calm"], "elsewhere").children.map((a) => a.getAttribute("aria-current")), [null]);
+  assert.equal(themeSwitch(doc, [], "calm").children.length, 0);
 
   // A name that is not a folder name is refused, so no link can lead anywhere but to a theme's page.
-  for (const bad of ["../kit", "Plain", "a b", "", "plain/", "plain?s=1", 'x" onclick="y', "javascript:1", null, 5, "-plain"]) {
-    assert.throws(() => themeSwitch(doc, ["plain", bad], "plain"), TypeError, JSON.stringify(bad));
+  for (const bad of ["../kit", "Calm", "a b", "", "calm/", "calm?s=1", 'x" onclick="y', "javascript:1", null, 5, "-calm"]) {
+    assert.throws(() => themeSwitch(doc, ["calm", bad], "calm"), TypeError, JSON.stringify(bad));
   }
-  assert.throws(() => themeSwitch(doc, "plain", "plain"), TypeError);
+  assert.throws(() => themeSwitch(doc, "calm", "calm"), TypeError);
 
   // It draws with createElement and textContent only.
   const src = fs.readFileSync(path.join(KIT, "themes.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
   assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\.style\b|sticky|fetch|import\s/, "no HTML from text, no look, no server, no imports");
 
   // A link written for "/" stays in the theme the page is.
-  assert.equal(inThisTheme("/t/plain/", "/"), "/t/plain/");
-  assert.equal(inThisTheme("/t/plain/", "/?s=LB"), "/t/plain/?s=LB");
-  assert.equal(inThisTheme("/t/plain/", "/?p=a%20b"), "/t/plain/?p=a%20b");
+  assert.equal(inThisTheme("/t/calm/", "/"), "/t/calm/");
+  assert.equal(inThisTheme("/t/calm/", "/?s=LB"), "/t/calm/?s=LB");
+  assert.equal(inThisTheme("/t/calm/", "/?p=a%20b"), "/t/calm/?p=a%20b");
   assert.equal(inThisTheme("/", "/"), "/");
   assert.equal(inThisTheme("/", "/?s=LB"), "/?s=LB");
-  assert.equal(inThisTheme("/t/plain/", "?s=LB"), "?s=LB", "a query alone already stays");
-  assert.equal(inThisTheme("/t/plain/", "/web/plain/main.js"), "/web/plain/main.js", "nothing else is rewritten");
+  assert.equal(inThisTheme("/t/calm/", "?s=LB"), "?s=LB", "a query alone already stays");
+  assert.equal(inThisTheme("/t/calm/", "/web/calm/main.js"), "/web/calm/main.js", "nothing else is rewritten");
   assert.equal(inThisTheme("/elsewhere/", "/?s=LB"), "/?s=LB");
 });
 
-/** Plain's page at `pathname`: the address of every row link in its list, and what the page does when a row is clicked. */
-async function plainAt(t, pathname) {
-  const hrefs = [];
-  const html = fs.readFileSync(path.join(WEB, "plain", "index.html"), "utf8");
-  const w = await world(t, {
-    html,
-    script: async (x) => {
-      x.loc.pathname = pathname;
-      x.loc.search = `?s=${LIVE_ID}`;
-      const go = globalThis.history.pushState;
-      const record = (s, t2, href) => { hrefs.push(href); go(s, t2, href); };
-      globalThis.history = { pushState: record, replaceState: record };
-      await import(`${pathToFileURL(path.join(WEB, "plain", "main.js")).href}?themes=${++built}`);
-    },
-  });
-  await w.show([]);
-  await w.clock(500);
-  const rows = () => [...w.$("sidebar").querySelectorAll("a.open")];
-  const hrefOf = (a) => a.href ?? a.getAttribute("href");
-  const click = async (a, extra = {}) => {
-    a.dispatchEvent({ type: "click", button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, preventDefault() {}, target: a, ...extra });
-    await w.clock(100);
-  };
-  return { w, hrefs, rows, hrefOf, click };
-}
+// ---- Each theme wires the kit's keys, once, and has none of its own ---------------------------------------------------------
 
-test("Plain at /t/plain/ keeps to that address as sessions are opened", async (t) => {
-  const { hrefs, rows, hrefOf, click } = await plainAt(t, "/t/plain/");
-  const link = rows().find((a) => hrefOf(a) === "/t/plain/?s=LB");
-  assert.ok(link, "a row for the other session");
-  await click(link);
-  assert.deepEqual(hrefs, ["/t/plain/?s=LB"], "the session opens under the theme's own address");
-});
-
-test("the list's row links point inside the theme the page is served from, so a new tab stays in it", async (t) => {
-  const kinds = (rows, hrefOf) => rows().map(hrefOf).map((h) => /^(.*?\?)([spw])=/.exec(h)?.[1]);
-  const inTheme = await plainAt(t, "/t/plain/");
-  assert.ok(inTheme.rows().length >= 3, "a live row for each session, and the past one");
-  assert.ok(inTheme.rows().every((a) => /^\/t\/plain\/\?[spw]=/.test(inTheme.hrefOf(a))), `at /t/plain/ every row is at /t/plain/?...: ${inTheme.rows().map(inTheme.hrefOf)}`);
-  assert.deepEqual(new Set(kinds(inTheme.rows, inTheme.hrefOf)), new Set(["/t/plain/?"]));
-  const root = await plainAt(t, "/");
-  assert.ok(root.rows().length >= 3);
-  assert.ok(root.rows().every((a) => /^\/\?[spw]=/.test(root.hrefOf(a))), `at / every row is at /?...: ${root.rows().map(root.hrefOf)}`);
-  const past = root.rows().find((a) => root.hrefOf(a) === `/?p=${PAST_ID}`);
-  assert.ok(past, "and the past one is /?p=...");
-  await root.click(past);
-  assert.deepEqual(root.hrefs, [`/?p=${PAST_ID}`], "a click at / goes where it always has");
-  // A click with a modifier is the browser's own (a new tab), and Plain does not take it.
-  const before = inTheme.hrefs.length;
-  await inTheme.click(inTheme.rows()[0], { metaKey: true });
-  assert.equal(inTheme.hrefs.length, before, "a middle or modified click is left to the browser, which opens the row's own address");
-});
-
-// ---- Plain wires the kit's keys, once, and has none of its own --------------------------------------------------------------
-
-test("Plain's page wires the kit's keys once through the kit, and holds no key handler for the session", () => {
+test("each theme's page wires the kit's keys once through the kit, and holds no key handler for the session", () => {
   const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
   assert.match(strip(fs.readFileSync(path.join(KIT, "start.js"), "utf8")), /wireKeys\(\s*document\s*,/, "the kit's entry is where the keys are wired");
-  const main = strip(fs.readFileSync(path.join(WEB, "plain", "main.js"), "utf8"));
-  assert.equal((main.match(/\bkit\s*\.\s*wire\s*\(/g) ?? []).length, 1, "Plain's main script calls kit.wire( exactly once");
-  assert.doesNotMatch(main, /\bwireKeys\b/, "and does not wire them another way");
-  assert.doesNotMatch(main, /addEventListener\(\s*["']key(down|up|press)["']/, "it has no key handler of its own");
-  for (const f of fs.readdirSync(path.join(WEB, "plain")).filter((x) => x.endsWith(".js") && x !== "main.js")) {
-    assert.doesNotMatch(strip(fs.readFileSync(path.join(WEB, "plain", f), "utf8")), /document\s*\.\s*addEventListener\(\s*["']key(down|up|press)["']/, `web/plain/${f} puts no key handler on the page`);
+  for (const name of THEMES) {
+    const main = strip(fs.readFileSync(path.join(WEB, name, "main.js"), "utf8"));
+    assert.equal((main.match(/\bkit\s*\.\s*wire\s*\(/g) ?? []).length, 1, `${name}'s main script calls kit.wire( exactly once`);
+    assert.doesNotMatch(main, /\bwireKeys\b/, "and does not wire them another way");
+    assert.doesNotMatch(main, /addEventListener\(\s*["']key(down|up|press)["']/, "it has no key handler of its own");
+    for (const f of fs.readdirSync(path.join(WEB, name)).filter((x) => x.endsWith(".js") && x !== "main.js")) {
+      assert.doesNotMatch(strip(fs.readFileSync(path.join(WEB, name, f), "utf8")), /document\s*\.\s*addEventListener\(\s*["']key(down|up|press)["']/, `web/${name}/${f} puts no key handler on the page`);
+    }
   }
 });

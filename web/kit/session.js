@@ -261,7 +261,7 @@ export function createSessionView(parts, actions, options = {}) {
   // The message form is where the typing is: its keys and focus moves hold y and n back (typing.js), and a request never takes its focus.
   // The rename field (in the acts panel, with the rewind question) counts the same way: a name being typed is typing.
   // Every box on the page counts too, whoever made it (a theme that names none of its own is still safe), and so do the places the
-  // theme names (Plain's list of sessions beside the session: its filter, the folder box, a row's name, and every control in it): a
+  // theme names (such as a list of sessions beside the session: its filter, the folder box, a row's name, and every control in it): a
   // request never takes the focus from them, and y and n never answer from them or within 2 seconds of a key in them.
   const typing = places.reduce((all, place) => combineTyping(all, place.typing), combineTyping(combineTyping(createTyping({ form: $("promptform") }), createTyping({ form: $("acts") })), createFieldTyping({ doc: document })));
   /** Which typing place has the cursor, in words. */
@@ -314,7 +314,7 @@ export function createSessionView(parts, actions, options = {}) {
 
   /**
    * The session's own drawing, for a theme that leaves the page to the kit: the screen it is on, the message box, the cursor into the
-   * session when one arrives, the banners, and the session. A theme that draws more calls the steps itself (Plain's view.js).
+   * session when one arrives, the banners, and the session. A theme that draws more calls the steps itself.
    */
   function render() {
     if (!state || !meta) return;
