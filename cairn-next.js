@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // cairn next: the interactive session service. It drives Claude Code through the Agent SDK.
 //
-//   cairn [--port N] [--theme NAME] [--fake] [--no-open] [--foreground]      (the `cairn` bin; or: node cairn-next.js ...)
-//   cairn status [--port N]
-//   cairn stop [--port N]
+//   cairn [--host ADDR [--no-auth]] [--port N] [--theme NAME] [--fake] [--no-open] [--foreground]      (the `cairn` bin; or: node cairn-next.js ...)
+//   cairn status [--port N] [--host ADDR]
+//   cairn stop [--port N] [--host ADDR]
+//   cairn password
 //
 // cairn runs in the background: `cairn` starts the server as a process of its own, waits until it answers, prints its address,
 // opens the browser and returns, so the terminal can be closed. What the server writes goes to a log under ~/.cairn/run/
@@ -11,7 +12,10 @@
 // on Ctrl-C) and `cairn status` can say where it is. On Windows `stop` ends the process at once, without the clean close.
 //
 //   --foreground  serve from this process and stay attached to the terminal, as cairn did before; Ctrl-C stops it.
-//   --port N    listen on this port (default 4378; 0 picks a free one). Always 127.0.0.1.
+//   --port N    listen on this port (default 4378; 0 picks a free one).
+//   --host ADDR listen on this address instead of 127.0.0.1 (0.0.0.0 or :: for every network interface, or one address of this machine),
+//               so another device on the network can use cairn. That is LAN mode; see lanAccess() below for who may start it.
+//   --no-auth   LAN mode without a login. Anyone who can reach the port can run commands on this machine. Needs a non-loopback --host.
 //   --theme X   the theme the page at / shows (default mindfulness). Every theme is also at /t/<name>/. A name cairn does not have is
 //               refused at start-up, with the names it has.
 //   --fake      use the fake adapter (no Claude Code, no network) to try the interface by hand.
@@ -22,23 +26,65 @@
 // lists them); if it does not, or is too old to say, that is said and nothing is opened. The flag is never dropped without a word. If something else holds the port, that is said and nothing is started.
 import http from "node:http";
 import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { passwordCommand, readPasswordRecord } from "./src/auth.js";
 import { clearState, ensureStateDir, isAlive, readState, writeState } from "./src/run-state.js";
-import { startSessionServer, THEMES } from "./src/session/server.js";
+import { isLoopbackHost, isWildcardHost, loopbackFor, startSessionServer, THEMES } from "./src/session/server.js";
 
-const USAGE = "usage: cairn [--port N] [--theme NAME] [--fake] [--no-open] [--foreground]\n       cairn status [--port N]\n       cairn stop [--port N]\n";
+const USAGE = "usage: cairn [--host ADDR [--no-auth]] [--port N] [--theme NAME] [--fake] [--no-open] [--foreground]\n       cairn status [--port N] [--host ADDR]\n       cairn stop [--port N] [--host ADDR]\n       cairn password\n";
+
+const PROBE_CONNECT_MS = 5000; // a refused connection to a non-loopback address of this machine can take 2 s on Windows
+const PROBE_ANSWER_MS = 1500; // once connected, how long cairn has to answer hello
+
+/** --host as the address cairn uses: an IP literal (IPv6 canonical, without brackets, so every spelling of :: is ::) or localhost. Throws a usage error. */
+function normalizeHost(v) {
+  const h = v.toLowerCase();
+  if (h === "localhost") return h;
+  const bare = h.startsWith("[") && h.endsWith("]") ? h.slice(1, -1) : h;
+  if (net.isIPv4(bare)) return bare;
+  if (net.isIPv6(bare)) {
+    let canon = null;
+    try {
+      canon = new URL(`http://[${bare}]`).hostname.slice(1, -1);
+    } catch {
+      // falls through: an address with a zone id is not one cairn takes
+    }
+    // An IPv4-mapped address is the machine's IPv4 address under another name; a server bound to it, a note and a probe would each see a different spelling, so only the plain one is taken.
+    if (canon && /^::ffff:/.test(canon)) throw new Error(`--host ${JSON.stringify(v)} is an IPv4-mapped IPv6 address; give the plain IPv4 address instead`);
+    if (canon) return canon;
+  }
+  throw new Error(`--host needs an IP address (such as 0.0.0.0, :: or 192.168.1.20) or localhost, not ${JSON.stringify(v)}`);
+}
+/** How a URL names an address: an IPv6 literal needs brackets. */
+const inUrl = (addr) => (net.isIPv6(addr) ? `[${addr}]` : addr);
 
 const THEME_NAME = /^[a-z][a-z0-9-]*$/;
 
 /**
  * Is this port cairn's? { kind: "cairn", themes, instance } (it says hello; `instance` is which run it is, or null from an older cairn; `themes` is the names it lists, or null when it does not list
  * any, as an older cairn does), { kind: "free" } (nothing listens) or { kind: "other" } (anything else, including no answer).
+ *
+ * Loopback decides first, as it always did. Only when nothing answers there is another address tried: the one asked for with --host, or else
+ * the one the note of a live process says it listens on (a LAN instance). A stale note, or an address the machine no longer answers on,
+ * changes nothing. With --host an answer on that address is the answer even if it is not cairn's.
  */
-function probe(port) {
+async function probe(port) {
+  const first = await probeAt(port, "127.0.0.1");
+  if (first.kind !== "free") return first;
+  if (args.host) return probeAt(port, loopbackFor(args.host));
+  const st = readState(port);
+  if (!st?.host || isLoopbackHost(st.host) || !isAlive(st.pid)) return first;
+  const second = await probeAt(port, loopbackFor(st.host));
+  return second.kind === "cairn" ? second : first;
+}
+
+function probeAt(port, addr) {
   return new Promise((resolve) => {
-    const req = http.get({ host: "127.0.0.1", port, path: "/api/hello", timeout: 1500 }, (res) => {
+    const req = http.get({ host: addr, port, path: "/api/hello" }, (res) => {
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (d) => { if ((body += d).length > 1024) res.destroy(); });
@@ -51,13 +97,18 @@ function probe(port) {
           // A list that holds anything but theme names is not trusted: it is as if there were none.
           const themes = Array.isArray(h.themes) && h.themes.every((n) => typeof n === "string" && THEME_NAME.test(n)) ? h.themes : null;
           const instance = res.headers["x-cairn-instance"];
-          resolve({ kind: "cairn", themes, instance: typeof instance === "string" && instance ? instance : null });
+          resolve({ kind: "cairn", themes, instance: typeof instance === "string" && instance ? instance : null, addr });
         } catch {
           resolve({ kind: "other" });
         }
       });
     });
-    req.on("timeout", () => { req.destroy(); resolve({ kind: "other" }); });
+    // The connect gets longer than the answer: a refusal from a non-loopback address is slow on Windows and must stay "free".
+    req.on("socket", (s) => {
+      s.setTimeout(PROBE_CONNECT_MS);
+      s.once("connect", () => s.setTimeout(PROBE_ANSWER_MS));
+      s.once("timeout", () => { req.destroy(); resolve({ kind: "other" }); });
+    });
     req.on("error", (e) => resolve({ kind: e.code === "ECONNREFUSED" ? "free" : "other" }));
   });
 }
@@ -79,7 +130,7 @@ async function show(url) {
 }
 
 function parseArgs(argv) {
-  const out = { command: "start", port: 4378, theme: "mindfulness", themeGiven: false, fake: false, open: true, foreground: false, logFile: null };
+  const out = { command: "start", host: null, noAuth: false, port: 4378, theme: "mindfulness", themeGiven: false, fake: false, open: true, foreground: false, logFile: null };
   if (argv[0] === "stop" || argv[0] === "status") {
     out.command = argv[0];
     argv = argv.slice(1);
@@ -90,6 +141,13 @@ function parseArgs(argv) {
     else if (a === "--foreground") out.foreground = true;
     else if (a === "--log-file") out.logFile = argv[++i] ?? null; // not in the usage: the background start tells the server where its log is
     else if (a === "--no-open") out.open = false;
+    else if (a === "--no-auth") out.noAuth = true;
+    else if ((a === "status" || a === "stop") && out.command === "start") out.command = a; // after the options too: cairn --host ADDR status
+    else if (a === "--host" || a.startsWith("--host=")) {
+      const v = a === "--host" ? argv[++i] : a.slice(7);
+      if (!v || v.startsWith("-")) throw new Error("--host needs an address, such as 0.0.0.0 or 192.168.1.20");
+      out.host = normalizeHost(v);
+    }
     else if (a === "--port" || a.startsWith("--port=")) {
       const v = a === "--port" ? argv[++i] : a.slice(7);
       if (!/^\d{1,5}$/.test(v ?? "") || Number(v) > 65535) throw new Error(`--port needs a number from 0 to 65535, not ${v}`);
@@ -102,8 +160,23 @@ function parseArgs(argv) {
     } else if (a === "-h" || a === "--help") out.help = true;
     else throw new Error(`unknown argument: ${a}`);
   }
+  if (out.noAuth && (out.command !== "start" || !out.host || isLoopbackHost(out.host))) throw new Error("--no-auth only applies when --host is an address other than loopback, such as --host 0.0.0.0");
   if (out.command !== "start" && out.port === 0) throw new Error(`cairn ${out.command} needs the port cairn is on: --port <number>`);
   return out;
+}
+
+// `cairn password` sets the login password for LAN mode (src/auth.js); it takes no options.
+if (process.argv[2] === "password") {
+  const rest = process.argv.slice(3);
+  if (rest.length === 1 && (rest[0] === "-h" || rest[0] === "--help")) {
+    process.stdout.write(USAGE);
+    process.exit(0);
+  }
+  if (rest.length) {
+    process.stderr.write(`unknown argument: ${rest[0]}\n${USAGE}`);
+    process.exit(2);
+  }
+  process.exit(await passwordCommand());
 }
 
 let args;
@@ -126,9 +199,16 @@ const RUNNING = (origin) => `cairn is already running at ${origin}/\n`;
  * Exits: 0 when it was opened, 1 when the running cairn does not have the theme (or cannot say which it has).
  */
 async function useRunning(port, found) {
-  const origin = `http://127.0.0.1:${port}`;
+  const origin = `http://${inUrl(found.addr)}:${port}`;
+  const note = noteOf(port, found);
+  if (args.host && !isLoopbackHost(args.host) && !serves(note?.host, args.host)) {
+    // Asked for the network, but what runs is not on it (or cannot say): saying "already running" would be a lie of omission.
+    process.stderr.write(`cairn is already running at ${origin}/, but it is not listening on ${args.host}, so other devices cannot reach it. Stop it first: cairn stop${portFlag(port)}\n`);
+    process.exit(1);
+  }
   if (!args.themeGiven) {
     process.stdout.write(RUNNING(origin));
+    if (note?.host) announceLan(port, note.host, note.noAuth);
     await show(`${origin}/`);
     process.exit(0);
   }
@@ -141,8 +221,47 @@ async function useRunning(port, found) {
     process.exit(1);
   }
   process.stdout.write(`cairn is already running at ${origin}/t/${args.theme}/\n`);
+  if (note?.host) announceLan(port, note.host, note.noAuth);
   await show(`${origin}/t/${args.theme}/`);
   process.exit(0);
+}
+
+/**
+ * LAN mode (--host is not loopback): may this start go ahead? The one place that decides it. Returns null to go ahead, or the message
+ * to refuse with. Without --no-auth it needs a password (`cairn password`); with one set the server asks for it.
+ */
+function lanAccess(a) {
+  if (!a.host || isLoopbackHost(a.host)) return null;
+  if (a.noAuth || readPasswordRecord()) return null;
+  return `cairn: --host ${a.host} lets other devices on the network reach cairn, which needs a login. Set a password with: cairn password\nTo serve without any login instead (anyone who can reach this machine can then run commands on it), add --no-auth.\n`;
+}
+
+/** Does a cairn noted as listening on `noted` serve `wanted`? The same address, or a wildcard of its family (:: also covers IPv4). */
+function serves(noted, wanted) {
+  if (!noted) return false;
+  if (noted === wanted) return true;
+  return (noted === "::" && net.isIP(wanted) !== 0) || (noted === "0.0.0.0" && net.isIPv4(wanted));
+}
+
+/** Is `host` (a specific IP) an address of this machine? */
+const isOwnAddress = (host) => Object.values(os.networkInterfaces()).some((list) => (list ?? []).some((i) => i.address === host));
+
+/** What a start in LAN mode tells the user (the warning on stderr, the rest on stdout): where other devices can reach cairn, and whether there is a login. "" for loopback. */
+function announceLan(port, host, noAuth, lead = "") {
+  if (!host || isLoopbackHost(host)) return void (lead && process.stdout.write(lead));
+  const urls = [];
+  if (isWildcardHost(host)) {
+    for (const list of Object.values(os.networkInterfaces())) {
+      for (const i of list ?? []) {
+        if (i.internal || (host === "0.0.0.0" && i.family !== "IPv4" && i.family !== 4) || i.address.startsWith("fe80:")) continue;
+        urls.push(`http://${inUrl(i.address)}:${port}/`);
+      }
+    }
+  } else urls.push(`http://${inUrl(host)}:${port}/`);
+  let out = `${lead}Other devices on the network can open: ${urls.join("  ") || "(no network address found; use this machine's address)"}\n`;
+  if (noAuth) process.stderr.write("cairn: WARNING: --no-auth: there is no login. Anyone on the network who can reach this port can run commands on this machine.\n");
+  else out += "A login is required.\n";
+  process.stdout.write(out); // one write, so a reader of a pipe gets the whole notice at once
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -166,7 +285,7 @@ async function status() {
     process.exit(1);
   }
   const st = noteOf(args.port, found);
-  process.stdout.write(`cairn is running at http://127.0.0.1:${args.port}/\n`);
+  process.stdout.write(`cairn is running at http://${inUrl(found.addr)}:${args.port}/\n`);
   if (st) process.stdout.write(`process ${st.pid}${st.startedAt ? `, started ${st.startedAt}` : ""}\n${st.log ? `log: ${st.log}\n` : "in the foreground of the terminal that started it\n"}`);
   process.exit(0);
 }
@@ -184,7 +303,7 @@ async function stop() {
   }
   const st = noteOf(args.port, found);
   if (!st) {
-    process.stderr.write(`cairn is running at http://127.0.0.1:${args.port}/, but it left no note of its process (it may be an older cairn), so it was not stopped. Stop it in the terminal that started it.\n`);
+    process.stderr.write(`cairn is running at http://${inUrl(found.addr)}:${args.port}/, but it left no note of its process (it may be an older cairn), so it was not stopped. Stop it in the terminal that started it.\n`);
     process.exit(1);
   }
   try {
@@ -203,6 +322,11 @@ async function stop() {
   process.exit(1);
 }
 
+if (args.host && !isLoopbackHost(args.host) && !isWildcardHost(args.host) && !isOwnAddress(args.host)) {
+  // Failing here names the address; waiting for a connect to an address nothing has would end in a misleading "not cairn".
+  process.stderr.write(`cairn: --host ${args.host} is not an address of this machine\n`);
+  process.exit(1);
+}
 if (args.command === "status") await status();
 if (args.command === "stop") await stop();
 
@@ -230,7 +354,7 @@ async function startInBackground() {
     logFile = path.join(dir, args.port === 0 ? `cairn-auto-${process.pid}.log` : `cairn-${args.port}.log`);
     if (fs.existsSync(logFile) && fs.statSync(logFile).size > 1024 * 1024) fs.truncateSync(logFile); // the log does not grow for ever
     const log = fs.openSync(logFile, "a", 0o600);
-    const serve = [fileURLToPath(import.meta.url), "--foreground", "--no-open", "--port", String(args.port), "--theme", args.theme, "--log-file", logFile, ...(args.fake ? ["--fake"] : [])];
+    const serve = [fileURLToPath(import.meta.url), "--foreground", "--no-open", "--port", String(args.port), "--theme", args.theme, "--log-file", logFile, ...(args.fake ? ["--fake"] : []), ...(args.host ? ["--host", args.host] : []), ...(args.noAuth ? ["--no-auth"] : [])];
     child = spawn(process.execPath, serve, { detached: true, stdio: ["ignore", log, log, "ipc"], windowsHide: true });
     fs.closeSync(log);
   } catch (e) {
@@ -256,6 +380,7 @@ async function startInBackground() {
     child.unref();
     const port = Number(new URL(result.origin).port);
     process.stdout.write(`cairn is running in the background at ${result.origin}/\nYou can close this terminal. To stop cairn: cairn stop${portFlag(port)}\n`);
+    announceLan(port, args.host, args.noAuth);
     await show(`${result.origin}/`);
     process.exit(0);
   }
@@ -278,6 +403,12 @@ async function startInBackground() {
   process.exit(1);
 }
 
+const refused = lanAccess(args);
+if (refused) {
+  process.stderr.write(refused);
+  process.exit(1);
+}
+
 if (args.port !== 0) {
   const found = await probe(args.port);
   if (found.kind === "other") {
@@ -291,9 +422,11 @@ if (!args.foreground) await startInBackground();
 
 // From here on this process is the server (--foreground, or the process the background start made).
 const { createAdapter } = await import(args.fake ? "./src/adapter/fake.js" : "./src/adapter/claude.js");
+// For tests, like CAIRN_STATE_DIR: the first wait after 5 wrong passwords. Anything but a number above 0 means the default.
+const loginDelayMs = Number(process.env.CAIRN_LOGIN_DELAY_MS);
 let srv;
 try {
-  srv = await startSessionServer({ adapter: createAdapter(), port: args.port, host: "127.0.0.1", theme: args.theme, onWarning: (m) => process.stderr.write(`cairn: ${m}\n`) });
+  srv = await startSessionServer({ adapter: createAdapter(), port: args.port, host: args.host ?? "127.0.0.1", noAuth: args.noAuth, delayMs: loginDelayMs, login: !args.noAuth && !!args.host && !isLoopbackHost(args.host), theme: args.theme, onWarning: (m) => process.stderr.write(`cairn: ${m}\n`) });
 } catch (e) {
   if (e?.code === "EADDRINUSE") {
     // Another cairn started between the look and the listen, or something else took the port.
@@ -305,9 +438,9 @@ try {
   process.stderr.write(`cairn could not start: ${e.message}\n`);
   process.exit(1);
 }
-process.stdout.write(`cairn next (${args.fake ? "fake adapter" : "Claude Code"}) at ${srv.origin}/\n`);
+announceLan(srv.port, args.host, args.noAuth, `cairn next (${args.fake ? "fake adapter" : "Claude Code"}) at ${srv.origin}/\n`);
 try {
-  writeState(srv.port, { pid: process.pid, instance: srv.instance, startedAt: new Date().toISOString(), log: args.logFile });
+  writeState(srv.port, { pid: process.pid, instance: srv.instance, startedAt: new Date().toISOString(), log: args.logFile, host: args.host, noAuth: args.noAuth });
 } catch (e) {
   process.stderr.write(`cairn: could not note its process for \`cairn stop\` (${e.message}); stop it from here instead\n`);
 }

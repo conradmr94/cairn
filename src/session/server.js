@@ -230,9 +230,11 @@
 // `maxSessions` (16) run at once: 429 beyond that.
 //
 // What protects it (N5):
-// - It listens on a loopback address only; any other `host` is refused at start.
+// - By default it listens on 127.0.0.1. Another `host` (cairn --host) is LAN mode: it is refused unless the caller passes `noAuth`
+//   (or, later, a login); cairn-next.js decides which. This server then widens the Host and Origin rules below.
 // - Every request's `Host` must be this server's own loopback host:port (127.0.0.1 or localhost), the
-//   old server's rule. That blocks DNS rebinding.
+//   old server's rule. That blocks DNS rebinding. In LAN mode it may also be any IP literal, this machine's name or <name>.local,
+//   with the port, and an Origin must be exactly http://<that Host>.
 // - Every POST needs `X-Cairn-Token` (random per launch, 256 bits, compared in constant time) and an
 //   `Origin` that is this server's own origin. Otherwise 403, and nothing else is looked at: the
 //   body is not read, the session id is not looked up, the adapter is not called.
@@ -262,6 +264,8 @@
 // one more name on that list.
 import http from "node:http";
 import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -277,6 +281,8 @@ import { FileQueryRefused, TreePathRefused, checkQuery, listFiles, listTree, rea
 import { DirRefused, listDirs, makeScratch } from "./dirs.js";
 import { DropRefused, placeDrop } from "./drops.js";
 import { ShellRefused, createShells } from "./shell.js";
+import { createLoginLimiter } from "./login-limit.js";
+import { CSS as LOGIN_CSS, LOGIN_CHECK_MS, createLogin, loginPage } from "./login.js";
 
 const DEFAULT_MAX_BODY = 1024 * 1024;
 // A prompt may carry images: MAX_TOTAL_IMAGE_BASE64 (15 MiB) of them and at most MAX_PROMPT_TEXT of text, with the JSON around
@@ -302,6 +308,10 @@ const CSP = [
   "form-action 'none'",
   "frame-ancestors 'none'",
 ].join("; ");
+
+// The sign-in page policy: the main page's, plus its own form (form-action 'self'; the main page's is 'none').
+const LOGIN_CSP = CSP.replace("form-action 'none'", "form-action 'self'");
+const MAX_LOGIN_BODY = 4096;
 
 /** The themes cairn serves, by folder name under web/ (each has an index.html). The one list is the kit's (web/kit/themes.js), so the
  * server and every theme's control read the same names: a new theme is one more name there. */
@@ -348,13 +358,77 @@ function staticFile(pathname, { theme, themes, webDir }) {
 
 const LOOPBACK_HOSTS = { "127.0.0.1": "127.0.0.1", localhost: "localhost", "::1": "[::1]", "[::1]": "[::1]" };
 
+/** Is `host` (what `--host` / the `host` option names) a loopback address: 127.0.0.0/8, ::1 or localhost? Anything else is LAN mode. */
+export function isLoopbackHost(host) {
+  return host in LOOPBACK_HOSTS || (net.isIPv4(host) && host.startsWith("127."));
+}
+
+/** Does `host` (an IP literal as `--host` normalises it) listen on every interface? */
+export const isWildcardHost = (host) => host === "0.0.0.0" || host === "::";
+
+/** The address to connect to for a server bound to `host`: a wildcard is reached through its loopback address. The one place that maps it. */
+export const loopbackFor = (host) => (host === "0.0.0.0" ? "127.0.0.1" : host === "::" ? "::1" : host);
+
+/** How a URL names `host`: an IPv6 literal gets brackets, a wildcard bind is reached through its loopback address. */
+function urlHostFor(host) {
+  const addr = loopbackFor(host);
+  return net.isIPv6(addr) ? `[${addr}]` : addr;
+}
+
+/**
+ * LAN mode only: is this `Host` header one of ours? Loopback names, any IP literal, this machine's name and `<name>.local`, each with
+ * the port we listen on. An IP literal cannot be a DNS-rebinding name, so any is fine; any other name has to be our own.
+ */
+function lanHostOk(header, port, machine) {
+  const m = /^(\[[0-9a-f:.]+\]|[^:[\]]+):(\d{1,5})$/i.exec(header ?? "");
+  if (!m || Number(m[2]) !== port) return false;
+  const name = m[1].toLowerCase();
+  if (name.startsWith("[")) return net.isIPv6(name.slice(1, -1));
+  return net.isIPv4(name) || name === "localhost" || name === machine || name === `${machine}.local`;
+}
+
 /**
  * `theme` is the theme `/` shows (a name on the list). `themes` and `webDir` (the list, and the folder the themes are in) are for tests.
- * @param {{ adapter: Object, port?: number, host?: string, maxBodyBytes?: number, maxPromptBodyBytes?: number, closeTimeoutMs?: number, maxSessions?: number, maxEnded?: number, onWarning?: (message: string) => void, pingMs?: number, watch?: Object, changes?: Object, shell?: Object, theme?: string, themes?: string[], webDir?: string }} opts
+ * A non-loopback `host` (LAN mode) is refused unless `noAuth` is true (no login: anyone who can reach the port can use it) or `login` is
+ * true (every route but /api/hello and the sign-in page needs the session cookie of a sign-in with the password in ~/.cairn/auth.json).
+ * `loginOptions` (tests) goes to createLogin: `file` (a function returning the path of auth.json), `readRecord`, `verify`, `maxSessions`.
+ * `delayMs` is the first wait after repeated wrong passwords (1000 by default).
+ * @param {{ adapter: Object, port?: number, host?: string, maxBodyBytes?: number, maxPromptBodyBytes?: number, closeTimeoutMs?: number, maxSessions?: number, maxEnded?: number, onWarning?: (message: string) => void, pingMs?: number, watch?: Object, changes?: Object, shell?: Object, theme?: string, themes?: string[], webDir?: string, noAuth?: boolean, login?: boolean, loginOptions?: { file?: () => string, readRecord?: () => Object | null, verify?: Function, maxSessions?: number }, delayMs?: number }} opts
  */
-export async function startSessionServer({ adapter, port = 4378, host = "127.0.0.1", maxBodyBytes = DEFAULT_MAX_BODY, maxPromptBodyBytes = maxBodyBytes === DEFAULT_MAX_BODY ? DEFAULT_PROMPT_BODY : maxBodyBytes, closeTimeoutMs, maxSessions, maxEnded, onWarning, pingMs = PING_MS, watch, changes: changesOptions, shell: shellOptions, theme = "mindfulness", themes = THEMES, webDir = path.join(REPO_ROOT, "web"), home } = {}) {
-  const urlHost = LOOPBACK_HOSTS[host];
-  if (!urlHost) throw new Error(`cairn listens on a loopback address only (127.0.0.1, localhost or ::1), not ${host}`);
+export async function startSessionServer({ adapter, port = 4378, host = "127.0.0.1", maxBodyBytes = DEFAULT_MAX_BODY, maxPromptBodyBytes = maxBodyBytes === DEFAULT_MAX_BODY ? DEFAULT_PROMPT_BODY : maxBodyBytes, closeTimeoutMs, maxSessions, maxEnded, onWarning, pingMs = PING_MS, watch, changes: changesOptions, shell: shellOptions, theme = "mindfulness", themes = THEMES, webDir = path.join(REPO_ROOT, "web"), home, noAuth = false, login: withLogin = false, loginOptions, delayMs } = {}) {
+  // LAN mode: bound to something other than loopback. Who may then connect (a login, or --no-auth) is decided by the caller, cairn-next.js.
+  const lan = !isLoopbackHost(host);
+  // Defence in depth: a caller that passes only a non-loopback host does not get an open server. It has to say it wants no login.
+  if (noAuth && withLogin) throw new Error("noAuth and login contradict each other: pass one");
+  if (lan && !noAuth && !withLogin) throw new Error(`cairn listens on a loopback address only (127.0.0.1, localhost or ::1), not ${host}, unless the caller opts in with noAuth or login`);
+  // The login (login.js) gates every route but /api/hello and its own page.
+  const login = withLogin ? createLogin({ ...loginOptions, port: () => actualPort, onChange: () => endStaleStreams() }) : null;
+  // Wrong passwords wait longer each time (login-limit.js); delayMs is the first wait (a test seam: the default suits people).
+  const limit = withLogin ? createLoginLimiter({ delayMs }) : null;
+  const sessionOf = new WeakMap(); // request -> the session id gate() let it in under
+  let loginWatch = null;
+  /** True when a stream may start: no login, or the session that admitted this request is still good right now (no await since gate()). */
+  function admitStream(req, res) {
+    if (!login) return true;
+    const sid = sessionOf.get(req);
+    if (sid && login.alive(sid)) {
+      // Watch auth.json while any stream is open, so a password change cuts it within LOGIN_CHECK_MS even if no request arrives.
+      loginWatch ??= setInterval(() => (clients.size === 0 ? (clearInterval(loginWatch), (loginWatch = null)) : login.refresh()), LOGIN_CHECK_MS).unref();
+      return true;
+    }
+    fail(res, 401, "sign in at /login");
+    return false;
+  }
+  /** After a password change: end the streams of sign-ins that are no longer good. */
+  function endStaleStreams() {
+    for (const c of [...clients]) {
+      if (c.sid !== null && login.alive(c.sid)) continue; // no session id counts as signed out: it fails closed
+      c.done();
+      c.res.end();
+    }
+  }
+  const urlHost = LOOPBACK_HOSTS[host] ?? urlHostFor(host);
+  const machine = os.hostname().toLowerCase();
   if (!themes.includes(theme)) throw new Error(`"${theme}" is not a theme cairn has. The themes are: ${themes.join(", ")}.`);
   const where = { theme, themes, webDir };
 
@@ -808,6 +882,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     if (!service.get(id)) return fail(res, 404, "no such session");
     if (runId === undefined) return json(res, 200, shells.current(id) ?? { runId: null });
     if (shells.current(id)?.runId !== runId) return fail(res, 404, "no such run");
+    if (!admitStream(req, res)) return;
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-store",
@@ -815,7 +890,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       "Cross-Origin-Resource-Policy": "same-origin",
       Connection: "keep-alive",
     });
-    const client = { res, done: () => {} };
+    const client = { res, done: () => {}, sid: sessionOf.get(req) ?? null }; // sid: the sign-in that let it in (gate()), so a password change can end it
     const frame = (event, data) => {
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       if (res.writableLength > MAX_SHELL_BEHIND) res.destroy(); // not reading: it reads again from the start
@@ -864,6 +939,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
   }
 
   function stream(req, res, live) {
+    if (!admitStream(req, res)) return;
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-store",
@@ -871,7 +947,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       "Cross-Origin-Resource-Policy": "same-origin",
       Connection: "keep-alive",
     });
-    const client = { res, done: () => {} };
+    const client = { res, done: () => {}, sid: sessionOf.get(req) ?? null }; // sid: the sign-in that let it in (gate()), so a password change can end it
     // How far behind the reader may be before it is dropped. The state frame can be of any size (a resumed session's
     // may be many megabytes), so it is allowed on top of the cap; what is held back beyond it is events.
     let limit = MAX_BUFFERED;
@@ -921,9 +997,66 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     res.on("close", finishStream);
   }
 
+  /**
+   * The login's one check, run in handle() after the Host and Origin rules and before any routing. True when it answered the request;
+   * false when the request may go on (it has a good session, or it is /api/hello). Nothing else is reachable without a session: pages
+   * go to /login (any GET that is not under /api, /web or /src), everything else is 401.
+   */
+  async function gate(req, res, url, origin) {
+    const p = url.pathname;
+    // same-origin, not no-referrer: a browser's form post then carries its real Origin (with no-referrer it sends "null", which is refused).
+    const loginHeaders = { "Content-Security-Policy": LOGIN_CSP, "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin" };
+    const done = (...args) => (reply(...args), true);
+    if (req.method === "GET" && p === "/api/hello") return false;
+    if (req.method === "GET" && p === "/login/style.css") return done(res, 200, LOGIN_CSS, "text/css; charset=utf-8");
+    if (p === "/login") {
+      if (req.method === "GET") return done(res, 200, loginPage(login.ready() ? "" : "No password is set. Run `cairn password` on the machine running cairn."), "text/html; charset=utf-8", loginHeaders);
+      if (req.method !== "POST") return done(res, 405, JSON.stringify({ error: "method not allowed" }));
+      // The sign-in is a POST like any other for Origin; it has no launch token to send (it is what leads to the page that has one).
+      if (origin === undefined) return done(res, 403, JSON.stringify({ error: "an Origin header is required" }));
+      const site = req.headers["sec-fetch-site"]; // a sign-in another site starts for the user would sign them in as the attacker chose
+      if (site !== undefined && site !== "same-origin") return done(res, 403, JSON.stringify({ error: "forbidden: cross-site request" }));
+      if (!/^application\/x-www-form-urlencoded\s*(;|$)/i.test(req.headers["content-type"] ?? "")) return done(res, 415, JSON.stringify({ error: "send application/x-www-form-urlencoded" }));
+      const body = await readSmall(req, MAX_LOGIN_BODY);
+      const form = new URLSearchParams(body ?? ""); // null: too long to be the password, so it is a wrong one
+      // The client is the socket peer, never a header: those are the client's to write. A locked or busy client costs no hash.
+      const addr = req.socket.remoteAddress;
+      const slot = limit.begin(addr); // reserves the attempt before the hash, so a burst cannot get more tries than the rules allow
+      if (!slot.ok) return done(res, 429, loginPage("Too many tries. Wait a moment and try again."), "text/html; charset=utf-8", { ...loginHeaders, "Retry-After": String(Math.max(1, Math.ceil(slot.retryAfterMs / 1000))) });
+      let sid;
+      try {
+        sid = await login.signIn(req, form.get("password") ?? "");
+      } finally {
+        limit.end(addr);
+      }
+      if (!sid) return limit.fail(addr), done(res, 401, loginPage("That password is not right."), "text/html; charset=utf-8", loginHeaders);
+      limit.succeed(addr);
+      return done(res, 303, "", "text/plain", { Location: "/", "Set-Cookie": `${login.cookieName}=${sid}; HttpOnly; SameSite=Strict; Path=/` });
+    }
+    const sid = login.session(req);
+    if (sid) return sessionOf.set(req, sid), false;
+    if (req.method === "GET" && !/^\/(api|web|src)\//.test(p)) return done(res, 303, "", "text/plain", { Location: "/login" });
+    return done(res, 401, JSON.stringify({ error: "sign in at /login" }));
+  }
+
+  /** A small request body as text; null when it is longer than `max` bytes (the rest is read and dropped, up to MAX_DRAIN). */
+  function readSmall(req, max) {
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let size = 0;
+      req.on("data", (c) => {
+        size += c.length;
+        if (size > MAX_DRAIN) return reject({ status: 413, message: "too large", close: true });
+        if (size <= max) chunks.push(c);
+      });
+      req.on("end", () => resolve(size > max ? null : Buffer.concat(chunks).toString("utf8")));
+      req.on("error", reject);
+    });
+  }
+
   async function handle(req, res) {
     // Host: this server's own loopback host:port only.
-    if (!allowedHosts.has(req.headers.host)) return reply(res, 403, "forbidden host\n", "text/plain");
+    if (!(lan ? lanHostOk(req.headers.host, actualPort, machine) : allowedHosts.has(req.headers.host))) return reply(res, 403, "forbidden host\n", "text/plain");
     let url;
     try { url = new URL(req.url, `http://${req.headers.host}`); } catch { return reply(res, 400, "bad request\n", "text/plain"); }
 
@@ -931,7 +1064,9 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     if (url.pathname.startsWith("/api/") && req.method === "GET" && site !== undefined && site !== "same-origin" && site !== "none") return fail(res, 403, "forbidden: cross-site request");
 
     const origin = req.headers.origin;
-    if (origin !== undefined && !allowedOrigins.has(origin)) return fail(res, 403, "forbidden origin");
+    if (origin !== undefined && !(lan ? origin === `http://${req.headers.host}` : allowedOrigins.has(origin))) return fail(res, 403, "forbidden origin");
+
+    if (login && (await gate(req, res, url, origin))) return;
 
     if (req.method === "POST") {
       if (origin === undefined) return fail(res, 403, "an Origin header is required");
@@ -1089,6 +1224,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
   });
   actualPort = server.address().port;
   const names = host === "localhost" ? ["localhost", "127.0.0.1"] : urlHost === "[::1]" ? ["[::1]", "localhost"] : ["127.0.0.1", "localhost"];
+  if (!lan && !names.includes(urlHost)) names.push(urlHost); // a loopback address of its own, such as 127.0.0.2: the bound address is ours too
   allowedHosts = new Set(names.map((n) => `${n}:${actualPort}`));
   allowedOrigins = new Set(names.map((n) => `http://${n}:${actualPort}`));
 
@@ -1104,6 +1240,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     /** Stops listening, closes every session cleanly (N13) and ends every stream. */
     close() {
       closing ??= (async () => {
+        clearInterval(loginWatch);
         const closed = new Promise((resolve) => server.close(() => resolve()));
         await Promise.all([service.shutdown(), shells.closeAll()]);
         for (const c of [...clients]) {
