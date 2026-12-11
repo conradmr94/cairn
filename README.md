@@ -46,6 +46,8 @@ cd cairn && npm install && npm link
 cairn --theme mindfulness
 ```
 
+cairn listens on this computer only. To open it from another device on your network, run `cairn password`, then `cairn --host 0.0.0.0`; [the guide](docs/guide.md#using-cairn-from-another-device) explains how it works and what it risks.
+
 Setup details, options and privacy notes are in the [guide](docs/guide.md).
 
 ## Coming soon
