@@ -1,8 +1,8 @@
-// LAN login: with a password set, `cairn --host ADDR` signs a visitor in once and then gates every route.
+// LAN login: with a password set, `undivided --host ADDR` signs a visitor in once and then gates every route.
 //
 //   L1  locked out: a table of routes, from loopback and a LAN Host, answers 401 or the login page, never the token
 //   L2  sign in: wrong password refused, right one sets an HttpOnly SameSite=Strict cookie, the full flow then works
-//   L3  sign-outs: a restart, a new `cairn password`, or a made-up cookie value
+//   L3  sign-outs: a restart, a new `undivided password`, or a made-up cookie value
 //   L4  startup: starts with a password, says a login is required, refuses without one, --no-auth and loopback unchanged
 //
 // Every run passes --fake and --no-open; its HOME and state folder are temp dirs of its own, and whatever it starts is
@@ -33,8 +33,8 @@ const ROUTES = [
   ["page /", "GET", "/", "page"],
   ["page /?s=1", "GET", "/?s=1", "page"],
   ["page /index.html", "GET", "/index.html", "page"],
-  ["theme page", "GET", "/t/mindfulness/", "page"],
-  ["theme page without slash", "GET", "/t/mindfulness", "page"],
+  ["an address with no page", "GET", "/t/mindfulness/", "page"],
+  ["an address with no page, without its slash", "GET", "/t/mindfulness", "page"],
   ["static file", "GET", STATIC_FILE, "file"],
   ["static file, dotted path", "GET", "/web/kit/../kit/start.js", "file"],
   ["session list", "GET", "/api/sessions", "api"],
@@ -64,7 +64,7 @@ test("L1 locked out: with a password set, every route but /api/hello and the log
       for (const [label, method, tmpl, kind] of ROUTES) {
         const p = tmpl.replace("{id}", id);
         const body = method === "POST" ? { text: marker, command: `echo ${marker} > "${shellProof.replace(/\\/g, "/")}"`, cwd: dir } : undefined;
-        const tokenHeaders = method === "POST" ? { "X-Cairn-Token": "0".repeat(64) } : {};
+        const tokenHeaders = method === "POST" ? { "X-Undivided-Token": "0".repeat(64) } : {};
         const res = await call(port, method, p, { hostName, json: body, headers: tokenHeaders });
         const what = `${label} (${method} ${p})`;
         assert.doesNotMatch(res.body, TOKEN_META, `${what}: leaks no token`);
@@ -159,7 +159,7 @@ test("L2 sign in: wrong password refused with no cookie; the right one gives a s
       const c = await member(port, cookie, hostName);
       assert.equal((await call(port, "GET", "/api/capabilities", { hostName, cookie: cookie.pair })).status, 200);
       assert.equal((await call(port, "GET", STATIC_FILE, { hostName, cookie: cookie.pair })).status, 200, "static files too");
-      assert.equal((await call(port, "GET", "/t/mindfulness/", { hostName, cookie: cookie.pair })).status, 200, "theme page too");
+      assert.equal((await call(port, "GET", "/", { hostName, cookie: cookie.pair })).status, 200, "the page too");
       const made = await c.post("/api/sessions", { cwd: tempDir(st) });
       assert.equal(made.status, 200, made.body);
       const id = made.json.id;
@@ -178,9 +178,9 @@ test("L2 sign in: wrong password refused with no cookie; the right one gives a s
   await t.test("the cookie alone is not enough for a POST: the launch token and Origin rules still hold", async (st) => {
     const cookie = await login(port);
     const noToken = await call(port, "POST", "/api/sessions", { cookie: cookie.pair, json: { cwd: tempDir(st) } });
-    assert.equal(noToken.status, 403, "no X-Cairn-Token");
+    assert.equal(noToken.status, 403, "no X-Undivided-Token");
     const c = await member(port, cookie);
-    const foreign = await call(port, "POST", "/api/sessions", { cookie: cookie.pair, headers: { "X-Cairn-Token": c.token, Origin: "http://evil.example" }, json: { cwd: tempDir(st) } });
+    const foreign = await call(port, "POST", "/api/sessions", { cookie: cookie.pair, headers: { "X-Undivided-Token": c.token, Origin: "http://evil.example" }, json: { cwd: tempDir(st) } });
     assert.equal(foreign.status, 403, "foreign Origin");
   });
 });
@@ -198,7 +198,7 @@ test("L3 sign-outs: a restart, a new password, and a made-up cookie all drop the
     assert.ok(await login(second.port), "the same password signs in again");
     await second.r.stop();
   });
-  await t.test("`cairn password` while it runs signs everyone out, and only the new password works", async (st) => {
+  await t.test("`undivided password` while it runs signs everyone out, and only the new password works", async (st) => {
     const { port, dir } = await startLan(st);
     const cookie = await login(port);
     const other = await login(port, "127.0.0.1");
@@ -238,11 +238,11 @@ test("L4 startup: a password lets --host start and says a login is required; no 
     assert.ok(!said.includes(PASSWORD), "never prints the password");
     assert.equal((await call(port, "GET", "/api/hello")).status, 200);
   });
-  await t.test("without a password and without --no-auth it refuses and names `cairn password`", async (st) => {
+  await t.test("without a password and without --no-auth it refuses and names `undivided password`", async (st) => {
     const dir = tempDir(st);
     const r = await run(st, dir, ["--host", "0.0.0.0", "--port", "0"]).done;
     assert.notEqual(r.code, 0);
-    assert.match(r.out + r.err, /cairn password/);
+    assert.match(r.out + r.err, /undivided password/);
     assert.doesNotMatch(r.out + r.err, /https?:\/\/[^\s/]+:\d+/, "no address was announced");
   });
   await t.test("--no-auth skips the login even when a password is set", async (st) => {
@@ -253,7 +253,7 @@ test("L4 startup: a password lets --host start and says a login is required; no 
       assert.equal((await call(port, "GET", "/api/capabilities", { hostName })).status, 200);
     }
   });
-  await t.test("plain cairn (loopback) never asks for a login, even with a password set", async (st) => {
+  await t.test("a plain `undivided` (loopback) never asks for a login, even with a password set", async (st) => {
     const dir = tempDir(st);
     await setPassword(dir, PASSWORD);
     const r = run(st, dir, ["--port", "0"]);
@@ -265,8 +265,8 @@ test("L4 startup: a password lets --host start and says a login is required; no 
     assert.equal((await call(port, "GET", "/api/sessions", plain)).status, 200);
     assert.equal((await call(port, "GET", "/api/capabilities", plain)).status, 200);
     assert.equal((await call(port, "GET", STATIC_FILE, plain)).status, 200);
-    const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)[1];
-    const made = await call(port, "POST", "/api/sessions", { hostName: "127.0.0.1", headers: { "X-Cairn-Token": token }, json: { cwd: tempDir(st) } });
+    const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)[1];
+    const made = await call(port, "POST", "/api/sessions", { hostName: "127.0.0.1", headers: { "X-Undivided-Token": token }, json: { cwd: tempDir(st) } });
     assert.equal(made.status, 200, made.body);
     assert.doesNotMatch(r.out + r.err, /login/i, "says nothing of a login");
   });

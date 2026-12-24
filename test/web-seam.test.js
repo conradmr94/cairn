@@ -175,7 +175,7 @@ async function boot(t, { delayMs = 5, retry = { minMs: 20, maxMs: 80 }, adapter 
   const requests = []; // every call the page made: { url, method, token }
   const fetchOnPage = (url, init = {}) => {
     sentTo.push(String(url));
-    requests.push({ url: String(url), method: init.method ?? "GET", token: init.headers?.["X-Cairn-Token"] ?? null, body: init.body ? JSON.parse(init.body) : null });
+    requests.push({ url: String(url), method: init.method ?? "GET", token: init.headers?.["X-Undivided-Token"] ?? null, body: init.body ? JSON.parse(init.body) : null });
     return fetch(new URL(url, srv.origin), { ...init, headers: { ...init.headers, Origin: srv.origin } });
   };
   const store = createStore({ fetch: fetchOnPage, EventSource: Source, token: srv.token, retry });
@@ -367,7 +367,7 @@ test("nothing is approved unless the answer says so", async (t) => {
   const [url, init] = calls.at(-1);
   assert.equal(url, "/api/sessions/s1/answer");
   assert.deepEqual(JSON.parse(init.body), { requestId: "r1", answer: { allow: false } });
-  assert.equal(init.headers["X-Cairn-Token"], "tok");
+  assert.equal(init.headers["X-Undivided-Token"], "tok");
 });
 
 test("a command the server refuses comes back as a plain message", async (t) => {
@@ -420,7 +420,7 @@ test("the server serves the page with its token, the store, the reducer and the 
   const page = await get(srv, "/");
   assert.equal(page.status, 200);
   assert.match(page.headers["content-type"], /text\/html/);
-  assert.ok(page.body.includes(`<meta name="cairn-token" content="${srv.token}">`));
+  assert.ok(page.body.includes(`<meta name="undivided-token" content="${srv.token}">`));
   assert.match(page.body, /<script[^>]*type="module"[^>]*src="\/web\/mindfulness\/main\.js"/);
   assert.match(page.headers["content-security-policy"], /script-src 'self'/);
   assert.equal((await get(srv, "/?s=anything")).status, 200, "the handle in the URL still gets the page");
@@ -433,10 +433,10 @@ test("the server serves the page with its token, the store, the reducer and the 
     assert.match(r.headers["content-type"], url.endsWith(".css") ? /text\/css/ : /text\/javascript/);
   }
 
-  for (const url of ["/package.json", "/web/", "/web", "/web/mindfulness/", "/web/nope.js", "/web/../package.json", "/web/%2e%2e/package.json", "/web/mindfulness/%2e%2e/%2e%2e/package.json", "/web/mindfulness/..%2f..%2fpackage.json", "/web/mindfulness%5cmain.js", "/src/session/server.js", "/src/session/service.js", "/src/adapter/fake.js", "/cairn-next.js", "/test/web-seam.test.js", "/.git/config", "/web/.hidden"]) {
+  for (const url of ["/package.json", "/web/", "/web", "/web/mindfulness/", "/web/nope.js", "/web/../package.json", "/web/%2e%2e/package.json", "/web/mindfulness/%2e%2e/%2e%2e/package.json", "/web/mindfulness/..%2f..%2fpackage.json", "/web/mindfulness%5cmain.js", "/src/session/server.js", "/src/session/service.js", "/src/adapter/fake.js", "/undivided.js", "/test/web-seam.test.js", "/.git/config", "/web/.hidden"]) {
     const r = await get(srv, url);
     assert.notEqual(r.status, 200, `${url} must not be served`);
-    assert.ok(!r.body.includes('"name": "cairn"'), url);
+    assert.ok(!r.body.includes('"name": "undivided"'), url);
   }
 });
 
@@ -625,7 +625,7 @@ test("past sessions are listed newest first, and reading one calls only GET rout
   assert.equal(state.agents.length, 1, "its subagent is there");
   assert.equal(state.items[0].type, "prompt");
   assert.equal(state.cwd, list[0].cwd);
-  assert.deepEqual(state, await (await fetch(new URL(`/api/past/${PAST.agent}`, srv.origin), { headers: { "X-Cairn-Token": srv.token, Origin: srv.origin } })).json(), "the state is exactly what the server read");
+  assert.deepEqual(state, await (await fetch(new URL(`/api/past/${PAST.agent}`, srv.origin), { headers: { "X-Undivided-Token": srv.token, Origin: srv.origin } })).json(), "the state is exactly what the server read");
 
   // Nothing is sent from a past session: there is no session to send to.
   for (const result of [await store.commands.prompt("hello"), await store.commands.interrupt(), await store.commands.answer("r1", { allow: true }), await store.commands.setMode("plan")]) assert.equal(result.ok, false);
@@ -661,7 +661,7 @@ test("a failed list of past sessions is said, and the old list stays", async (t)
   const { store, srv } = await boot(t);
   await store.meta.refreshPast();
   const before = store.meta.get().past;
-  const broken = createStore({ fetch: (u, i) => (String(u).startsWith("/api/past") ? Promise.resolve(new Response(JSON.stringify({ error: "cairn could not read the past sessions" }), { status: 502 })) : fetch(new URL(u, srv.origin), i)), token: srv.token });
+  const broken = createStore({ fetch: (u, i) => (String(u).startsWith("/api/past") ? Promise.resolve(new Response(JSON.stringify({ error: "Undivided could not read the past sessions" }), { status: 502 })) : fetch(new URL(u, srv.origin), i)), token: srv.token });
   t.after(() => broken.close());
   await broken.meta.refreshPast();
   assert.equal(broken.meta.get().past, null);
@@ -671,7 +671,7 @@ test("a failed list of past sessions is said, and the old list stays", async (t)
 
 test("resume opens a live session whose log starts with the history; a second resume goes to the live one", async (t) => {
   const { srv, store, requests, sources } = await boot(t);
-  const history = (await (await fetch(new URL(`/api/past/${PAST.terminal}`, srv.origin), { headers: { "X-Cairn-Token": srv.token, Origin: srv.origin } })).json()).items;
+  const history = (await (await fetch(new URL(`/api/past/${PAST.terminal}`, srv.origin), { headers: { "X-Undivided-Token": srv.token, Origin: srv.origin } })).json()).items;
   assert.ok(history.length >= 4);
 
   const r = await store.commands.resume(PAST.terminal);
@@ -773,7 +773,7 @@ function recordedStore(t, { reply = { ok: true } } = {}) {
   const calls = [];
   const store = createStore({
     fetch: async (url, init = {}) => {
-      calls.push({ url: String(url), method: init.method ?? "GET", token: init.headers?.["X-Cairn-Token"] ?? null, body: init.body ? JSON.parse(init.body) : null });
+      calls.push({ url: String(url), method: init.method ?? "GET", token: init.headers?.["X-Undivided-Token"] ?? null, body: init.body ? JSON.parse(init.body) : null });
       return { ok: true, status: 200, json: async () => reply };
     },
     EventSource: class { addEventListener() {} close() {} },
@@ -1085,7 +1085,7 @@ test("rename: the server's refusal comes back in its words, the title is left as
   const was = store.getState().title;
   const empty = await store.commands.rename("   ");
   assert.equal(empty.ok, false);
-  assert.match(empty.error, /empty/i, "cairn's own check, in its own words");
+  assert.match(empty.error, /empty/i, "Undivided's own check, in its own words");
   const long = await store.commands.rename("x".repeat(201));
   assert.equal(long.ok, false);
   assert.match(long.error, /200/);
@@ -1381,7 +1381,7 @@ function answeringStore(t, reply) {
   const calls = [];
   const store = createStore({
     fetch: async (url, init = {}) => {
-      const call = { url: String(url), method: init.method ?? "GET", token: init.headers?.["X-Cairn-Token"] ?? null, body: init.body ? JSON.parse(init.body) : null };
+      const call = { url: String(url), method: init.method ?? "GET", token: init.headers?.["X-Undivided-Token"] ?? null, body: init.body ? JSON.parse(init.body) : null };
       calls.push(call);
       const { status = 200, body = {} } = reply(call);
       return { ok: status >= 200 && status < 300, status, json: async () => body };
@@ -1648,7 +1648,7 @@ test("fork: nothing is sent for a model or effort the page does not know", async
 
 // =====================================================================================================
 // Watching a session another program runs (F18), resuming one that seems held, and the changes view (F28).
-// The store follows GET /api/past/:id/stream with fetch (the route needs the X-Cairn-Token header, which an EventSource cannot send),
+// The store follows GET /api/past/:id/stream with fetch (the route needs the X-Undivided-Token header, which an EventSource cannot send),
 // folds what it reads as the live stream is folded, and shows the server's own words for every refusal.
 // =====================================================================================================
 
@@ -1660,7 +1660,7 @@ async function bootHeld(t, held = { [PAST.terminal]: "busy" }, { serverOptions =
   const requests = [];
   const makeStore = () => {
     const fetchOnPage = (url, init = {}) => {
-      requests.push({ url: String(url), method: init.method ?? "GET", token: init.headers?.["X-Cairn-Token"] ?? null, body: init.body ? JSON.parse(init.body) : null, headers: init.headers ?? {} });
+      requests.push({ url: String(url), method: init.method ?? "GET", token: init.headers?.["X-Undivided-Token"] ?? null, body: init.body ? JSON.parse(init.body) : null, headers: init.headers ?? {} });
       return fetch(new URL(url, srv.origin), { ...init, headers: { ...init.headers, Origin: srv.origin } });
     };
     const store = createStore({ fetch: fetchOnPage, EventSource: class { addEventListener() {} close() {} }, token: srv.token, retry: { minMs: 20, maxMs: 80 } });
@@ -1798,11 +1798,11 @@ test("watching: frames are read whole, split across chunks, with comments, a rep
   s.push(frame(1, "event", promptEvent("one")));
   s.push(frame(1, "event", promptEvent("one"))); // seen already
   s.push(frame(2, "event", { kind: "held", heldElsewhere: true, heldStatus: "waiting" }));
-  s.push(frame(3, "event", { kind: "notice", message: "A sentence of cairn's." }));
+  s.push(frame(3, "event", { kind: "notice", message: "A sentence of Undivided's." }));
   await waitFor(() => store.getState().items.some((i) => i.type === "notice"));
   assert.equal(store.getState().items.filter((i) => i.text === "one").length, 1, "once each");
   assert.equal(store.getState().heldStatus, "waiting", "a held event updates the held state");
-  assert.equal(store.getState().items.find((i) => i.type === "notice").label, "A sentence of cairn's.");
+  assert.equal(store.getState().items.find((i) => i.type === "notice").label, "A sentence of Undivided's.");
 
   // A later state frame replaces everything.
   s.push(frame(4, "state", WATCH_STATE({ heldElsewhere: false })));
@@ -1865,7 +1865,7 @@ test("watching: a dropped stream is followed again by itself; the new state repl
   await waitFor(() => store.meta.get().connection === "watching");
   assert.equal(store.getState().items.length, 0);
   assert.equal(store.meta.get().note, null);
-  assert.ok(requests.filter((q) => /stream$/.test(q.url)).every((q) => q.headers["X-Cairn-Token"] === "tok"));
+  assert.ok(requests.filter((q) => /stream$/.test(q.url)).every((q) => q.headers["X-Undivided-Token"] === "tok"));
 });
 
 test("watching: a stream that ends by itself with no end frame is a drop, not an end", async (t) => {
@@ -1880,8 +1880,8 @@ test("watching: a stream that ends by itself with no end frame is a drop, not an
 
 test("watching: a refusal is shown in the server's words and nothing is shown as watched", async (t) => {
   for (const [status, error, check] of [
-    [429, { error: "cairn is already watching 8 sessions; stop watching one first" }, /already watching 8 sessions/],
-    [409, { error: "This session is running elsewhere and cairn is only watching it.", watching: true }, /only watching it/],
+    [429, { error: "Undivided is already watching 8 sessions; stop watching one first" }, /already watching 8 sessions/],
+    [409, { error: "This session is running elsewhere and Undivided is only watching it.", watching: true }, /only watching it/],
     [404, { error: "no such past session" }, /no such past session/],
   ]) {
     const { store } = scripted(t, { status, error });
@@ -1900,9 +1900,9 @@ test("watching: a refusal is shown in the server's words and nothing is shown as
   assert.match((await nothing.meta.watch(PAST.terminal)).error, /token/i);
 });
 
-test("watching: when cairn has the session open itself, the page goes to that one, and nothing is watched", async (t) => {
+test("watching: when Undivided has the session open itself, the page goes to that one, and nothing is watched", async (t) => {
   const { srv, makeStore, requests } = await bootHeld(t, { [PAST.terminal]: "busy" });
-  // cairn resumes a past session: it is now open in cairn (a live session), and has a past record.
+  // Undivided resumes a past session: it is now open in Undivided (a live session), and has a past record.
   const owner = makeStore();
   const resumed = await owner.commands.resume(PAST.agent);
   assert.equal(resumed.ok, true, resumed.error);
@@ -1917,11 +1917,11 @@ test("watching: when cairn has the session open itself, the page goes to that on
   assert.equal(r.existing, true);
   assert.equal(r.id, liveId);
   const m = page.meta.get();
-  assert.equal(m.handle, liveId, "the page is on cairn's own session");
+  assert.equal(m.handle, liveId, "the page is on Undivided's own session");
   assert.equal(m.reading, null);
   assert.equal(m.watching, false);
   assert.equal(m.watchOpening, null, "and no watch is waiting to open");
-  assert.match(m.notice, /already open in cairn/i, "and says so");
+  assert.match(m.notice, /already open in Undivided/i, "and says so");
   const asked = requests.filter((q) => q.url === `/api/past/${PAST.agent}/stream`);
   assert.equal(asked.length, 1, "one try, which was refused");
   await waitFor(() => page.getState().id === liveId || page.getState().items !== undefined);
@@ -1983,7 +1983,7 @@ test("resume: a held session is asked about, with nothing sent that confirms it,
   const go = await store.commands.resume(PAST.terminal, { confirm: true });
   assert.equal(go.ok, true, go.error);
   assert.equal(requests.filter((q) => q.url === "/api/sessions" && q.method === "POST").at(-1).body.confirm, true);
-  assert.ok(store.meta.get().handle, "the session is open in cairn now");
+  assert.ok(store.meta.get().handle, "the session is open in Undivided now");
 });
 
 test("resume: a session that is not held, or not known to be, is resumed with no question and no confirm", async (t) => {
@@ -2010,7 +2010,7 @@ test("resume: from the watch of that same session the watch is stopped first, si
   await waitFor(() => a.store.getState().heldElsewhere === false, { timeoutMs: 6000 });
   const r = await a.store.commands.resume(PAST.terminal);
   assert.equal(r.ok, true, r.error);
-  assert.ok(a.store.meta.get().handle, "the session is open in cairn now");
+  assert.ok(a.store.meta.get().handle, "the session is open in Undivided now");
   assert.equal(a.store.meta.get().watching, false);
 
   // Still held: the server's question comes back (not "only watching it"), and the page says the watch has ended.
@@ -2037,7 +2037,7 @@ test("resume: from the watch of that same session the watch is stopped first, si
 });
 
 test("resume from the watch of that session: when the server's close of the watch lags, only a 409 that says watching is asked again, at most 5 times, and never with a confirm of its own", async (t) => {
-  const watchingRefusal = { status: 409, body: { error: "This session is running elsewhere, and cairn is only watching it.", watching: true } };
+  const watchingRefusal = { status: 409, body: { error: "This session is running elsewhere, and Undivided is only watching it.", watching: true } };
   const start = async (post) => {
     const h = scripted(t, { post });
     void h.store.meta.watch(PAST.terminal);
@@ -2121,7 +2121,7 @@ test("watching: while a watch is opening, the screen before it is gone, so nothi
   assert.equal(mayDrive(h.store.meta.get()).ok, true);
 });
 
-test("resume: a held session that cairn already has open is gone to, as before", async (t) => {
+test("resume: a held session that Undivided already has open is gone to, as before", async (t) => {
   const { store, requests } = await bootHeld(t, { [PAST.agent]: "idle" });
   const a = await store.commands.resume(PAST.terminal);
   assert.equal(a.ok, true, a.error);
@@ -2282,7 +2282,7 @@ test("the store source: the watch stream is the only place a stream is read by f
   const code = stripComments(src);
   assert.match(code, /\/api\/past\/\$\{enc\(\w+\)\}\/stream/);
   assert.match(code, /getReader\(\)/);
-  assert.match(code, /"X-Cairn-Token"/);
+  assert.match(code, /"X-Undivided-Token"/);
   assert.doesNotMatch(code, /stream\?[^`"']*token|token=/i, "no token in a URL");
 });
 
@@ -2361,7 +2361,7 @@ test("the list of live sessions is kept current while a session is open, quietly
   assert.equal(store.meta.get().sessions[0].phase, "waiting");
   down = true;
   await tick();
-  assert.equal(store.meta.get().error, null, "a refresh that fails says nothing in the banner (the session's own connection says when cairn is gone)");
+  assert.equal(store.meta.get().error, null, "a refresh that fails says nothing in the banner (the session's own connection says when Undivided is gone)");
   assert.equal(store.meta.get().sessions[0].phase, "waiting", "and the last list stays");
   stop();
   assert.equal(timers.filter((x) => x.fn).length, 0);

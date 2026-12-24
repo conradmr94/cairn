@@ -7,7 +7,7 @@
 // an SDK double holds the recorded transcripts and answers rename and fork the way the SDK was seen to.
 // Nothing here starts the SDK or a real Claude Code.
 //
-// A fork "at" a prompt holds everything before that prompt (the SDK's cut is inclusive, so cairn cuts at the message before it).
+// A fork "at" a prompt holds everything before that prompt (the SDK's cut is inclusive, so Undivided cuts at the message before it).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -136,9 +136,9 @@ async function rigOver(t, adapter, extra) {
   t.after(() => srv.close());
   const origin = `http://127.0.0.1:${srv.port}`;
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token, "the served page carries the token");
-  const auth = { "X-Cairn-Token": token, Origin: origin };
+  const auth = { "X-Undivided-Token": token, Origin: origin };
   const rig = {
     srv,
     port: srv.port,
@@ -199,7 +199,7 @@ async function recordedRig(t, { stream, sessions = [S1, S2], rewinds = true, que
   return rig;
 }
 
-/** Opens a recorded session in cairn (a resume of it: its state is the history's) and returns its id. */
+/** Opens a recorded session in Undivided (a resume of it: its state is the history's) and returns its id. */
 async function openRecorded(rig, sessionId) {
   const r = await rig.post("/api/sessions", { resume: sessionId });
   assert.equal(r.status, 200, r.body);
@@ -255,7 +255,7 @@ function without(state, { forkedFrom = false, rewound = false } = {}) {
 // ---- T1 -----------------------------------------------------------------------------------------
 
 test("a session is renamed", async (t) => {
-  await t.test("the title is cleaned and refused by cairn before the SDK is asked", async (t) => {
+  await t.test("the title is cleaned and refused by Undivided before the SDK is asked", async (t) => {
     const rig = await fakeRig(t);
     const live = await newFakeSession(rig, ["hello there"]);
     assert.equal(live.state.title, "hello there", "until it is renamed, the title is the first prompt");
@@ -304,7 +304,7 @@ test("a session is renamed", async (t) => {
     assert.equal((await rig.post("/api/past/not-an-id/title", { title: "x" })).status, 400, "an id of the wrong shape");
     assert.equal(rig.spy.calls.filter((c) => c.name === "renameSession").length, 1, "only the good one reached the adapter");
 
-    // A past session that cairn has open is renamed through the session cairn holds: another writer would lose it.
+    // A past session that Undivided has open is renamed through the session Undivided holds: another writer would lose it.
     const open = await rig.post("/api/sessions", { resume: past.sessionId });
     assert.equal(open.status, 200, open.body);
     const before = rig.spy.calls.length;
@@ -337,7 +337,7 @@ test("a session is renamed", async (t) => {
     assert.equal(rig.queryLog()[0].renameSession.length, 1);
   });
 
-  await t.test("the SDK can throw after the title was written: cairn reads the stored title and reports that", async (t) => {
+  await t.test("the SDK can throw after the title was written: Undivided reads the stored title and reports that", async (t) => {
     const rig = await recordedRig(t, { queryOptions: { renameThrows: true } });
     const id = (await rig.post("/api/sessions", { cwd: rig.cwd })).json.id;
     const live = rig.live(id);
@@ -412,7 +412,7 @@ test("a fork leaves the original alone", async (t) => {
     assert.deepEqual(await rig.spy.adapter.history(sessionId), historyBefore, "the original's history is as it was");
     assert.equal(JSON.stringify(live.state.items), itemsBefore, "and so is its state");
     assert.equal(live.ended, false, "it is still open");
-    assert.equal(rig.spy.names().filter((n) => n === "send").length, sends, "cairn sent no prompt of its own, to either");
+    assert.equal(rig.spy.names().filter((n) => n === "send").length, sends, "Undivided sent no prompt of its own, to either");
     assert.ok(!rig.spy.names().includes("answer"), "and answered nothing");
 
     // The original can go on, and the fork is not part of it.
@@ -537,7 +537,7 @@ test("a rewind says what it will change, then does it", async (t) => {
 
     const again = await rig.get(`/api/sessions/${live.id}/rewind?to=${p2}`);
     assert.deepEqual(again.json.files, [], "nothing is left to change");
-    assert.equal(rig.spy.names().filter((n) => n === "send").length, sends, "cairn sent no prompt of its own");
+    assert.equal(rig.spy.names().filter((n) => n === "send").length, sends, "Undivided sent no prompt of its own");
   });
 
   await t.test("with the fake: files and conversation together restore first, then fork before the prompt; the original stays open", async (t) => {
@@ -617,7 +617,7 @@ test("a rewind says what it will change, then does it", async (t) => {
     assert.deepEqual(rig.queryLog()[0].rewindFiles[0], { id: S2_PROMPTS[1], options: { dryRun: true } });
     assert.equal(rig.queryLog()[0].sent.length, 0, "no prompt was sent");
     const options = rig.query.calls[0].options;
-    assert.equal(options.enableFileCheckpointing, true, "every query cairn starts or resumes has file checkpointing on (decision D2a)");
+    assert.equal(options.enableFileCheckpointing, true, "every query Undivided starts or resumes has file checkpointing on (decision D2a)");
     assert.equal(options.resume, S2.id);
 
     const done = await rig.post(`/api/sessions/${id}/rewind`, { to: S2_PROMPTS[1], files: true, conversation: false, expect: ["a.txt", "b.txt", "notes.txt", "c.txt"] });
@@ -696,13 +696,13 @@ test("the routes refuse what they should", async (t) => {
         const label = `${route[0]} ${route[1]}`;
         const noToken = await send(rig, route, { Origin: rig.origin });
         assert.equal(noToken.status, 403, `${label}: no token`);
-        const wrongToken = await send(rig, route, { Origin: rig.origin, "X-Cairn-Token": "x".repeat(43) });
+        const wrongToken = await send(rig, route, { Origin: rig.origin, "X-Undivided-Token": "x".repeat(43) });
         assert.equal(wrongToken.status, 403, `${label}: wrong token`);
-        const foreign = await send(rig, route, { Origin: "http://evil.example", "X-Cairn-Token": rig.token });
+        const foreign = await send(rig, route, { Origin: "http://evil.example", "X-Undivided-Token": rig.token });
         assert.equal(foreign.status, 403, `${label}: foreign Origin`);
-        const badHost = await send(rig, route, { Origin: rig.origin, "X-Cairn-Token": rig.token, Host: "evil.example" });
+        const badHost = await send(rig, route, { Origin: rig.origin, "X-Undivided-Token": rig.token, Host: "evil.example" });
         assert.equal(badHost.status, 403, `${label}: foreign Host`);
-        if (route[0] === "POST") assert.equal((await send(rig, route, { "X-Cairn-Token": rig.token })).status, 403, `${label}: POST without an Origin`);
+        if (route[0] === "POST") assert.equal((await send(rig, route, { "X-Undivided-Token": rig.token })).status, 403, `${label}: POST without an Origin`);
         else assert.equal((await send(rig, route, { ...rig.auth, "Sec-Fetch-Site": "cross-site" })).status, 403, `${label}: a cross-site GET`);
       });
     }
@@ -786,8 +786,8 @@ test("the routes refuse what they should", async (t) => {
       t.after(() => srv.close());
       const origin = `http://127.0.0.1:${srv.port}`;
       const page = await call(srv.port, "GET", "/");
-      const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)[1];
-      const auth = { "X-Cairn-Token": token, Origin: origin };
+      const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)[1];
+      const auth = { "X-Undivided-Token": token, Origin: origin };
       return { spy, cwd, srv, post: (p, json) => call(srv.port, "POST", p, { headers: auth, json }) };
     })();
     const id = (await tight.post("/api/sessions", { cwd: tight.cwd })).json.id;
@@ -1157,7 +1157,7 @@ test("a rewind waits for a background task or a subagent, and for any other act"
 });
 
 test("a fork is refused before anything is written", async (t) => {
-  await t.test("a mode cairn would not open is refused, for a live session and a past one", async (t) => {
+  await t.test("a mode Undivided would not open is refused, for a live session and a past one", async (t) => {
     const rig = await fakeRig(t);
     const live = await newFakeSession(rig, ["one", "two"]);
     const past = (await rig.get("/api/past")).json.find((p) => p.liveId === null);

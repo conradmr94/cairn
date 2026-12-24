@@ -64,7 +64,7 @@
 // - Every `prompt` event typed by the user (not one read from the queue mid-turn, and not a task notification) carries a
 //   `promptId` (fake-prompt-N): the id a fork or a rewind names. A past session's prompts have them too.
 // - The fake keeps what each session said (its durable events: prompts, replies, steps, ends of turns), so history(sessionId) works
-//   for a session that is open or was forked, and listSessions() lists it (after its first prompt, startedIn "cairn"). An entry
+//   for a session that is open or was forked, and listSessions() lists it (after its first prompt, startedIn "undivided"). An entry
 //   carries `customTitle` once it was renamed or is a fork ("<title> (fork)").
 // - adapter.renameSession(id, title), adapter.forkPoint(id, promptId) -> { messageId }, adapter.forkSession(id, { upToMessageId, title })
 //   -> { sessionId }, and session.rename(title) (a `title` event), session.rewindFiles(promptId, { dryRun }) as claude.js has them.
@@ -91,7 +91,7 @@
 //   and a prompt gets a promptId. history(sessionId) gives them from then on and listSessions() moves its `updatedAt`.
 // - adapter.branchElsewhere(sessionId, keep, events) keeps the first `keep` events of the transcript and appends `events` instead of
 //   the rest, as a second writer that branched the chain does: what history() returned before is no longer a prefix of what it returns.
-// None of these is something cairn's code can call: they are for a test or a hand-driven demo.
+// None of these is something Undivided's code can call: they are for a test or a hand-driven demo.
 //
 // Behaviour worth knowing when driving it by hand:
 // - interrupt() ends the turn at once with `turn_end { ok: false, stopped: true }`; a pending request is closed.
@@ -108,7 +108,7 @@
 //   past sessions newest first as [{ sessionId, cwd, title, updatedAt, startedIn }], history(sessionId)
 //   gives one's SessionEvents (reducing them gives a finished session), and open({ cwd, resume }) opens
 //   it. By default there are three (see fakePast): two folders, one started in a terminal and one in
-//   cairn, one with a subagent, one with a thinking block and a failed step. The folders are real ones
+//   Undivided, one with a subagent, one with a thinking block and a failed step. The folders are real ones
 //   on this machine (this process's working folder and the temp folder), so a resume's folder check
 //   passes. createAdapter({ past: [{ sessionId, cwd, title, updatedAt, startedIn, events }] }) replaces them.
 // - Like the Claude adapter, bypass mode is refused. Modes: default, acceptEdits, plan.
@@ -242,14 +242,14 @@ export function fakePast({ cwd = process.cwd(), tmp = os.tmpdir() } = {}) {
   c.add("turn_end", { ok: true });
 
   return [
-    { sessionId: b.events[0].sessionId, cwd: tmp, title: "Count the files", updatedAt: b.events.at(-1).ts, startedIn: "cairn", events: b.events },
+    { sessionId: b.events[0].sessionId, cwd: tmp, title: "Count the files", updatedAt: b.events.at(-1).ts, startedIn: "undivided", events: b.events },
     { sessionId: a.events[0].sessionId, cwd, title: "Tidy the README", updatedAt: a.events.at(-1).ts, startedIn: "terminal", events: a.events },
     { sessionId: c.events[0].sessionId, cwd, title: "Explain the build script", updatedAt: c.events.at(-1).ts, startedIn: "terminal", events: c.events },
   ];
 }
 
 function checkMode(mode) {
-  if (/bypass/i.test(String(mode))) throw new Error("cairn never starts or switches a session into bypass mode");
+  if (/bypass/i.test(String(mode))) throw new Error("Undivided never starts or switches a session into bypass mode");
   if (!MODES.includes(mode)) throw new Error(`unsupported mode: ${mode}`);
 }
 
@@ -288,7 +288,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
     if (r) return r;
     const p = past.find((x) => x.sessionId === sessionId);
     if (p) r = { sessionId, cwd: p.cwd, entries: p.events.map((event) => ({ mid: newMessageId(), event: structuredClone(event) })), customTitle: p.customTitle ?? null, startedIn: p.startedIn ?? null };
-    else if (cwd) r = { sessionId, cwd, entries: [{ mid: newMessageId(), event: { sessionId, agentId: null, parentAgentId: null, ts: new Date().toISOString(), kind: "session", ...(model ? { model } : {}) } }], customTitle: null, startedIn: "cairn" };
+    else if (cwd) r = { sessionId, cwd, entries: [{ mid: newMessageId(), event: { sessionId, agentId: null, parentAgentId: null, ts: new Date().toISOString(), kind: "session", ...(model ? { model } : {}) } }], customTitle: null, startedIn: "undivided" };
     else return null;
     records.set(sessionId, r);
     return r;
@@ -398,7 +398,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       }
       return { mid: newMessageId(), event: e };
     });
-    records.set(id, { sessionId: id, cwd: r.cwd, entries: copy, customTitle: title ?? `${titleOf(r)} (fork)`, startedIn: "cairn" });
+    records.set(id, { sessionId: id, cwd: r.cwd, entries: copy, customTitle: title ?? `${titleOf(r)} (fork)`, startedIn: "undivided" });
     return { sessionId: id };
   }
 

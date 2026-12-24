@@ -105,7 +105,7 @@ export function insertAtCursor(text, cursor, piece) {
 }
 
 /** Why a dropped folder is not attached. */
-export const folderWhy = (name) => `"${displayName(name) || "This item"}" is a folder. cairn takes files, not folders: drop the files themselves.`;
+export const folderWhy = (name) => `"${displayName(name) || "This item"}" is a folder. Undivided takes files, not folders: drop the files themselves.`;
 
 /**
  * Whether `candidate` ({ name, mediaType, bytes }) may join the images already attached (`current`, each with `bytes`).
@@ -114,7 +114,7 @@ export const folderWhy = (name) => `"${displayName(name) || "This item"}" is a f
  */
 export function checkAttach(current, candidate) {
   const name = `"${displayName(candidate.name) || "this file"}"`;
-  if (!IMAGE_TYPES.includes(candidate.mediaType)) return { ok: false, why: `${name} is not an image cairn can send (${typeWords(candidate.mediaType)}). Use PNG, JPEG, GIF or WebP.` };
+  if (!IMAGE_TYPES.includes(candidate.mediaType)) return { ok: false, why: `${name} is not an image Undivided can send (${typeWords(candidate.mediaType)}). Use PNG, JPEG, GIF or WebP.` };
   if (!(candidate.bytes > 0)) return { ok: false, why: `${name} is empty.` };
   if (base64Size(candidate.bytes) > MAX_IMAGE_BASE64) {
     return { ok: false, why: `${name} is ${sizeWords(candidate.bytes)}. One image can be at most ${sizeWords(MAX_RAW)} (${sizeWords(MAX_IMAGE_BASE64)} once it is prepared for sending).` };
@@ -262,7 +262,7 @@ export function moveIndex(index, count, direction) {
 
 // ---- slash commands (F8) -----------------------------------------------------------------------------------------
 
-/** The commands to offer: the session's own list when it is known, else the adapter's. Never one cairn made up. */
+/** The commands to offer: the session's own list when it is known, else the adapter's. Never one Undivided made up. */
 export function commandList(meta) {
   if (Array.isArray(meta?.sessionCommands)) return meta.sessionCommands;
   if (Array.isArray(meta?.capabilities?.commands)) return meta.capabilities.commands;

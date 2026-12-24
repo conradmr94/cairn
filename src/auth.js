@@ -1,4 +1,4 @@
-// The login password for LAN mode: set by `cairn password`, kept as a salted scrypt hash in ~/.cairn/auth.json (never the
+// The login password for LAN mode: set by `undivided password`, kept as a salted scrypt hash in ~/.undivided/auth.json (never the
 // password itself), and checked by the server with verifyPassword.
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -9,7 +9,7 @@ export const MIN_PASSWORD_LENGTH = 8;
 // scrypt cost: N=2^15 takes tens of ms and 32 MiB, fine for a login. Stored in the record, so it can be raised later.
 const SCRYPT = { N: 32768, r: 8, p: 1, keylen: 64, saltBytes: 16 };
 
-export const authPath = () => path.join(os.homedir(), ".cairn", "auth.json");
+export const authPath = () => path.join(os.homedir(), ".undivided", "auth.json");
 
 const scrypt = (password, salt, o) =>
   new Promise((resolve, reject) => {
@@ -57,7 +57,16 @@ export async function verifyPassword(password, record) {
 /** The stored record, or null when no password is set (or the file is unreadable or not a record this version can check). */
 export function readPasswordRecord(file = authPath()) {
   try {
-    const rec = JSON.parse(fs.readFileSync(file, "utf8"));
+    return recordFrom(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** The record that `text` (what an auth.json holds) is, or null when it is not one this version can check. */
+export function recordFrom(text) {
+  try {
+    const rec = JSON.parse(text);
     return parseRecord(rec) ? rec : null;
   } catch {
     return null;
@@ -138,23 +147,23 @@ export function readSecret(prompt, input = process.stdin, output = process.stder
   });
 }
 
-/** `cairn password`: asks for the password (twice on a terminal) and stores it. Returns the exit code. */
+/** `undivided password`: asks for the password (twice on a terminal) and stores it. Returns the exit code. */
 export async function passwordCommand(input = process.stdin, out = process.stdout, err = process.stderr) {
   const first = await readSecret("New password: ", input, err);
-  if (first === null || first === "") { err.write("cairn: no password given, nothing changed\n"); return 1; }
-  if (first.includes("\0")) { err.write("cairn: the password cannot contain a NUL character, nothing changed\n"); return 1; }
-  if (first.length < MIN_PASSWORD_LENGTH) { err.write(`cairn: the password must be at least ${MIN_PASSWORD_LENGTH} characters, nothing changed\n`); return 1; }
+  if (first === null || first === "") { err.write("Undivided: no password given, nothing changed\n"); return 1; }
+  if (first.includes("\0")) { err.write("Undivided: the password cannot contain a NUL character, nothing changed\n"); return 1; }
+  if (first.length < MIN_PASSWORD_LENGTH) { err.write(`Undivided: the password must be at least ${MIN_PASSWORD_LENGTH} characters, nothing changed\n`); return 1; }
   if (input.isTTY) {
     const again = await readSecret("Again: ", input, err);
-    if (again === null) { err.write("cairn: cancelled, nothing changed\n"); return 1; }
-    if (again !== first) { err.write("cairn: the two passwords differ, nothing changed\n"); return 1; }
+    if (again === null) { err.write("Undivided: cancelled, nothing changed\n"); return 1; }
+    if (again !== first) { err.write("Undivided: the two passwords differ, nothing changed\n"); return 1; }
   }
   try {
     await setPassword(first);
   } catch (e) {
-    err.write(`cairn: could not save the password to ${authPath()}: ${e.message}, nothing changed\n`);
+    err.write(`Undivided: could not save the password to ${authPath()}: ${e.message}, nothing changed\n`);
     return 1;
   }
-  out.write(`cairn: password saved to ${authPath()}\n`);
+  out.write(`Undivided: password saved to ${authPath()}\n`);
   return 0;
 }

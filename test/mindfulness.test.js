@@ -1,4 +1,4 @@
-// Mindfulness, the second theme (web/mindfulness/).
+// Mindfulness, the page (web/mindfulness/).
 //
 //   T10  the orb: only for a request waiting elsewhere
 //   T11  text is readable: every text colour the stylesheet names, light and dark, at least 7 to 1 against its surface
@@ -57,7 +57,7 @@ async function mindful(t, { search = "", sessions = [], past = [], states = {}, 
   const page = loadPage(html);
   const doc = page.document;
   const meta = doc.createElement("meta");
-  meta.setAttribute("name", "cairn-token");
+  meta.setAttribute("name", "undivided-token");
   meta.setAttribute("content", TOKEN);
   doc.head.append(meta);
   page.install();
@@ -115,9 +115,9 @@ async function mindful(t, { search = "", sessions = [], past = [], states = {}, 
     }
   }
   const win = { _l: {}, addEventListener(type, fn) { (this._l[type] ??= []).push(fn); }, removeEventListener() {} };
-  const loc = { search, pathname: "/t/mindfulness/" };
+  const loc = { search, pathname: "/" };
   const go = (_s, _t, href) => {
-    const u = new URL(href, "http://cairn.test/t/mindfulness/");
+    const u = new URL(href, "http://undivided.test/");
     loc.search = u.search;
     loc.pathname = u.pathname;
   };
@@ -767,6 +767,24 @@ test("the note and the controls open over the head and the column only, never ov
   assert.deepEqual(w.changes(), [], "opening them answered nothing");
 });
 
+test("on a phone every button of the session's head is inside the window", () => {
+  const css = noComments(fs.readFileSync(CSS_FILE, "utf8"));
+  const phone = blockAfter(css, css.search(/@media\s*\(max-width:\s*30rem\)/));
+  const side = blockAfter(css, css.search(/@media\s*\(max-width:\s*40rem\)/));
+  const rem = (re, from = phone) => {
+    const m = re.exec(from);
+    assert.ok(m, `${re}`);
+    return parseFloat(m[1]);
+  };
+  assert.match(phone, /\.head \.full-toggle \{ display: none; \}/);
+  const head = /<header class="head">[^]*?<\/header>/.exec(fs.readFileSync(path.join(THEME, "index.html"), "utf8"))[0];
+  const buttons = [...head.matchAll(/<button [^>]*class="([^"]*)"/g)].map((m) => m[1]).filter((c) => !c.includes("full-toggle"));
+  assert.ok(buttons.length >= 6 && buttons.every((c) => c.includes("round")), buttons.join(" | "));
+  // Back, name, state (a dot), the panels' group and the controls, with a gap between each; the name may shrink to nothing.
+  const wide = buttons.length * rem(/\.head \.round \{ width: ([\d.]+)rem/) + 2 * rem(/--side: ([\d.]+)rem/, side) + 4 * rem(/\.head \{ gap: ([\d.]+)rem/) + 0.5 + rem(/\.panel-buttons \{ gap: 0; padding-right: ([\d.]+)rem; margin-right: 0;/);
+  assert.ok(wide * 16 + 1 <= 320, `${wide * 16 + 1}px of a 320px window`);
+});
+
 test("a project whose sessions record no folder is listed, and goes in", async (t) => {
   const NOFOLDER = "ffffffff-0000-4000-8000-000000000009";
   const w = await mindful(t, {
@@ -965,8 +983,8 @@ test("text size and density: kept, set before the first paint, and every choice 
 
 test("scratch and temporary folders are told apart from projects", async () => {
   const { isAside } = await import(pathToFileURL(path.join(THEME, "words.js")).href);
-  for (const cwd of ["/tmp/x", "/private/tmp/claude-501/s/1/scratchpad/e10", "/private/var/folders/ab/cd/T/cairn-smoke-1", "/Users/someone/Library/Application Support/Claude/scratch-workspaces/a/b/scratch-2026-10-20-b9da27"]) assert.equal(isAside(cwd), true, cwd);
-  for (const cwd of ["/Users/someone/Projects/cairn", "/Users/someone/tmp-notes", "/srv/tmp/app", null, undefined, ""]) assert.equal(isAside(cwd), false, String(cwd));
+  for (const cwd of ["/tmp/x", "/private/tmp/claude-501/s/1/scratchpad/e10", "/private/var/folders/ab/cd/T/undivided-smoke-1", "/Users/someone/.undivided/scratch/scratch-2026-12-24-a1b2c3", "/home/someone/.undivided/scratch", "/Users/someone/Library/Application Support/Claude/scratch-workspaces/a/b/scratch-2026-10-20-b9da27"]) assert.equal(isAside(cwd), true, cwd);
+  for (const cwd of ["/Users/someone/Projects/undivided", "/Users/someone/.undivided", "/Users/someone/undivided/scratch/x", "/Users/someone/.undivided/scratches", "/Users/someone/tmp-notes", "/srv/tmp/app", null, undefined, ""]) assert.equal(isAside(cwd), false, String(cwd));
 });
 
 test("a repository's worktrees are gathered under the repository, the session that waits first", async () => {

@@ -6,13 +6,13 @@
 // "Held elsewhere" has three answers and they are three different things, never merged:
 //   true     another program has the session open (with, when it says, what it is doing: working, waiting for an answer, idle)
 //   false    nobody else has it open
-//   not given (null or absent)   cairn does not know; it does not guess either way
+//   not given (null or absent)   Undivided does not know; it does not guess either way
 import { displayName } from "./composer.js";
 
 /** What the other program's status means, in words. */
 const STATUS = { busy: "it is working", waiting: "it is waiting for an answer", idle: "it is idle" };
 
-/** The status in words ("it is working"), or "" when there is none or it is not one cairn knows. */
+/** The status in words ("it is working"), or "" when there is none or it is not one Undivided knows. */
 export function statusWords(status) {
   return typeof status === "string" && Object.hasOwn(STATUS, status) ? STATUS[status] : "";
 }
@@ -47,7 +47,7 @@ export function heldWords(entry) {
 }
 
 /** The sentence a watched session's screen starts with, and always says: used when the server's own words did not arrive. */
-export const WATCH_FALLBACK = "This session is running in another program. cairn is only watching it, so it cannot be driven from here: nothing can be sent to it, answered, stopped, renamed, forked or rewound.";
+export const WATCH_FALLBACK = "This session is running in another program. Undivided is only watching it, so it cannot be driven from here: nothing can be sent to it, answered, stopped, renamed, forked or rewound.";
 
 /** Said when the watch ended and the session is shown as it was last read. */
 export const WATCH_OVER = "The watch has ended. What is shown is what was last read.";
@@ -130,11 +130,11 @@ export function heldQuestion({ title = "", status = null, serverWords = "" } = {
 }
 
 /**
- * Whether a held resume may still go ahead at the press: cairn must not have opened that session itself in the meantime (then the
- * question is out of date: it is the session cairn has open that should be gone to).
+ * Whether a held resume may still go ahead at the press: Undivided must not have opened that session itself in the meantime (then the
+ * question is out of date: it is the session Undivided has open that should be gone to).
  */
 export function mayResumeHeld({ open = false } = {}) {
-  if (open) return { ok: false, why: "cairn has that session open now, so there is nothing to resume. Go to it from the list." };
+  if (open) return { ok: false, why: "Undivided has that session open now, so there is nothing to resume. Go to it from the list." };
   return { ok: true, why: null };
 }
 

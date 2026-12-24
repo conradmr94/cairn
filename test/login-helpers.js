@@ -9,16 +9,16 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tempRoot, waitFor } from "./helpers.js";
 
-export const BIN = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), "cairn-next.js");
+export const BIN = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), "undivided.js");
 export const LAN = "192.168.1.20";
 export const PASSWORD = "correct horse 7";
-export const TOKEN_META = /name="cairn-token"/;
+export const TOKEN_META = /name="undivided-token"/;
 
 /** Kills the background servers whose pids are noted in a run's state folder. */
 function reap(dir) {
   const state = path.join(dir, "state");
   let notes = [];
-  try { notes = fs.readdirSync(state).filter((f) => /^cairn-\d+\.json$/.test(f)); } catch { /* no state folder */ }
+  try { notes = fs.readdirSync(state).filter((f) => /^undivided-\d+\.json$/.test(f)); } catch { /* no state folder */ }
   for (const f of notes) {
     try { process.kill(JSON.parse(fs.readFileSync(path.join(state, f), "utf8")).pid, "SIGKILL"); } catch { /* gone */ }
   }
@@ -35,23 +35,23 @@ export function tempDir(t) {
 export function env(dir) {
   const home = path.join(dir, "home");
   fs.mkdirSync(home, { recursive: true });
-  const e = { ...process.env, HOME: home, USERPROFILE: home, CAIRN_STATE_DIR: path.join(dir, "state") };
+  const e = { ...process.env, HOME: home, USERPROFILE: home, UNDIVIDED_STATE_DIR: path.join(dir, "state") };
   // A tiny base delay, so tests that send many wrong passwords are not locked out for long; limiter tests set their own.
-  e.CAIRN_LOGIN_DELAY_MS ??= "1";
+  e.UNDIVIDED_LOGIN_DELAY_MS ??= "1";
   delete e.HOMEDRIVE;
   delete e.HOMEPATH;
   return e;
 }
 
-/** `cairn password` with the password piped in. */
+/** `undivided password` with the password piped in. */
 export function setPassword(dir, pw) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [BIN, "password"], { env: env(dir), stdio: ["pipe", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
-    const timer = setTimeout(() => { child.kill(); reject(new Error("cairn password did not exit")); }, 20000);
-    child.on("close", (code) => { clearTimeout(timer); code === 0 ? resolve() : reject(new Error(`cairn password failed: ${out}`)); });
+    const timer = setTimeout(() => { child.kill(); reject(new Error("undivided password did not exit")); }, 20000);
+    child.on("close", (code) => { clearTimeout(timer); code === 0 ? resolve() : reject(new Error(`undivided password failed: ${out}`)); });
     child.stdin.on("error", () => {});
     child.stdin.end(`${pw}\n`);
   });
@@ -79,7 +79,7 @@ export async function listening(r) {
   return portOf(r.out);
 }
 
-/** Starts cairn on 0.0.0.0 (password set first unless `password` is null) and waits for its address. */
+/** Starts Undivided on 0.0.0.0 (password set first unless `password` is null) and waits for its address. */
 export async function startLan(t, { dir = tempDir(t), port = 0, password = PASSWORD, extra = [] } = {}) {
   if (password !== null) await setPassword(dir, password);
   const r = run(t, dir, ["--host", "0.0.0.0", ...extra, "--port", String(port)]);
@@ -138,9 +138,9 @@ export async function login(port, hostName = LAN, password = PASSWORD) {
 export async function member(port, cookie, hostName = LAN) {
   const page = await call(port, "GET", "/", { hostName, cookie: cookie.pair });
   assert.equal(page.status, 200, `the page loads once signed in: ${page.status} ${page.body.slice(0, 200)}`);
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token, "the page carries the token");
-  const headers = { "X-Cairn-Token": token };
+  const headers = { "X-Undivided-Token": token };
   return {
     token,
     get: (p) => call(port, "GET", p, { hostName, cookie: cookie.pair, headers }),

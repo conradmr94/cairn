@@ -7,26 +7,43 @@
 // face is fetched only when text asks for it, and while it is missing (or if the file is not there) the system face stands in.
 (function () {
   var FACES = ["reading", "system", "dyslexia"];
-  var KEY = "cairn.mindfulness.typeface";
+  var KEY = "undivided.typeface";
   var face = "reading";
-  try {
-    var saved = window.localStorage && window.localStorage.getItem(KEY);
-    if (FACES.indexOf(saved) >= 0) face = saved;
-  } catch (e) {
-    // Storage refused (a private window): the default face.
-  }
+  var saved = kept(KEY);
+  if (FACES.indexOf(saved) >= 0) face = saved;
   document.documentElement.setAttribute("data-face", face);
 
   // Text size and density (size.js), the same way: set before the first paint, so the page never jumps. The names must stay the
   // same as in size.js (a test holds them).
-  var SETS = [["size", "cairn.mindfulness.size", ["small", "medium", "large", "larger"]], ["width", "cairn.mindfulness.width", ["narrow", "medium", "wide", "full"]], ["density", "cairn.mindfulness.density", ["compact", "comfortable", "spacious"]]];
+  var SETS = [["size", "undivided.size", ["small", "medium", "large", "larger"]], ["width", "undivided.width", ["narrow", "medium", "wide", "full"]], ["density", "undivided.density", ["compact", "comfortable", "spacious"]]];
   for (var s = 0; s < SETS.length; s++) {
+    var v = kept(SETS[s][1]);
+    if (SETS[s][2].indexOf(v) >= 0) document.documentElement.setAttribute("data-" + SETS[s][0], v);
+  }
+
+  // The width of the panel beside the conversation (grip.js) is only brought over here: grip.js reads it when the page is built.
+  kept("undivided.side");
+
+  // What is kept under `key`, or null. A setting kept under the name Undivided had before (cairn.mindfulness.*) is brought over once: it is
+  // used when there is none under its own name, written there, and the old one is removed, so that a setting put back to its default later
+  // stays so. Storage refused (a private window): null, the default; if only the writing is refused, the old one is used and stays.
+  function kept(key) {
+    var value = null;
     try {
-      var v = window.localStorage && window.localStorage.getItem(SETS[s][1]);
-      if (SETS[s][2].indexOf(v) >= 0) document.documentElement.setAttribute("data-" + SETS[s][0], v);
+      var store = window.localStorage;
+      var before = key.replace("undivided.", "cairn.mindfulness.");
+      value = store.getItem(key);
+      var old = store.getItem(before);
+      if (old === null || old === undefined) return value;
+      if (value === null) {
+        value = old;
+        store.setItem(key, old);
+      }
+      store.removeItem(before);
     } catch (e) {
-      // Storage refused: the default.
+      // what was read so far stands
     }
+    return value;
   }
 
   if (typeof FontFace !== "function" || !document.fonts) return;

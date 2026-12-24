@@ -22,7 +22,7 @@ const STATUS = {
   unmerged: "Unmerged (a conflict)",
 };
 
-/** A file's status as a word. A status cairn does not know is shown as sent, never guessed. */
+/** A file's status as a word. A status Undivided does not know is shown as sent, never guessed. */
 export function statusLabel(file) {
   const base = Object.hasOwn(STATUS, file?.status) ? STATUS[file.status] : displayName(String(file?.status ?? "Changed"));
   if (file?.status === "added" && file.untracked === true) return "New (not tracked by git)";

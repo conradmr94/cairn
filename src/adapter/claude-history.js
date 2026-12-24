@@ -1,6 +1,6 @@
 // A past session's messages -> SessionEvents. The Claude adapter's `history()` is this over what the
 // SDK's own readers return (getSessionMessages, listSubagents, getSubagentMessages), so there is no
-// transcript reader of cairn's own. No SDK import, no I/O of its
+// transcript reader of Undivided's own. No SDK import, no I/O of its
 // own: the readers are passed in. Reading only: nothing here writes to a transcript.
 //
 //   historyEvents({ sessionId, sdk }) -> Promise<SessionEvent[]>

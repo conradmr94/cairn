@@ -36,9 +36,9 @@ async function start(t, adapter) {
   const srv = await startSessionServer({ adapter, port: 0, host: "127.0.0.1" });
   t.after(() => srv.close());
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token, "the page carries the token");
-  const auth = { "X-Cairn-Token": token, Origin: `http://127.0.0.1:${srv.port}` };
+  const auth = { "X-Undivided-Token": token, Origin: `http://127.0.0.1:${srv.port}` };
   const rows = async () => (await call(srv.port, "GET", "/api/sessions", { headers: auth })).json;
   return { srv, auth, rows, cwd: tempRoot(t), post: (p, json) => call(srv.port, "POST", p, { headers: auth, json }) };
 }

@@ -56,9 +56,9 @@ async function rigIn(t, cwd) {
   t.after(() => srv.close());
   const origin = `http://127.0.0.1:${srv.port}`;
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token, "the served page carries the token");
-  const auth = { "X-Cairn-Token": token, Origin: origin };
+  const auth = { "X-Undivided-Token": token, Origin: origin };
   const made = await new Promise((resolve, reject) => {
     const data = JSON.stringify({ cwd });
     const req = http.request({ host: "127.0.0.1", port: srv.port, method: "POST", path: "/api/sessions", headers: { ...auth, "Content-Type": "application/json", "Content-Length": Buffer.byteLength(data) } }, (res) => {
@@ -334,7 +334,7 @@ test("the file routes are guarded like every other route", async (t) => {
     const without = await rig.get(url, { Origin: rig.origin });
     assert.equal(without.status, 403, `${url} without the token`);
     assert.doesNotMatch(without.body, /a\.txt|PNG/, "and says nothing of the folder");
-    assert.equal((await rig.get(url, { "X-Cairn-Token": "wrong", Origin: rig.origin })).status, 403, `${url} with a wrong token`);
+    assert.equal((await rig.get(url, { "X-Undivided-Token": "wrong", Origin: rig.origin })).status, 403, `${url} with a wrong token`);
     assert.equal((await rig.get(url, { ...rig.auth, Origin: "http://evil.example" })).status, 403, `${url} from a foreign origin`);
     assert.equal((await rig.get(url, { ...rig.auth, Host: "evil.example" })).status, 403, `${url} under a foreign host`);
     assert.equal((await rig.get(url, { ...rig.auth, Host: `evil.example:${rig.port}` })).status, 403, `${url} under a rebound host`);
@@ -513,7 +513,7 @@ test("store.commands.tree and file: good answers, wrong shapes, and images only 
   const routes = new Map(); // url -> { status?, json?, type?, bytes?, throws? }
   const calls = [];
   const fakeFetch = async (url, init = {}) => {
-    calls.push({ url: String(url), token: init.headers?.["X-Cairn-Token"] ?? null });
+    calls.push({ url: String(url), token: init.headers?.["X-Undivided-Token"] ?? null });
     const r = routes.get(String(url));
     if (!r) return { ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => [], arrayBuffer: async () => new ArrayBuffer(0) };
     if (r.throws) throw new Error("network down");

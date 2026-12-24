@@ -17,9 +17,9 @@ import { PASSWORD, LAN, TOKEN_META, tempDir, setPassword, run, listening, startL
 const WRONG = "not the password";
 
 async function lan(t, delayMs = 60000) {
-  const before = process.env.CAIRN_LOGIN_DELAY_MS;
-  process.env.CAIRN_LOGIN_DELAY_MS = String(delayMs);
-  t.after(() => { if (before === undefined) delete process.env.CAIRN_LOGIN_DELAY_MS; else process.env.CAIRN_LOGIN_DELAY_MS = before; });
+  const before = process.env.UNDIVIDED_LOGIN_DELAY_MS;
+  process.env.UNDIVIDED_LOGIN_DELAY_MS = String(delayMs);
+  t.after(() => { if (before === undefined) delete process.env.UNDIVIDED_LOGIN_DELAY_MS; else process.env.UNDIVIDED_LOGIN_DELAY_MS = before; });
   return startLan(t);
 }
 
@@ -120,15 +120,15 @@ test("X6 the lock follows the address, not the Host header or a cookie", async (
   await lock(port);
   assert.equal((await right(port, { hostName: "127.0.0.1" })).status, 429, "another Host name, same address");
   assert.equal((await right(port, { hostName: "localhost" })).status, 429);
-  assert.equal((await right(port, { cookie: "cairn_session=abc" })).status, 429, "a made-up cookie changes nothing");
+  assert.equal((await right(port, { cookie: "undivided_session=abc" })).status, 429, "a made-up cookie changes nothing");
 });
 
 test("X6 a server bound to :: limits too (IPv4 clients arrive as IPv4-mapped addresses)", async (t) => {
   const dir = tempDir(t);
   await setPassword(dir, PASSWORD);
-  const before = process.env.CAIRN_LOGIN_DELAY_MS;
-  process.env.CAIRN_LOGIN_DELAY_MS = "60000";
-  t.after(() => { if (before === undefined) delete process.env.CAIRN_LOGIN_DELAY_MS; else process.env.CAIRN_LOGIN_DELAY_MS = before; });
+  const before = process.env.UNDIVIDED_LOGIN_DELAY_MS;
+  process.env.UNDIVIDED_LOGIN_DELAY_MS = "60000";
+  t.after(() => { if (before === undefined) delete process.env.UNDIVIDED_LOGIN_DELAY_MS; else process.env.UNDIVIDED_LOGIN_DELAY_MS = before; });
   const r = run(t, dir, ["--host", "::", "--port", "0"]);
   await new Promise((res) => setTimeout(res, 0));
   let port;
@@ -205,7 +205,7 @@ test("X11 a refused in-flight slot is 429 with Retry-After 1, and the client get
 });
 
 for (const value of ["0", "-5", "NaN", "Infinity", "-Infinity", "abc", "", "1e999"]) {
-  test(`X12 CAIRN_LOGIN_DELAY_MS=${JSON.stringify(value)} behaves as the default 1000 ms base`, async (t) => {
+  test(`X12 UNDIVIDED_LOGIN_DELAY_MS=${JSON.stringify(value)} behaves as the default 1000 ms base`, async (t) => {
     const { port } = await lan(t, value);
     await lock(port);
     const res = await right(port);

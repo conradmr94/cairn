@@ -218,7 +218,7 @@ test("the task list follows the agent: the adapter asks for the task tools, and 
   assert.deepEqual(o.allowedTools, ["TaskCreate", "TaskGet", "TaskList", "TaskUpdate"], "exactly the Task* tools");
   assert.equal(typeof o.canUseTool, "function", "everything else still asks");
   assert.ok(!("tools" in o) && !("disallowedTools" in o) && o.allowDangerouslySkipPermissions === undefined, "nothing else about the toolset or the permissions is set");
-  assert.deepEqual(o.systemPrompt, { type: "preset", preset: "claude_code" }, "no prompt of cairn's own");
+  assert.deepEqual(o.systemPrompt, { type: "preset", preset: "claude_code" }, "no prompt of Undivided's own");
 });
 
 // ---- T7 -----------------------------------------------------------------------------------------
@@ -275,7 +275,7 @@ test("a background task is listed and stopped: stopTask reaches the SDK once, fo
   await waitFor(() => live.state.background.some((b) => b.id === STOPPED_ID && !b.running));
   await assert.rejects(live.stopTask(STOPPED_ID), TaskEnded);
   assert.deepEqual(ctl.last().stopTask, [STOPPED_ID]);
-  assert.deepEqual(ctl.last().sent, [typedOf(turnsOf(bg)[0])], "cairn sent the one prompt it was given and nothing of its own");
+  assert.deepEqual(ctl.last().sent, [typedOf(turnsOf(bg)[0])], "Undivided sent the one prompt it was given and nothing of its own");
 });
 
 test("a background task is listed and stopped: the automatic turn after a natural end is mapped, not triggered", async (t) => {
@@ -359,7 +359,7 @@ test("context is reported and compaction is marked: the numbers are the SDK's ow
   await ctl.play(TASKS_A);
   await waitFor(() => live.state.context);
   const b = contextUsage.beforeCompact;
-  assert.deepEqual(live.state.context, { used: b.totalTokens, max: b.maxTokens, percent: b.percentage }, "as reported: no figure of cairn's own");
+  assert.deepEqual(live.state.context, { used: b.totalTokens, max: b.maxTokens, percent: b.percentage }, "as reported: no figure of Undivided's own");
   assert.deepEqual(ctl.last().contextUsage, [{ detail: "summary" }]);
 
   // A second turn, then the compaction: one reading each.
@@ -603,9 +603,9 @@ async function serve(t, fakeOpts = {}, { failStop = null } = {}) {
   const srv = await startSessionServer({ adapter, port: 0, host: "127.0.0.1" });
   t.after(() => srv.close());
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token);
-  const auth = { "X-Cairn-Token": token, Origin: srv.origin };
+  const auth = { "X-Undivided-Token": token, Origin: srv.origin };
   const post = (p, json, headers = auth) => call(srv.port, "POST", p, { headers, json });
   const created = await post("/api/sessions", { cwd: tempRoot(t) });
   assert.equal(created.status, 200, created.body);
@@ -802,7 +802,7 @@ for (const typed of ["/reset", "/new"]) {
   });
 }
 
-test("fix 2: an alias the SDK reports is spent too, not a pair written in cairn", async (t) => {
+test("fix 2: an alias the SDK reports is spent too, not a pair written in Undivided", async (t) => {
   const commands = [{ name: "clear", description: "x", argumentHint: "", aliases: ["reset", "wipe"] }, { name: "context", description: "y", argumentHint: "", aliases: [] }];
   const { ctl, live } = await claudeSession(t, "hello", { commands });
   await live.commands();
@@ -842,7 +842,7 @@ const startBackground = (ctl, id = "bgtask1") => ctl.play([
   { type: "system", subtype: "task_started", task_id: id, tool_use_id: "tu1", description: "sleep 60", task_type: "local_bash", session_id: OLD_ID, written_at: iso(1796644725497) },
 ]);
 
-test("fix 4: when the query ends, background tasks are marked ended in words that say cairn lost track", async (t) => {
+test("fix 4: when the query ends, background tasks are marked ended in words that say Undivided lost track", async (t) => {
   const { ctl, live } = await claudeSession(t, "go");
   await startBackground(ctl);
   await waitFor(() => live.state.background.some((b) => b.running));

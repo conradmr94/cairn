@@ -1,24 +1,19 @@
-// The session server: cairn's loopback HTTP API over a session service (requirements N5, N7, N11).
+// The session server: Undivided's loopback HTTP API over a session service (requirements N5, N7, N11).
 //
 //   const srv = await startSessionServer({ adapter, port?: 0, host?: "127.0.0.1", maxBodyBytes? });
 //   srv.port, srv.host, srv.origin, srv.token, srv.service, srv.close()
 //
 // Routes (JSON in and out; errors are { error: string }):
-//   GET  /                              the page of the theme the server was started with (`theme`, default "mindfulness"; the `cairn --theme`
-//                                       flag), see "Where the page comes from" below
-//   GET  /t/<name>/                     the page of a theme on the list THEMES, exactly as `/` serves its own: web/<name>/index.html with the
-//                                       token, under the same Host, Origin and CSP rules. A name that is not on the list is 404; the name is
-//                                       only ever compared with the list, never made into a path. `/t/<name>` goes to `/t/<name>/` (308,
-//                                       the query kept); nothing else is served under /t/. `?s=`, `?p=` and `?w=` are the page's own.
-//   GET  /api/hello                     { cairn: true, version, themes: [name, ...] }: nothing else, no token. It is how a second `cairn`
-//                                       command tells that the port is cairn's, and which themes (the list THEMES) that one has, so a
-//                                       `cairn --theme X` can open /t/X/ on it. Read only; the Host, Origin and cross-site rules below apply.
+//   GET  /                              the page (web/mindfulness/index.html, with the token), see "Where the page comes from" below. `?s=`,
+//                                       `?p=` and `?w=` are the page's own.
+//   GET  /api/hello                     { undivided: true, version }: nothing else, no token. It is how a second `undivided` command tells
+//                                       that the port is Undivided's. Read only; the Host, Origin and cross-site rules below apply.
 //   GET  /api/capabilities              the adapter's { modes, models, commands }. `commands` is the SDK's slash commands
 //                                       [{ name, description, argumentHint? }], less those the requirements keep in the CLI.
 //   GET  /api/commands?cwd=             { commands }: what `/` offers in a session started in that folder (user and project skills, custom
 //                                       commands and plugins included), less the commands the requirements keep in the CLI, for the
 //                                       new-session window before a session exists. `cwd` must be an absolute path of an existing folder
-//                                       (400). Needs `X-Cairn-Token` (403 without it; it names a project's own commands, and can start a
+//                                       (400). Needs `X-Undivided-Token` (403 without it; it names a project's own commands, and can start a
 //                                       Claude Code process), besides the Host, Origin and cross-site rules below. 502 when Claude Code
 //                                       cannot say. Sends no prompt, and saves nothing.
 //   GET  /api/sessions                  live sessions: [{ id, sessionId, title, cwd, phase, mode, model,
@@ -31,29 +26,29 @@
 //   GET  /api/dirs?path=&hidden=        { path, parent, home, dirs, truncated }: the names of the folders inside `path` (absolute, or
 //                                       starting with ~; the home folder when not given), sorted, at most 500; hidden ones only with
 //                                       hidden=1. For choosing where a session starts. Names only. 400 for a path that is not absolute,
-//                                       404 when there is no folder there, 403 when it cannot be read. Needs `X-Cairn-Token`.
-//   POST /api/scratch                   {} -> { cwd }: makes a new, empty folder under ~/.cairn/scratch/ for a session started
+//                                       404 when there is no folder there, 403 when it cannot be read. Needs `X-Undivided-Token`.
+//   POST /api/scratch                   {} -> { cwd }: makes a new, empty folder under ~/.undivided/scratch/ for a session started
 //                                       without a folder, and says where it is. Nothing is started.
 //   POST /api/sessions                  { resume: <session id>, mode?, model?, effort? } -> { id }
 //                                       opens a past session again. The folder is the past session's own: a `cwd`
 //                                       in the body is not read. The new session's state starts with the past one's
 //                                       history, and nothing is sent to it. 400 for an id of the wrong shape, a
 //                                       session with no folder or whose folder is gone; 404 for one the adapter does
-//                                       not list; 409 `{ error, id }` when a cairn session already has it open (`id` is
+//                                       not list; 409 `{ error, id }` when an Undivided session already has it open (`id` is
 //                                       that session; null while it is still being opened); 429 at the cap; 501 when
 //                                       the adapter cannot do past sessions. "Continue the latest" in a folder is
 //                                       a resume of the newest entry of GET /api/past with that cwd.
 //   GET  /api/past                      past sessions, every project, newest first:
 //                                       [{ sessionId, cwd, title, updatedAt, startedIn, liveId }]. `liveId` is the
-//                                       cairn session that has it open, else null. `startedIn` is where it was started
-//                                       when that is known, else null. cairn cannot tell whether a terminal is running
+//                                       Undivided session that has it open, else null. `startedIn` is where it was started
+//                                       when that is known, else null. Undivided cannot tell whether a terminal is running
 //                                       a session: a client should say so before a resume. All of them, or a page:
 //                                       ?limit=<1..1000>&offset=<0..> (400 for anything else).
 //   GET  /api/past/:id                  one past session as a full SessionState (the adapter's history folded by the
 //                                       same `reduce`); the text is never cut. Read only. Found by its id however many
 //                                       sessions there are.
 //                                       Both past routes carry every project's titles and transcripts, so they need
-//                                       `X-Cairn-Token` as a POST does (403 without), besides the rules below.
+//                                       `X-Undivided-Token` as a POST does (403 without), besides the rules below.
 //   After /clear the session has a new Claude Code session id (`state.id`, the `session` event). The new id is not a
 //   route key: GET and the stream answer 404 for it, and the id the session was opened under keeps working.
 //   GET  /api/sessions/:id/stream       server-sent events. The first frame is `event: state` with a full
@@ -73,18 +68,18 @@
 //                                       also bounds this route, so a test can make both small.
 //   POST /api/sessions/:id/drop         { name, base64 } -> { path, original }: a dropped file that is not an image (at most
 //                                       10 MiB). The file of that name and those bytes in the session's folder, relative to it
-//                                       (`original: true`), or else a copy kept under ~/.cairn/drops/ (its absolute path).
+//                                       (`original: true`), or else a copy kept under ~/.undivided/drops/ (its absolute path).
 //                                       Nothing is sent to the session: the page puts the path in the message box.
 //   POST /api/drop                      { cwd?, name, base64 } -> { path, original }: the same before a session exists (the
 //                                       new-session window); `cwd` is the folder it will start in, when one is chosen.
 //   GET  /api/files?cwd=&q=             { files, truncated }: as /api/sessions/:id/files, for a folder a session will start in.
 //   GET  /api/sessions/:id/commands     { commands }: that session's slash commands (a project's own included), as above.
-//                                       Needs `X-Cairn-Token` (403 without), as the past routes do.
+//                                       Needs `X-Undivided-Token` (403 without), as the past routes do.
 //   GET  /api/sessions/:id/files?q=     { files, truncated }: up to 50 paths relative to the session's folder whose path
 //                                       contains `q` (at most 200 characters; 400 for a `..` segment or a NUL). Names only: no
 //                                       route here returns a file's contents. git's file list or a bounded walk, links that
 //                                       lead out of the folder never listed (files.js). 404 for an unknown session or a
-//                                       folder that is gone. Needs `X-Cairn-Token`; nothing is done before that is checked,
+//                                       folder that is gone. Needs `X-Undivided-Token`; nothing is done before that is checked,
 //                                       and it never reaches the adapter session.
 //   POST /api/sessions/:id/interrupt    {}
 //   POST /api/sessions/:id/stop-task    { taskId }: stops a background task. Only a task the session itself reported
@@ -110,9 +105,9 @@
 // prompt or answers a request.
 //   POST /api/sessions/:id/title        { title } -> { title }: renames a live session through its own query. The title is
 //                                       trimmed and must be 1 to 200 characters on one line (400 in words otherwise). The answer
-//                                       is the title as stored (the SDK can fail after it wrote it; cairn reads it back). 502 when
+//                                       is the title as stored (the SDK can fail after it wrote it; Undivided reads it back). 502 when
 //                                       Claude Code could not. The state's `title` and GET /api/sessions follow.
-//   POST /api/past/:id/title            { title } -> { title }: the same for a session by its id. One that cairn has open is renamed
+//   POST /api/past/:id/title            { title } -> { title }: the same for a session by its id. One that Undivided has open is renamed
 //                                       through that session; any other through the SDK. 400 for an id of the wrong shape, 404 for
 //                                       one the adapter does not list.
 //   POST /api/sessions                  { fork: <session id>, at?: <prompt id>, mode?, model?, effort? } -> { id }
@@ -162,16 +157,16 @@
 //                                       process's status changes). When a second writer branched the list, a new `event: state` frame
 //                                       replaces the whole state (its log has a `notice` item that says so); the client replaces what it
 //                                       had. 400 for an id of the wrong shape, 404 for one the adapter does not list, 409 `{ error, id }`
-//                                       when a cairn session has it open (that one is cairn's own: use its stream), 429 at the cap of
+//                                       when an Undivided session has it open (that one is Undivided's own: use its stream), 429 at the cap of
 //                                       watched sessions (`watch.maxWatched`, 8). The page closing stops the polling when no one else
-//                                       listens. cairn reads the transcript through the adapter and never writes to a watched session.
+//                                       listens. Undivided reads the transcript through the adapter and never writes to a watched session.
 //   While a session is watched, every route that would change it answers 409 `{ error, watching: true }` in words ("running elsewhere ...
 //   only watching it"), before the adapter is asked anything: POST /api/sessions/:id/(prompt|interrupt|answer|mode|model|close|stop-task|
 //   title|rewind), GET /api/sessions/:id/rewind, POST /api/past/:id/title, POST /api/sessions { fork } and { resume } of that id.
 //   POST /api/sessions { resume, confirm? }  a session another process seems to hold (GET /api/past says `heldElsewhere: true`) is
 //                                       refused with 409 `{ error, heldElsewhere: true, heldStatus?, needsConfirm: true }` in words
 //                                       (two writers lose a turn) unless the body has `confirm: true` (400 for any other `confirm`); with it
-//                                       the resume goes on. cairn never sets it: a person does, after reading the error. POST
+//                                       the resume goes on. Undivided never sets it: a person does, after reading the error. POST
 //                                       /api/past/:id/title of such a session is refused the same way (409, no `needsConfirm`).
 //   GET  /api/past                      entries also carry `heldElsewhere: true | false | null` (null: not known) and, when true and known,
 //                                       `heldStatus`. GET /api/past/:id carries them in its state when known.
@@ -210,8 +205,8 @@
 //
 // The terminal (shell.js). A LIVE session only: a past session has no terminal (404). One command at a time, run
 // in the session's own folder (read here, never from the page), as `$SHELL -lc <command>` (else `/bin/sh -c`), with no terminal and no
-// keyboard, in cairn's environment less the API key variables. Not written to the session's transcript; Claude does not see it. Every
-// route needs `X-Cairn-Token`, and a POST the same Origin and Host rules as the others; nothing is looked up or run before that is checked.
+// keyboard, in Undivided's environment less the API key variables. Not written to the session's transcript; Claude does not see it. Every
+// route needs `X-Undivided-Token`, and a POST the same Origin and Host rules as the others; nothing is looked up or run before that is checked.
 //   POST /api/sessions/:id/shell        { command } -> { runId }. 400 in words for a command that is not text, is empty, is over 8 KiB or has a
 //                                       NUL; 409 while this session's run is not over (it goes on), when the folder is gone or when the session
 //                                       has ended; 404 for an unknown session; 409 for a session that is only watched.
@@ -222,7 +217,7 @@
 //                                       output was dropped) and the stream ends. 404 for a run that is not the session's latest. A reader that
 //                                       falls 4 MiB behind is dropped; it reads again from the start.
 //   POST /api/sessions/:id/shell/:runId/stop     {} -> { ok: true }: SIGTERM to the run's process group, SIGKILL after 3 s; 404 for a run
-//                                       that is not the session's latest. Every run also ends when its session is closed and when cairn stops.
+//                                       that is not the session's latest. Every run also ends when its session is closed and when Undivided stops.
 //
 // Sessions are never closed for being idle (N11: closing the page does not stop a session); they are
 // closed by this route or at shutdown. A session whose adapter ended on its own stays listed (`ended: true`) and
@@ -230,18 +225,18 @@
 // `maxSessions` (16) run at once: 429 beyond that.
 //
 // What protects it (N5):
-// - By default it listens on 127.0.0.1. Another `host` (cairn --host) is LAN mode: it is refused unless the caller passes `noAuth`
-//   (or, later, a login); cairn-next.js decides which. This server then widens the Host and Origin rules below.
+// - By default it listens on 127.0.0.1. Another `host` (undivided --host) is LAN mode: it is refused unless the caller passes `noAuth`
+//   (or, later, a login); undivided.js decides which. This server then widens the Host and Origin rules below.
 // - Every request's `Host` must be this server's own loopback host:port (127.0.0.1 or localhost), the
 //   old server's rule. That blocks DNS rebinding. In LAN mode it may also be any IP literal, this machine's name or <name>.local,
 //   with the port, and an Origin must be exactly http://<that Host>.
-// - Every POST needs `X-Cairn-Token` (random per launch, 256 bits, compared in constant time) and an
+// - Every POST needs `X-Undivided-Token` (random per launch, 256 bits, compared in constant time) and an
 //   `Origin` that is this server's own origin. Otherwise 403, and nothing else is looked at: the
 //   body is not read, the session id is not looked up, the adapter is not called.
 // - A GET that carries an `Origin` header (a cross-origin fetch does) must match too, else 403. An
 //   /api GET whose `Sec-Fetch-Site` is present and is not `same-origin` or `none` is refused (403): a
 //   page on another site can send a no-cors GET that passes the Host check, and it must not be able to
-//   make cairn do work (`/api/capabilities` can start a Claude Code process).
+//   make Undivided do work (`/api/capabilities` can start a Claude Code process).
 // - No CORS headers are ever sent, so another origin cannot read any response, and an OPTIONS
 //   preflight is not answered with permission. Responses carry Cross-Origin-Resource-Policy: same-origin.
 // - Bodies must be application/json and at most `maxBodyBytes` (default 1 MiB; a prompt's, 16 MiB): 415 / 413 otherwise.
@@ -250,8 +245,8 @@
 //   with it: it is never passed to the adapter, the SDK or a path otherwise.
 //
 // Where the page comes from, and how it gets the token:
-//   The token is written into the HTML this server serves, as `<meta name="cairn-token" content="...">`,
-//   and the page's script reads it from there and sends it as `X-Cairn-Token`. There is no endpoint
+//   The token is written into the HTML this server serves, as `<meta name="undivided-token" content="...">`,
+//   and the page's script reads it from there and sends it as `X-Undivided-Token`. There is no endpoint
 //   that returns the token. Another origin cannot read the HTML (no CORS, a cross-origin fetch with
 //   `no-cors` gets an opaque response, a request with another Origin or Host gets 403, framing is
 //   refused by CSP and X-Frame-Options), so only a page this server served ever sees it.
@@ -259,9 +254,6 @@
 //
 // E5 (static files): the one place to add them is `serveStatic()`. It is called for any GET that is not
 // an /api route; return true when it answered. HTML it serves must pass through `renderPage()`.
-//
-// Themes: THEMES (web/kit/themes.js, re-exported here) is the one list of them. A new theme is a folder web/<name>/ with an index.html and
-// one more name on that list.
 import http from "node:http";
 import fs from "node:fs";
 import net from "node:net";
@@ -276,7 +268,6 @@ import { AnswerRefused, cleanAnswer, resolveAnswer } from "../adapter/answers.js
 import { isSessionId } from "../adapter/session-id.js";
 import { ImageRefused, checkImages } from "../adapter/images.js";
 import { CliOnlyCommand } from "../adapter/commands.js";
-import { THEMES } from "../../web/kit/themes.js";
 import { FileQueryRefused, TreePathRefused, checkQuery, listFiles, listTree, readFile, readImage } from "./files.js";
 import { DirRefused, listDirs, makeScratch } from "./dirs.js";
 import { DropRefused, placeDrop } from "./drops.js";
@@ -313,18 +304,16 @@ const CSP = [
 const LOGIN_CSP = CSP.replace("form-action 'none'", "form-action 'self'");
 const MAX_LOGIN_BODY = 4096;
 
-/** The themes cairn serves, by folder name under web/ (each has an index.html). The one list is the kit's (web/kit/themes.js), so the
- * server and every theme's control read the same names: a new theme is one more name there. */
-export { THEMES };
+const PAGE = "mindfulness"; // the folder under web/ that holds the page (index.html) and its look
 
 const PLACEHOLDER_PAGE = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>cairn</title></head>
-<body><p>cairn: the session service is running. The page that drives it arrives with the client.</p></body></html>
+<html lang="en"><head><meta charset="utf-8"><title>Undivided</title></head>
+<body><p>Undivided: the session service is running. The page that drives it arrives with the client.</p></body></html>
 `;
 
 /** Puts the launch token into an HTML page. */
 function renderPage(html, token) {
-  const meta = `<meta name="cairn-token" content="${token}">`;
+  const meta = `<meta name="undivided-token" content="${token}">`;
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}${meta}`) : meta + html;
 }
 
@@ -335,18 +324,12 @@ const STATIC_TYPES = { ".js": "text/javascript; charset=utf-8", ".css": "text/cs
 const SAFE_SEGMENT = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 
 /**
- * The file a GET path maps to, or null (see serveStatic). A theme's page is looked up by comparing the name asked for with the
- * list; the path is made from the list's own entry, never from what was asked.
+ * The file a GET path maps to, or null (see serveStatic).
  * @param {string} pathname
- * @param {{ theme: string, themes: string[], webDir: string }} where
+ * @param {string} webDir the web/ folder
  */
-function staticFile(pathname, { theme, themes, webDir }) {
-  if (pathname === "/") return path.join(webDir, theme, "index.html");
-  const page = /^\/t\/([a-z][a-z0-9-]*)\/$/.exec(pathname);
-  if (page) {
-    const name = themes.find((n) => n === page[1]);
-    return name === undefined ? null : path.join(webDir, name, "index.html");
-  }
+function staticFile(pathname, webDir) {
+  if (pathname === "/") return path.join(webDir, PAGE, "index.html");
   if (pathname === "/src/session/state.js") return path.join(REPO_ROOT, "src", "session", "state.js");
   if (!pathname.startsWith("/web/")) return null;
   const segments = pathname.slice(1).split("/");
@@ -388,19 +371,19 @@ function lanHostOk(header, port, machine) {
 }
 
 /**
- * `theme` is the theme `/` shows (a name on the list). `themes` and `webDir` (the list, and the folder the themes are in) are for tests.
+ * `webDir` (another web/ folder) is for tests.
  * A non-loopback `host` (LAN mode) is refused unless `noAuth` is true (no login: anyone who can reach the port can use it) or `login` is
- * true (every route but /api/hello and the sign-in page needs the session cookie of a sign-in with the password in ~/.cairn/auth.json).
+ * true (every route but /api/hello and the sign-in page needs the session cookie of a sign-in with the password in ~/.undivided/auth.json).
  * `loginOptions` (tests) goes to createLogin: `file` (a function returning the path of auth.json), `readRecord`, `verify`, `maxSessions`.
  * `delayMs` is the first wait after repeated wrong passwords (1000 by default).
- * @param {{ adapter: Object, port?: number, host?: string, maxBodyBytes?: number, maxPromptBodyBytes?: number, closeTimeoutMs?: number, maxSessions?: number, maxEnded?: number, onWarning?: (message: string) => void, pingMs?: number, watch?: Object, changes?: Object, shell?: Object, theme?: string, themes?: string[], webDir?: string, noAuth?: boolean, login?: boolean, loginOptions?: { file?: () => string, readRecord?: () => Object | null, verify?: Function, maxSessions?: number }, delayMs?: number }} opts
+ * @param {{ adapter: Object, port?: number, host?: string, maxBodyBytes?: number, maxPromptBodyBytes?: number, closeTimeoutMs?: number, maxSessions?: number, maxEnded?: number, onWarning?: (message: string) => void, pingMs?: number, watch?: Object, changes?: Object, shell?: Object, webDir?: string, noAuth?: boolean, login?: boolean, loginOptions?: { file?: () => string, readRecord?: () => Object | null, verify?: Function, maxSessions?: number }, delayMs?: number }} opts
  */
-export async function startSessionServer({ adapter, port = 4378, host = "127.0.0.1", maxBodyBytes = DEFAULT_MAX_BODY, maxPromptBodyBytes = maxBodyBytes === DEFAULT_MAX_BODY ? DEFAULT_PROMPT_BODY : maxBodyBytes, closeTimeoutMs, maxSessions, maxEnded, onWarning, pingMs = PING_MS, watch, changes: changesOptions, shell: shellOptions, theme = "mindfulness", themes = THEMES, webDir = path.join(REPO_ROOT, "web"), home, noAuth = false, login: withLogin = false, loginOptions, delayMs } = {}) {
-  // LAN mode: bound to something other than loopback. Who may then connect (a login, or --no-auth) is decided by the caller, cairn-next.js.
+export async function startSessionServer({ adapter, port = 4378, host = "127.0.0.1", maxBodyBytes = DEFAULT_MAX_BODY, maxPromptBodyBytes = maxBodyBytes === DEFAULT_MAX_BODY ? DEFAULT_PROMPT_BODY : maxBodyBytes, closeTimeoutMs, maxSessions, maxEnded, onWarning, pingMs = PING_MS, watch, changes: changesOptions, shell: shellOptions, webDir = path.join(REPO_ROOT, "web"), home, noAuth = false, login: withLogin = false, loginOptions, delayMs } = {}) {
+  // LAN mode: bound to something other than loopback. Who may then connect (a login, or --no-auth) is decided by the caller, undivided.js.
   const lan = !isLoopbackHost(host);
   // Defence in depth: a caller that passes only a non-loopback host does not get an open server. It has to say it wants no login.
   if (noAuth && withLogin) throw new Error("noAuth and login contradict each other: pass one");
-  if (lan && !noAuth && !withLogin) throw new Error(`cairn listens on a loopback address only (127.0.0.1, localhost or ::1), not ${host}, unless the caller opts in with noAuth or login`);
+  if (lan && !noAuth && !withLogin) throw new Error(`Undivided listens on a loopback address only (127.0.0.1, localhost or ::1), not ${host}, unless the caller opts in with noAuth or login`);
   // The login (login.js) gates every route but /api/hello and its own page.
   const login = withLogin ? createLogin({ ...loginOptions, port: () => actualPort, onChange: () => endStaleStreams() }) : null;
   // Wrong passwords wait longer each time (login-limit.js); delayMs is the first wait (a test seam: the default suits people).
@@ -429,14 +412,12 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
   }
   const urlHost = LOOPBACK_HOSTS[host] ?? urlHostFor(host);
   const machine = os.hostname().toLowerCase();
-  if (!themes.includes(theme)) throw new Error(`"${theme}" is not a theme cairn has. The themes are: ${themes.join(", ")}.`);
-  const where = { theme, themes, webDir };
 
   const shells = createShells(shellOptions ?? {});
   const service = createSessionService({ adapter, ...(closeTimeoutMs ? { closeTimeoutMs } : {}), ...(maxSessions ? { maxSessions } : {}), ...(maxEnded ? { maxEnded } : {}), ...(onWarning ? { onWarning } : {}), ...(watch ? { watch } : {}), onDrop: (gone) => shells.end(gone.id) }); // what a terminal ran goes with its session
   const changes = createChanges(changesOptions ?? {});
   const token = crypto.randomBytes(32).toString("base64url");
-  // Which run of cairn this is: a header on hello, and in the note `cairn stop` reads (src/run-state.js), so that a note left by
+  // Which run of Undivided this is: a header on hello, and in the note `undivided stop` reads (src/run-state.js), so that a note left by
   // another run is never taken for this one. It opens nothing; it is not the token.
   const instance = crypto.randomUUID();
   const tokenDigest = crypto.createHash("sha256").update(token).digest();
@@ -464,15 +445,14 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
 
   /**
    * Static files (E5). Only these are ever served:
-   *   /                          web/<theme>/index.html, the server's theme (through renderPage, so it carries the token)
-   *   /t/<name>/                 web/<name>/index.html for a name on the list of themes, the same way
-   *   /web/<path>                a .js, .css, .html, .woff2 or .ttf file under web/ (the store, the kit, and each theme's folder and its fonts)
+   *   /                          web/mindfulness/index.html (through renderPage, so it carries the token)
+   *   /web/<path>                a .js, .css, .html, .woff2 or .ttf file under web/ (the store, the kit, and the page's folder with its fonts)
    *   /src/session/state.js      the reducer, unchanged, which the store imports
    * Anything else answers false and becomes a 404. A path is served only if it is made of plain name
    * segments (letters, digits, `.`, `_`, `-`; none starting with a dot): no `..`, no encoded bytes, no backslash.
    */
   function serveStatic(req, res, url) {
-    const file = staticFile(url.pathname, where);
+    const file = staticFile(url.pathname, webDir);
     if (!file) return false;
     let body;
     try {
@@ -480,7 +460,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       body = /\.(woff2|ttf)$/.test(file) ? fs.readFileSync(file) : fs.readFileSync(file, "utf8"); // a font is bytes, not text
     } catch {
       if (url.pathname !== "/") return false;
-      body = PLACEHOLDER_PAGE; // no web/<theme>/index.html (an install without the client)
+      body = PLACEHOLDER_PAGE; // no web/mindfulness/index.html (an install without the client)
     }
     if (url.pathname === "/" || file.endsWith(".html")) {
       reply(res, 200, renderPage(body, token), "text/html; charset=utf-8", { "Content-Security-Policy": CSP, "X-Frame-Options": "DENY" });
@@ -585,7 +565,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     if (e instanceof TooManySessions || e instanceof TooManyWatched) return fail(res, 429, e.message);
     if (e instanceof RunningElsewhere) return json(res, 409, { error: e.message, watching: true });
     if (e instanceof HeldElsewhere) return heldRefusal(res, e);
-    return fail(res, 502, "cairn could not read the past sessions");
+    return fail(res, 502, "Undivided could not read the past sessions");
   }
 
   /** A session another process seems to hold: 409 in words, with what a client needs to ask the user. */
@@ -608,7 +588,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     } catch (e) {
       return pastFailure(res, e);
     }
-    if (!past.cwd) return fail(res, 400, "that session does not say which folder it was in, so cairn cannot resume it");
+    if (!past.cwd) return fail(res, 400, "that session does not say which folder it was in, so Undivided cannot resume it");
     const checked = await checkCwd(past.cwd);
     if (checked.error) return fail(res, 400, `the folder of that session cannot be used: ${checked.error}`);
     try {
@@ -650,7 +630,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     try {
       const open = service.liveOf(fork);
       const cwd = open ? open.cwd : (await service.findPast(fork)).cwd;
-      if (!cwd) return fail(res, 400, "that session does not say which folder it was in, so cairn cannot open a fork of it");
+      if (!cwd) return fail(res, 400, "that session does not say which folder it was in, so Undivided cannot open a fork of it");
       const checked = await checkCwd(cwd);
       if (checked.error) return fail(res, 400, `the folder of that session cannot be used: ${checked.error}`);
       const live = await service.fork(fork, { at, cwd: checked.cwd, mode, model, effort });
@@ -681,7 +661,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       try {
         return json(res, 200, { cwd: await makeScratch(home ? { home } : {}) });
       } catch {
-        return fail(res, 502, "cairn could not make a scratch folder");
+        return fail(res, 502, "Undivided could not make a scratch folder");
       }
     }
     if (url.pathname === "/api/drop") {
@@ -817,7 +797,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       return json(res, 200, await placeDrop(cwd, body.name, Buffer.from(body.base64, "base64"), home ? { home } : {}));
     } catch (e) {
       if (e instanceof DropRefused) return fail(res, e.status, e.message);
-      return fail(res, 502, "cairn could not keep the dropped file");
+      return fail(res, 502, "Undivided could not keep the dropped file");
     }
   }
 
@@ -835,13 +815,13 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     } catch (e) {
       if (e instanceof FileQueryRefused) return fail(res, 400, e.message);
       if (e?.code === "ENOENT" || e?.code === "ENOTDIR") return fail(res, 404, "the session's folder is gone");
-      return fail(res, 500, "cairn could not list the files");
+      return fail(res, 500, "Undivided could not list the files");
     }
   }
 
   /** GET .../tree and .../file for a folder: the answer of files.js as a response. */
   async function treeRoute(res, cwd, which, url) {
-    // A folder that is not a whole path (an odd transcript) would be read from wherever cairn was started: it is no folder.
+    // A folder that is not a whole path (an odd transcript) would be read from wherever Undivided was started: it is no folder.
     if (!cwd || typeof cwd !== "string" || !path.isAbsolute(cwd)) return fail(res, 404, "that session has no folder");
     const wanted = url.searchParams.get("path");
     try {
@@ -855,7 +835,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     } catch (e) {
       if (e instanceof TreePathRefused) return fail(res, e.status, e.message);
       if (e?.code === "ENOENT" || e?.code === "ENOTDIR") return fail(res, 404, "the session's folder is gone");
-      return fail(res, 500, "cairn could not read that");
+      return fail(res, 500, "Undivided could not read that");
     }
   }
 
@@ -934,7 +914,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       return json(res, 200, answer);
     } catch (e) {
       if (e instanceof ChangePathRefused) return fail(res, e.status, e.message);
-      return fail(res, 500, "cairn could not read the changes");
+      return fail(res, 500, "Undivided could not read the changes");
     }
   }
 
@@ -1010,7 +990,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     if (req.method === "GET" && p === "/api/hello") return false;
     if (req.method === "GET" && p === "/login/style.css") return done(res, 200, LOGIN_CSS, "text/css; charset=utf-8");
     if (p === "/login") {
-      if (req.method === "GET") return done(res, 200, loginPage(login.ready() ? "" : "No password is set. Run `cairn password` on the machine running cairn."), "text/html; charset=utf-8", loginHeaders);
+      if (req.method === "GET") return done(res, 200, loginPage(login.ready() ? "" : "No password is set. Run `undivided password` on the machine running Undivided."), "text/html; charset=utf-8", loginHeaders);
       if (req.method !== "POST") return done(res, 405, JSON.stringify({ error: "method not allowed" }));
       // The sign-in is a POST like any other for Origin; it has no launch token to send (it is what leads to the page that has one).
       if (origin === undefined) return done(res, 403, JSON.stringify({ error: "an Origin header is required" }));
@@ -1070,13 +1050,13 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
 
     if (req.method === "POST") {
       if (origin === undefined) return fail(res, 403, "an Origin header is required");
-      if (!tokenOk(req.headers["x-cairn-token"])) return fail(res, 403, "a valid X-Cairn-Token is required");
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       return post(req, res, url);
     }
     if (req.method !== "GET") return fail(res, 405, "method not allowed");
 
-    if (url.pathname === "/api/hello") res.setHeader("X-Cairn-Instance", instance);
-    if (url.pathname === "/api/hello") return json(res, 200, { cairn: true, version: VERSION, themes: [...themes] });
+    if (url.pathname === "/api/hello") res.setHeader("X-Undivided-Instance", instance);
+    if (url.pathname === "/api/hello") return json(res, 200, { undivided: true, version: VERSION });
     if (url.pathname === "/api/capabilities") {
       try {
         return json(res, 200, await service.capabilities());
@@ -1085,47 +1065,47 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       }
     }
     if (url.pathname === "/api/sessions") return json(res, 200, service.list());
-    if ((url.pathname === "/api/past" || url.pathname.startsWith("/api/past/")) && !tokenOk(req.headers["x-cairn-token"])) {
-      return fail(res, 403, "a valid X-Cairn-Token is required"); // every project's titles and transcripts: nothing is read before this
+    if ((url.pathname === "/api/past" || url.pathname.startsWith("/api/past/")) && !tokenOk(req.headers["x-undivided-token"])) {
+      return fail(res, 403, "a valid X-Undivided-Token is required"); // every project's titles and transcripts: nothing is read before this
     }
     if (url.pathname === "/api/dirs") {
       // Folder names anywhere on this computer: not for a page that has no token. Nothing is read before this.
-      if (!tokenOk(req.headers["x-cairn-token"])) return fail(res, 403, "a valid X-Cairn-Token is required");
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       try {
         return json(res, 200, await listDirs(url.searchParams.get("path"), { ...(home ? { home } : {}), hidden: url.searchParams.get("hidden") === "1" }));
       } catch (e) {
         if (e instanceof DirRefused) return fail(res, e.status, e.message);
-        return fail(res, 502, "cairn could not read that folder");
+        return fail(res, 502, "Undivided could not read that folder");
       }
     }
     if (url.pathname === "/api/files") {
       // File names in a folder a session will start in (the new-session window's `@`): names only, and not without the token.
-      if (!tokenOk(req.headers["x-cairn-token"])) return fail(res, 403, "a valid X-Cairn-Token is required");
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       const checked = await checkCwd(url.searchParams.get("cwd"));
       if (checked.error) return fail(res, 400, checked.error);
       return filesRoute(res, { cwd: checked.cwd }, url);
     }
     if (url.pathname === "/api/commands") {
       // A folder's commands (the new-session window's `/`): not for a page that has no token. Nothing is read or started before this.
-      if (!tokenOk(req.headers["x-cairn-token"])) return fail(res, 403, "a valid X-Cairn-Token is required");
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       const checked = await checkCwd(url.searchParams.get("cwd"));
       if (checked.error) return fail(res, 400, checked.error);
       try {
         return json(res, 200, { commands: await service.commandsIn(checked.cwd) });
       } catch {
-        return fail(res, 502, "cairn could not read the commands of that folder");
+        return fail(res, 502, "Undivided could not read the commands of that folder");
       }
     }
     const shellRoute = /^\/api\/sessions\/([^/]+)\/shell(?:\/([^/]+)\/stream)?$/.exec(url.pathname);
     if (shellRoute) {
       // What a command printed: not for a page that has no token. Nothing is looked up before this.
-      if (!tokenOk(req.headers["x-cairn-token"])) return fail(res, 403, "a valid X-Cairn-Token is required");
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       return shellGet(req, res, shellRoute[1], shellRoute[2]);
     }
     const per = /^\/api\/sessions\/([^/]+)\/(files|file|tree|commands|rewind|changes(?:\/file)?)$/.exec(url.pathname);
     if (per) {
       // File names, their contents, a project's commands and its changes: not for a page that has no token. Nothing is looked up before this.
-      if (!tokenOk(req.headers["x-cairn-token"])) return fail(res, 403, "a valid X-Cairn-Token is required");
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       const live = service.get(per[1]);
       if (!live) {
         if (per[2] === "rewind" && service.isWatching(per[1])) return pastFailure(res, new RunningElsewhere());
@@ -1138,7 +1118,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
           return json(res, 200, { commands: await live.commands() });
         } catch (e) {
           if (e instanceof SessionEnded) return fail(res, 409, "the session has ended");
-          return fail(res, 502, "cairn could not read the session's commands");
+          return fail(res, 502, "Undivided could not read the session's commands");
         }
       }
       if (per[2] === "rewind") {
@@ -1148,7 +1128,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
           return json(res, 200, await live.rewindPreview(to));
         } catch (e) {
           if (actFailure(res, e)) return;
-          return fail(res, 502, "cairn could not ask Claude Code what a rewind would change");
+          return fail(res, 502, "Undivided could not ask Claude Code what a rewind would change");
         }
       }
       return filesRoute(res, live, url);
@@ -1194,12 +1174,8 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       const live = service.get(m[1]);
       return live ? stream(req, res, live) : fail(res, 404, "no such session");
     }
-    // A page is asked for by its plain address: a path the URL parser rewrote (`/t/%2e%2e/`, `/x/../`) is not one.
+    // A page is asked for by its plain address: a path the URL parser rewrote (`/%2e%2e/`, `/x/../`) is not one.
     if (req.url.split(/[?#]/)[0] !== url.pathname) return fail(res, 404, "not found");
-    // /t/<name> without its slash: to the page, with the session's address kept (the name is the list's own, not what was asked).
-    const bare = /^\/t\/([a-z][a-z0-9-]*)$/.exec(url.pathname);
-    const known = bare ? themes.find((n) => n === bare[1]) : undefined;
-    if (known !== undefined) return reply(res, 308, "", "text/plain", { Location: `/t/${known}/${url.search}` });
     if (!url.pathname.startsWith("/api/") && serveStatic(req, res, url)) return;
     return fail(res, 404, "not found");
   }

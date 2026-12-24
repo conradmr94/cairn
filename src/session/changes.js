@@ -14,7 +14,7 @@
 //
 // `unavailable` (with a `reason`) says in words why there is no list: "no_git" (git cannot be run), "not_a_work_tree", "folder_gone",
 // "too_slow" (the time bound), "git_refused" (git will not read the folder, e.g. another owner), "git_too_old" (git does not know
-// `--no-lazy-fetch`, so it is older than 2.44, and cairn will not run it without that), "repo_filters" (the folder's own git config
+// `--no-lazy-fetch`, so it is older than 2.44, and Undivided will not run it without that), "repo_filters" (the folder's own git config
 // names a `clean` or `process` filter program, so nothing else is run), "git_failed". It is an answer, not an error.
 //
 // A file's diff: `path` must be one the list names, plain (not absolute, no `..` segment, no NUL, at most 4096 characters), and must
@@ -84,13 +84,13 @@ export class ChangePathRefused extends Error {
 }
 
 const WORDS = {
-  no_git: "Git is not installed or could not be run, so cairn cannot list what changed in this folder.",
+  no_git: "Git is not installed or could not be run, so Undivided cannot list what changed in this folder.",
   not_a_work_tree: "This folder is not a git work tree, so there is no list of changes to show.",
   folder_gone: "The session's folder is gone, so there is no list of changes to show.",
   too_slow: "Git took too long to answer, so the list of changes was cut off. Try again, or look in a terminal.",
   git_refused: "Git would not read this folder (it may belong to another user). Look in a terminal.",
-  git_too_old: "This git is older than 2.44, so cairn will not run it on this folder (it could not be told not to fetch from a remote). Look in a terminal, or update git.",
-  repo_filters: "This folder's own git settings name a program to run on its files (a filter), so cairn does not read its changes. Look in a terminal.",
+  git_too_old: "This git is older than 2.44, so Undivided will not run it on this folder (it could not be told not to fetch from a remote). Look in a terminal, or update git.",
+  repo_filters: "This folder's own git settings name a program to run on its files (a filter), so Undivided does not read its changes. Look in a terminal.",
   git_failed: "Git could not say what changed in this folder.",
 };
 
@@ -171,7 +171,7 @@ export function createChanges({ git = "git", execFile = nodeExecFile, maxFiles =
     // repository with one working tree and an error (128) in one with several, so it is asked for only when the extension is on.
     const ext = await run(root, ["config", "--local", "--type=bool", "--get", "extensions.worktreeConfig"], deadline, 4096, { emptyIsExit1: true });
     if (ext.fail) return ext;
-    // git's own reading of the value (`--type=bool`: "true" or "false"), so cairn never disagrees with git about whether the file is read.
+    // git's own reading of the value (`--type=bool`: "true" or "false"), so Undivided never disagrees with git about whether the file is read.
     const scopes = ext.stdout.trim() === "false" || ext.stdout.trim() === "" ? ["--local"] : ["--local", "--worktree"];
     for (const scope of scopes) {
       const cfg = await run(root, ["config", scope, "--includes", "--name-only", "--get-regexp", "^filter\\."], deadline, 64 * 1024, { emptyIsExit1: true });
@@ -324,14 +324,14 @@ export function createChanges({ git = "git", execFile = nodeExecFile, maxFiles =
       }
       if (real) {
         const inside = path.relative(root, real);
-        if (leadsOut(inside)) throw new ChangePathRefused("that file is a link that leads out of the session's folder, so cairn does not read it", 400);
+        if (leadsOut(inside)) throw new ChangePathRefused("that file is a link that leads out of the session's folder, so Undivided does not read it", 400);
       }
 
       if (entry.binary) return { path: relPath, diff: "", truncated: false, binary: true };
 
       if (entry.untracked) {
         const got = await readBounded(root, relPath, maxDiffBytes + 1);
-        if (!got) throw new ChangePathRefused("that file is a link or not a regular file, so cairn does not read it", 400);
+        if (!got) throw new ChangePathRefused("that file is a link or not a regular file, so Undivided does not read it", 400);
         if (isBinary(got.bytes)) return { path: relPath, diff: "", truncated: false, binary: true };
         const over = got.size > got.bytes.length; // the file is longer than what was read
         let text = got.bytes.toString("utf8");

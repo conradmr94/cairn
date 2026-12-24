@@ -3,26 +3,26 @@
 //   const login = createLogin({ file?, readRecord?, verify?, maxSessions?, port?, onChange? });
 //   login.ready()                 is a password set (one this version can check)?
 //   login.refresh()               look at auth.json now (a change calls onChange)
-//   login.cookieName              "cairn_session_<port>"
+//   login.cookieName              "undivided_session_<port>"
 //   login.session(req)            the signed-in session id of a request, or null
 //   login.alive(id)               is this session id still good?
 //   login.signIn(req, password)   async: a new session id when the password is right, else null
 //   loginPage(error?)             the sign-in page's HTML (a separate export); CSS is its stylesheet
 //
 // Sessions live in memory only (a restart signs everyone out). Each one is tied to the stored password record it was made under. auth.json is
-// stat'ed on every call and re-read when it changed, so `cairn password` ends every session before the next request. Open streams are
+// stat'ed on every call and re-read when it changed, so `undivided password` ends every session before the next request. Open streams are
 // cut by the server's own check, which calls refresh() every LOGIN_CHECK_MS while any stream is open. `file` is where auth.json is (default
-// ~/.cairn/auth.json); `readRecord` defaults to reading that same file.
+// ~/.undivided/auth.json); `readRecord` defaults to reading that same file.
 import fs from "node:fs";
 import crypto from "node:crypto";
 import { authPath, readPasswordRecord, verifyPassword } from "../auth.js";
 
-const COOKIE = "cairn_session"; // with the port: browsers keep one cookie jar for every port of a host (RFC 6265 section 8.5)
+const COOKIE = "undivided_session"; // with the port: browsers keep one cookie jar for every port of a host (RFC 6265 section 8.5)
 export const LOGIN_CHECK_MS = 1000; // how often an open stream's sign-in is checked against auth.json when no request comes in (one stat)
 const MAX_SESSIONS = 1000; // the oldest sign-in goes first, so a flood of sign-ins cannot fill memory
 const SESSION_BYTES = 32; // 256 bits
 
-// The sign-in page's own stylesheet is served by the server (the page's CSP allows no inline style). Colours are the Mindfulness theme's.
+// The sign-in page's own stylesheet is served by the server (the page's CSP allows no inline style). Colours are the page's (web/mindfulness/style.css).
 export const CSS = `:root { color-scheme: dark; }
 body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0d1226; color: #f3f4f8; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif; line-height: 1.6; }
 form { width: min(22rem, 90vw); padding: 2rem; background: #1a2038; border-radius: 1rem; box-shadow: 0 1rem 3rem rgba(4, 6, 18, 0.5); }
@@ -39,8 +39,8 @@ const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">
 /** The sign-in page: a plain form post (no script), no launch token. */
 export function loginPage(error) {
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>cairn: sign in</title><link rel="stylesheet" href="/login/style.css"></head>
-<body><form method="post" action="/login"><h1>cairn</h1>${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" autofocus required><button type="submit">Sign in</button></form></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Undivided: sign in</title><link rel="stylesheet" href="/login/style.css"></head>
+<body><form method="post" action="/login"><h1>Undivided</h1>${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" autofocus required><button type="submit">Sign in</button></form></body></html>
 `;
 }
 
@@ -75,7 +75,7 @@ export function createLogin({ file = authPath, readRecord = () => readPasswordRe
     ready: () => current() !== null,
     /** Looks at auth.json now (a change ends the streams of old sign-ins through onChange). */
     refresh: () => void current(),
-    /** The cookie name: one per port, so two cairns on one host do not overwrite each other. */
+    /** The cookie name: one per port, so two of these on one host do not overwrite each other. */
     get cookieName() { return `${COOKIE}_${port()}`; },
     /** Is this session id still good? */
     alive(id) {

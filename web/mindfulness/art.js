@@ -35,7 +35,7 @@ export const HUES = Object.freeze([
 /**
  * The kinds of picture. Each is a few calm shapes in the project's one hue, never a busy scene:
  *   contour  the level lines of a surface with two or three rounded hills, as on a map
- *   stones   a cairn at dusk: a pile of stones on open ground, lit from one side
+ *   stones   a pile of stones at dusk on open ground, lit from one side
  *   tide     the sun going down over still water
  */
 export const COMPOSITIONS = Object.freeze(["contour", "stones", "tide"]);
@@ -227,7 +227,7 @@ export function drawArt(document, cwd, { detail = true } = {}) {
       break;
     }
     case "stones": {
-      // A cairn at dusk: stones of different shapes and greys, lit from the upper left, each resting in the shadow of the one
+      // A pile of stones at dusk, of different shapes and greys, lit from the upper left, each resting in the shadow of the one
       // above it, standing on open ground in front of a far ridge, with its own long shadow beside it.
       const rand = generator(seed ^ 0x51ed);
       const horizon = 57 + rand() * 4, base = horizon + 13;

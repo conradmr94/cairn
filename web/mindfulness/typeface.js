@@ -10,7 +10,7 @@ export const FACES = Object.freeze([
   { id: "dyslexia", label: "Dyslexia", note: "OpenDyslexic" },
 ]);
 export const DEFAULT_FACE = "reading";
-export const FACE_KEY = "cairn.mindfulness.typeface";
+export const FACE_KEY = "undivided.typeface";
 
 const known = (id) => FACES.some((f) => f.id === id);
 

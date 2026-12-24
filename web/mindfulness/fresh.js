@@ -4,7 +4,7 @@
 // first message is written. Nothing is started until Start: then the session is made
 // with what was chosen, the first message (if any) is sent to it, and the page goes into it. The message box is the kit's own
 // (composer-ui.js), as in a session: `/` lists the commands, `@` the files of the folder chosen, and an image or any other file
-// can be attached, pasted or dropped. With no folder, cairn makes an empty
+// can be attached, pasted or dropped. With no folder, Undivided makes an empty
 // scratch folder for it (the server's POST /api/scratch).
 //
 // Commands of the folder: until a session exists the page only knows the built-in commands (capabilities). So when the window opens with

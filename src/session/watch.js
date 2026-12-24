@@ -1,4 +1,4 @@
-// Watching a session another process runs. cairn only reads it: nothing here writes, sends or opens.
+// Watching a session another process runs. Undivided only reads it: nothing here writes, sends or opens.
 //
 //   const watcher = createWatcher({ adapter, pollMs?, maxPollMs?, backoff?, maxWatched?, openGraceMs? })
 //   watcher.open({ sessionId, cwd, customTitle? }) -> Promise<Watch>   reads the session through the adapter and starts a watch (or
@@ -44,14 +44,14 @@ const MAX_WATCHED = 8;
 const OPEN_GRACE_MS = 5000;
 const FAILURES_BEFORE_NOTICE = 5;
 
-export const WATCH_NOTE = "This session is running in another Claude Code process. cairn is only watching it, so it cannot be driven from here: nothing can be sent to it, answered, stopped, renamed, forked or rewound.";
-const BRANCH_NOTICE = "This session's record changed somewhere before its end, so cairn read it again and rebuilt the list from what is stored now. That can happen when another process also writes to it. Some rows may have changed or gone.";
-const FAILED_NOTICE = "cairn could not read this session's transcript for a while. It keeps trying, and shows what it last read.";
+export const WATCH_NOTE = "This session is running in another Claude Code process. Undivided is only watching it, so it cannot be driven from here: nothing can be sent to it, answered, stopped, renamed, forked or rewound.";
+const BRANCH_NOTICE = "This session's record changed somewhere before its end, so Undivided read it again and rebuilt the list from what is stored now. That can happen when another process also writes to it. Some rows may have changed or gone.";
+const FAILED_NOTICE = "Undivided could not read this session's transcript for a while. It keeps trying, and shows what it last read.";
 
 /** The watcher is already watching as many sessions as it allows. */
 export class TooManyWatched extends Error {
   constructor(max) {
-    super(`cairn is already watching ${max} sessions; stop watching one first`);
+    super(`Undivided is already watching ${max} sessions; stop watching one first`);
     this.name = "TooManyWatched";
   }
 }

@@ -484,8 +484,8 @@ body[data-ready] .pane:not([hidden]) { animation: open-soft 700ms var(--ease); }
 .ov-foot .ov-keys { order: 2; }
 .settings { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
 
-/* the theme control and the typeface: small segmented pills */
-nav[aria-label="Theme"], .faces {
+/* the typeface and the other choices of look: small segmented pills */
+.faces {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -498,14 +498,13 @@ nav[aria-label="Theme"], .faces {
   color: var(--page-ink);
   font-size: calc(0.85rem * var(--text));
 }
-nav[aria-label="Theme"] a, .face { position: relative; display: inline-flex; align-items: center; min-height: 2.2rem; padding: 0 1rem; border-radius: 0.625rem; color: var(--page-ink-quiet); text-decoration: none; cursor: pointer; }
-nav[aria-label="Theme"] a:hover, .face:hover { color: var(--page-ink); }
-nav[aria-label="Theme"] a[aria-current="page"], .face:has(input:checked) { background: var(--page-raised-glass); color: var(--page-ink); }
+.face { position: relative; display: inline-flex; align-items: center; min-height: 2.2rem; padding: 0 1rem; border-radius: 0.625rem; color: var(--page-ink-quiet); text-decoration: none; cursor: pointer; }
+.face:hover { color: var(--page-ink); }
+.face:has(input:checked) { background: var(--page-raised-glass); color: var(--page-ink); }
 .face:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
 /* the radio itself is not seen; it stays inside its label, so giving it the cursor scrolls nothing */
 .face input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .faces legend { float: left; padding: 0 0.5rem 0 0.75rem; color: var(--page-ink-quiet); }
-.ov-foot nav[aria-label="Theme"]::before { content: "Theme"; padding: 0 0.5rem 0 0.75rem; color: var(--page-ink-quiet); }
 
 /* ---- inside a project ---------------------------------------------------------------------------------------------------------- */
 
@@ -1218,6 +1217,13 @@ body[data-ready] .tray:not([hidden]) { animation: sheet-in 600ms var(--ease); }
   :root { --side: 1rem; }
   .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
   .here-state span { display: none; }
+}
+/* a phone: every button of the session's head stays inside the window (320px up); full screen is on the page of projects */
+@media (max-width: 30rem) {
+  .head { gap: 0.35rem; }
+  .head .round { width: 2.5rem; height: 2.5rem; }
+  .head .full-toggle { display: none; }
+  .panel-buttons { gap: 0; padding-right: 0.25rem; margin-right: 0; }
 }
 @media (max-height: 680px) {
   :root { --head: 4.5rem; }

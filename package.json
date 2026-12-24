@@ -1,16 +1,16 @@
 {
-  "name": "cairn",
+  "name": "undivided",
   "version": "0.1.0",
   "private": true,
   "description": "A calm interface for building with Claude Code.",
   "type": "module",
   "bin": {
-    "cairn": "cairn-next.js"
+    "undivided": "undivided.js"
   },
   "scripts": {
     "test": "node --test test/*.test.js",
     "smoke": "node tools/smoke.js",
-    "next": "node cairn-next.js"
+    "start": "node undivided.js"
   },
   "engines": {
     "node": ">=20"

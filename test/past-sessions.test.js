@@ -242,14 +242,14 @@ async function serve(t, adapter, opts = {}) {
   const srv = await startSessionServer({ adapter, port: 0, host: "127.0.0.1", ...opts });
   t.after(() => srv.close());
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token);
-  const auth = { "X-Cairn-Token": token, Origin: srv.origin };
+  const auth = { "X-Undivided-Token": token, Origin: srv.origin };
   return {
     srv,
     port: srv.port,
     auth,
-    get: (p, headers = {}) => call(srv.port, "GET", p, { headers: { "X-Cairn-Token": token, ...headers } }), // the past routes need the token
+    get: (p, headers = {}) => call(srv.port, "GET", p, { headers: { "X-Undivided-Token": token, ...headers } }), // the past routes need the token
     post: (p, json, headers = auth) => call(srv.port, "POST", p, { headers, json }),
   };
 }
@@ -313,7 +313,7 @@ test("resume opens once", async (t) => {
   assert.equal(past.length, 1);
   assert.equal(past[0].sessionId, RESUME);
   assert.equal(past[0].cwd, cwd);
-  assert.equal(past[0].liveId ?? null, null, "not open in cairn yet");
+  assert.equal(past[0].liveId ?? null, null, "not open in Undivided yet");
 
   // Not live: it opens. The folder is the past session's, whatever the client says.
   const first = await ctx.post("/api/sessions", { resume: RESUME, cwd: elsewhere });
@@ -331,7 +331,7 @@ test("resume opens once", async (t) => {
   assert.deepEqual([s0.id, s0.cwd, s0.phase, s0.title], [RESUME, cwd, "finished", "Remember the word PEBBLE-7. Reply with just the word ok."]);
   assert.equal(query.calls.length, 0, "no prompt was sent and no query was started");
 
-  // It is already live in cairn: refused, in words, naming the one that is open, and nothing else is asked.
+  // It is already live in Undivided: refused, in words, naming the one that is open, and nothing else is asked.
   const readsBefore = sdk.calls.length;
   const again = await ctx.post("/api/sessions", { resume: RESUME });
   assert.equal(again.status, 409);
@@ -341,7 +341,7 @@ test("resume opens once", async (t) => {
   assert.equal(query.calls.length, 0);
   assert.equal(sdk.calls.length, readsBefore, "refused before anything was read");
   const listed = (await ctx.get("/api/past")).json;
-  assert.equal(listed[0].liveId, id, "the list says which cairn session has it");
+  assert.equal(listed[0].liveId, id, "the list says which Undivided session has it");
 
   // The session goes on from the history: the new prompt and its reply follow it.
   const prompt = "What was the word I asked you to remember? One short sentence.";
@@ -643,9 +643,9 @@ test("the past routes keep the Host, Origin, token and cross-site rules", async 
   const body = { resume: RESUME };
   assert.equal((await ctx.post("/api/sessions", body, {})).status, 403, "no token, no origin");
   assert.equal((await ctx.post("/api/sessions", body, { Origin: ctx.srv.origin })).status, 403, "no token");
-  assert.equal((await ctx.post("/api/sessions", body, { "X-Cairn-Token": ctx.auth["X-Cairn-Token"] })).status, 403, "no origin");
+  assert.equal((await ctx.post("/api/sessions", body, { "X-Undivided-Token": ctx.auth["X-Undivided-Token"] })).status, 403, "no origin");
   assert.equal((await ctx.post("/api/sessions", body, { ...ctx.auth, Origin: "http://evil.example" })).status, 403, "other origin");
-  assert.equal((await ctx.post("/api/sessions", body, { ...ctx.auth, "X-Cairn-Token": "nope" })).status, 403, "wrong token");
+  assert.equal((await ctx.post("/api/sessions", body, { ...ctx.auth, "X-Undivided-Token": "nope" })).status, 403, "wrong token");
   assert.equal((await ctx.post("/api/sessions", body, { ...ctx.auth, Host: "evil.example" })).status, 403, "other host");
   assert.equal((await call(ctx.port, "PUT", `/api/past/${RESUME}`, { headers: ctx.auth })).status, 405);
   assert.equal((await call(ctx.port, "POST", `/api/past/${RESUME}`, { headers: ctx.auth, json: {} })).status, 404, "past is read only");
@@ -677,7 +677,7 @@ test("the fake offers the same three over in-memory data", async (t) => {
   assert.ok(list.every((s) => isSessionId(s.sessionId) && typeof s.cwd === "string" && s.title && Number.isFinite(Date.parse(s.updatedAt))));
   assert.deepEqual(list.map((s) => s.updatedAt), [...list.map((s) => s.updatedAt)].sort().reverse(), "newest first");
   assert.ok(new Set(list.map((s) => s.cwd)).size >= 2, "two or more folders");
-  assert.ok(list.some((s) => s.startedIn === "terminal") && list.some((s) => s.startedIn === "cairn"));
+  assert.ok(list.some((s) => s.startedIn === "terminal") && list.some((s) => s.startedIn === "undivided"));
 
   // Every history reduces to a finished session of its own id; one has a subagent with its steps.
   let withAgent = 0;

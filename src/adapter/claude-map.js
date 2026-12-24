@@ -20,7 +20,7 @@
 // that spawned that agent; null for the main agent and for its direct children), ts and kind.
 //
 //   session {cwd, mode, model, effort?, plan?}  at the first system/init, and when any of them changes;
-//                                        `effort` is present only once cairn has set one; `plan` is the account's plan
+//                                        `effort` is present only once Undivided has set one; `plan` is the account's plan
 //                                        name (subscriptionType) once the adapter has asked, and nothing else about the
 //                                        account. When Claude Code reports a different session id than the one already
 //                                        announced (after /clear), a `session` event carries the new id.
@@ -52,7 +52,7 @@
 //                                        fields; null when it is back to normal (a shown one is withdrawn)
 //   context {used, max, percent?}        made by the adapter after a turn ends (getContextUsage), not by the mapper
 //   prompt {text, source: "task-notification"}   the notice Claude Code gives the model when a background task ends, as the
-//                                        task's own summary; it starts an automatic turn that cairn did not send
+//                                        task's own summary; it starts an automatic turn that Undivided did not send
 //   prompt {text, source: "agent-message", from}   a report a subagent handed back, which Claude Code gives the model as a user-role
 //                                        message in an <agent-message from="…"> envelope. `text` is the report alone (the envelope, the
 //                                        harness's frame line and the indent are gone) and `from` the sender's id. Only the replayed
@@ -195,7 +195,7 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
     const idMoved = announced !== null && state.reported && announced.id !== state.sessionId;
     if (announced && !idMoved && announced.cwd === now_.cwd && announced.mode === now_.mode && announced.model === now_.model && announced.effort === now_.effort && announced.plan === now_.plan) return [];
     const fields = { cwd: now_.cwd, mode: now_.mode, model: now_.model };
-    if (now_.effort != null) fields.effort = now_.effort; // only once cairn has set one
+    if (now_.effort != null) fields.effort = now_.effort; // only once Undivided has set one
     if (now_.plan != null) fields.plan = now_.plan;
     const out = event("session", fields, null, msg);
     announced = { ...now_, id: state.sessionId };
@@ -475,8 +475,8 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
   return {
     state,
     event,
-    /** The query behind the session is gone: what ran in the background is marked ended, in words that say cairn lost track of it. */
-    lost(note = "Claude Code stopped while this was running; cairn lost track of how it ended.") {
+    /** The query behind the session is gone: what ran in the background is marked ended, in words that say Undivided lost track of it. */
+    lost(note = "Claude Code stopped while this was running; Undivided lost track of how it ended.") {
       const out = [];
       for (const [id, b] of [...bg]) if (b.running) out.push(...bgSet(id, { running: false, note }, null));
       return out;

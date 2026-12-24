@@ -4,7 +4,7 @@
 //
 // A row is one session: a past one (from GET /api/past), a live one (from GET /api/sessions), or the two merged when a live
 // session is a resumed past one. `startedIn` is never carried: where a session was started is not known for real sessions, and
-// cairn does not guess it.
+// Undivided does not guess it.
 import { summaryWords, turnActive, phaseWords } from "./phase.js";
 
 export const NO_FOLDER = "No folder recorded";
@@ -80,8 +80,8 @@ export function sessionRows({ live = [], past = [] } = {}) {
       live: liveId !== null, ended: summary?.ended === true, liveId, sessionId: p.sessionId,
       title: clean(p.title) || clean(summary?.title), cwd: p.cwd ?? summary?.cwd ?? null,
       updatedAt: timeOf(p.updatedAt), phase: summary ? summaryWords(summary) : null, phaseKind: kindOf(summary),
-      // Whether another program has this past session open: true, false, or not known (null: the entry did not say). A session cairn
-      // has open itself is cairn's, and nothing is said of it.
+      // Whether another program has this past session open: true, false, or not known (null: the entry did not say). A session Undivided
+      // has open itself is Undivided's, and nothing is said of it.
       ...(liveId === null ? heldOf(p) : {}),
     }));
   }
@@ -115,8 +115,8 @@ function makeRow(r) {
     ...r,
     title,
     cwd,
-    // A session open in cairn is gone to, not resumed.
-    resume: r.live ? { ok: false, why: "This session is already open in cairn." } : resumeCheck({ cwd }),
+    // A session open in Undivided is gone to, not resumed.
+    resume: r.live ? { ok: false, why: "This session is already open in Undivided." } : resumeCheck({ cwd }),
     hay: `${title} ${cwd ?? ""}${r.live ? " live" : ""}${r.ended ? " ended" : ""}`.toLowerCase(),
   };
 }
@@ -138,7 +138,7 @@ export function rowStatus(row, now = Date.now()) {
   const last = row.updatedAt === null ? null : `last active ${agoWords(row.updatedAt, now)}`;
   if (!row.live) return { phase: null, kind: null, when: last ?? "last active at an unknown time" };
   if (row.ended) return { phase: "Ended", kind: "ended", when: last ?? "" };
-  return { phase: row.phase ?? "Open in cairn", kind: row.phaseKind ?? null, when: last ?? "" };
+  return { phase: row.phase ?? "Open in Undivided", kind: row.phaseKind ?? null, when: last ?? "" };
 }
 
 // ---- grouping and order -------------------------------------------------------------------------------------------

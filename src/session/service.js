@@ -13,7 +13,7 @@
 //                                      or "a plan to approve". Never its input, content, options or suggestions.
 //   service.shutdown()              -> Promise<void>                       closes every session (N13)
 //   service.listPast({ limit?, offset? }?) -> Promise<PastSession[]>   the adapter's past sessions, newest first (all of
-//                                      them without `limit`), each with `liveId`: the id of the cairn session that
+//                                      them without `limit`), each with `liveId`: the id of the Undivided session that
 //                                      has it open, else null
 //   service.findPast(sessionId)     -> Promise<PastSession>     by id, however many sessions there are (a search of the
 //                                      adapter's whole list); throws BadSessionId, PastNotFound, NotSupported
@@ -30,7 +30,7 @@
 //                                      session that has it open, else the adapter's renameSession. The title is checked first
 //                                      (acts.js: trimmed, 1 to 200 characters, one line). Resolves to the title as stored.
 //   service.fork(sessionId, { at?, cwd?, mode?, model?, effort? }) -> Promise<LiveSession>   a new live session that is a fork of
-//                                      that session (open in cairn or not); the original is untouched. `at` is a prompt id of the
+//                                      that session (open in Undivided or not); the original is untouched. `at` is a prompt id of the
 //                                      original (what the state's prompt items carry as `promptId`): the fork holds everything
 //                                      before that prompt; without it, everything. Its state has `forkedFrom: { sessionId, at }`.
 //                                      Throws BadSessionId, PastNotFound, NoSuchPrompt, ActRefused (the first prompt has nothing before
@@ -40,18 +40,18 @@
 // Watching and held elsewhere (watch.js, and the adapter's `heldElsewhere`):
 //   service.watch(sessionId)        -> Promise<Watch>   starts (or joins) a read-only watch of a past session that another process
 //                                      runs: a Watch (watch.js) whose state says `watching: true`, and whose rows arrive as its transcript
-//                                      grows. Throws BadSessionId, PastNotFound, NotSupported, AlreadyLive (cairn has it open: that is
-//                                      cairn's own, not watched), TooManyWatched. It never opens the session, sends or writes anything.
+//                                      grows. Throws BadSessionId, PastNotFound, NotSupported, AlreadyLive (Undivided has it open: that is
+//                                      Undivided's own, not watched), TooManyWatched. It never opens the session, sends or writes anything.
 //   service.watchedOf(sessionId)    -> Watch | undefined      service.isWatching(sessionId) -> boolean (watched, or its watch is being opened)      service.watched() -> [{ sessionId, listeners }]
 //   While a session is watched, everything that would change it is refused with RunningElsewhere (a 409 in words, before the adapter or
-//   the SDK is asked anything): resume, fork, renamePast. (The server refuses its other routes by the same rule.) cairn never writes to
+//   the SDK is asked anything): resume, fork, renamePast. (The server refuses its other routes by the same rule.) Undivided never writes to
 //   a session it watches.
 //   listPast entries and readPast's state carry `heldElsewhere: true | false | null` (null: not known; absent from a state then) and,
 //   when true and known, `heldStatus` ("busy", "waiting", "idle"): the adapter's `heldElsewhere(entries)` answer, asked once per call.
-//   A session cairn itself has open is `false` (it is not "elsewhere"). An adapter without `heldElsewhere` says null for all.
+//   A session Undivided itself has open is `false` (it is not "elsewhere"). An adapter without `heldElsewhere` says null for all.
 //   service.resume(past, { ..., confirm? }): a session held elsewhere (heldElsewhere true) is refused with HeldElsewhere (carrying
-//   `heldStatus`) unless `confirm: true`: two processes writing one transcript lose a turn silently. cairn never
-//   sets `confirm` itself: a person does, after being told. A fork's own opening (forkInto) is not asked: it is cairn's file.
+//   `heldStatus`) unless `confirm: true`: two processes writing one transcript lose a turn silently. Undivided never
+//   sets `confirm` itself: a person does, after being told. A fork's own opening (forkInto) is not asked: it is Undivided's file.
 //   service.renamePast(sessionId, title) also refuses a session held elsewhere (HeldElsewhere): never rename what another process runs.
 //
 // Options: { adapter, maxSessions = 16, maxEnded = 16, closeTimeoutMs = 5000, onWarning?(message), onDrop?(live), reduce?, watch? }. `onDrop` is called
@@ -65,7 +65,7 @@
 //     cleared      true once /clear began a new Claude Code session in this one. The handle (`id`) stays valid; `state.id`
 //                  is the new session's id and `liveOf` knows the session by that, not by the old one.
 //     send(text, { images? }?)  `images` is [{ mediaType, base64 }]. Checked here first (and again by the adapter): an
-//                  image cairn will not send throws ImageRefused (adapter/images.js), a command that stays in the CLI
+//                  image Undivided will not send throws ImageRefused (adapter/images.js), a command that stays in the CLI
 //                  throws CliOnlyCommand (adapter/commands.js); nothing reaches the session then, so nothing
 //                  happens in it. The adapter's send gets the images only when there are some.
 //     rename(title)  renames the session through the adapter session; resolves to the title as stored, and the state's title
@@ -119,7 +119,7 @@
 // id from Claude Code (and /clear starts a new one); `state.id` then follows it (that is the id to resume with),
 // but the service's `id` stays as it was, so a page's handle never changes.
 //
-// cairn keeps no store of sessions (N3): everything here is in memory and gone when the process ends.
+// Undivided keeps no store of sessions (N3): everything here is in memory and gone when the process ends.
 import { initialState, reduce as reduceState, reduceAll as reduceAllState } from "./state.js";
 import { isSessionId } from "../adapter/session-id.js";
 import { checkImages } from "../adapter/images.js";
@@ -146,7 +146,7 @@ const FIRST_PROMPT = "There is nothing before the first prompt, so the conversat
 export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_MS, maxSessions = MAX_SESSIONS, maxEnded = MAX_ENDED, onWarning = () => {}, onDrop = () => {}, reduce = reduceState, watch: watchOptions = {} }) {
   if (!adapter || typeof adapter.open !== "function") throw new Error("createSessionService needs an adapter");
   // Sessions this service itself had open and let go of, by Claude Code session id -> when. For a minute after a close the adapter
-  // can only say "written recently, so perhaps held" (no status); when the writer was cairn itself, that is not "elsewhere".
+  // can only say "written recently, so perhaps held" (no status); when the writer was Undivided itself, that is not "elsewhere".
   const released = new Map();
   const RELEASED_MS = 2 * 60 * 1000;
   const wasOurs = (sessionId) => {
@@ -184,7 +184,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
   /** Sessions that are running (an ended one, kept so it can be read, is not) plus those being opened. */
   const runningCount = () => [...sessions.values()].filter((s) => !s.ended).length + resuming.size + reserved;
 
-  /** The running cairn session that has this Claude Code session (by the id Claude Code gave it, else by its own id). */
+  /** The running Undivided session that has this Claude Code session (by the id Claude Code gave it, else by its own id). */
   function liveOf(sessionId) {
     // A session that was cleared (/clear) is a new Claude Code session: the old id no longer names it, even as its handle.
     for (const s of sessions.values()) if (!s.ended && (s.state.id === sessionId || (s.id === sessionId && !s.cleared))) return s;
@@ -216,7 +216,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
     return out;
   }
 
-  /** `heldElsewhere` (and `heldStatus`) of a listing entry: a session cairn has open is not elsewhere. */
+  /** `heldElsewhere` (and `heldStatus`) of a listing entry: a session Undivided has open is not elsewhere. */
   function heldFields(past, map) {
     if (liveOf(past.sessionId)) return { heldElsewhere: false };
     const h = map.get(past.sessionId);
@@ -278,7 +278,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
     };
   }
 
-  /** What opening a session with these options would refuse (a mode cairn does not allow), said before anything is written. */
+  /** What opening a session with these options would refuse (a mode Undivided does not allow), said before anything is written. */
   function checkOpenOptions({ mode, model, effort }) {
     if (typeof adapter.checkOptions !== "function") return;
     try {
@@ -346,7 +346,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
         state = reduce(state, event);
       } catch (err) {
         // Keep the session; show what happened, and pass subscribers the notice instead of the event.
-        event = { sessionId: id, agentId: null, parentAgentId: null, ts: new Date().toISOString(), kind: "unknown", raw: { cairnError: `cairn could not read an event: ${err?.message ?? err}`, event } };
+        event = { sessionId: id, agentId: null, parentAgentId: null, ts: new Date().toISOString(), kind: "unknown", raw: { undividedError: `Undivided could not read an event: ${err?.message ?? err}`, event } };
         try { state = reduce(state, event); } catch { /* the notice itself could not be folded; deliver it anyway */ }
       }
       if (event.kind === "cleared") cleared = true;
@@ -777,7 +777,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
       const past = await findPast(sessionId);
       if (typeof adapter.history !== "function") throw new NotSupported();
       const events = await adapter.history(sessionId);
-      // A session cairn has open is not "elsewhere", and its own state says nothing of it: a reload shows what the live state does.
+      // A session Undivided has open is not "elsewhere", and its own state says nothing of it: a reload shows what the live state does.
       const held = liveOf(sessionId) ? {} : heldFields(past, await heldMap([past]));
       return foldAll(initialState({ id: sessionId, cwd: past.cwd, title: past.customTitle ?? null, ...held }), events);
     },
@@ -916,15 +916,15 @@ function waitingWords(state) {
 }
 
 const HELD_RESUME = "Another process seems to have this session open. If you resume it here, two processes write to one transcript, and one of them can silently lose a turn. Resume it only if you know the other one has stopped.";
-const HELD_RENAME = "Another process seems to have this session open, so cairn does not rename it from here: a second writer to one transcript can silently lose a turn. Rename it where it runs.";
+const HELD_RENAME = "Another process seems to have this session open, so Undivided does not rename it from here: a second writer to one transcript can silently lose a turn. Rename it where it runs.";
 
 /**
- * cairn is watching this session: another process runs it, and nothing here may change it.
+ * Undivided is watching this session: another process runs it, and nothing here may change it.
  * A 409 in words, said before the adapter or the SDK is asked anything.
  */
 export class RunningElsewhere extends Error {
   constructor() {
-    super("This session is running elsewhere, in another Claude Code process, and cairn is only watching it. Nothing can be sent to it, answered, stopped, renamed, forked, rewound or resumed from here. Stop watching it, or use the process that runs it.");
+    super("This session is running elsewhere, in another Claude Code process, and Undivided is only watching it. Nothing can be sent to it, answered, stopped, renamed, forked, rewound or resumed from here. Stop watching it, or use the process that runs it.");
     this.name = "RunningElsewhere";
   }
 }
@@ -953,7 +953,7 @@ export class SessionEnded extends Error {
 /** The service already has as many live sessions as it allows. */
 export class TooManySessions extends Error {
   constructor(max) {
-    super(`cairn already has ${max} live sessions; close one first`);
+    super(`Undivided already has ${max} live sessions; close one first`);
     this.name = "TooManySessions";
   }
 }
@@ -999,13 +999,13 @@ export class NotSupported extends Error {
 }
 
 /**
- * A running cairn session already has that Claude Code session (or one is being opened for it).
- * `liveId` is that session's id, or null while it is still being opened. cairn cannot tell whether
- * a terminal is running the session; this knows only what cairn itself has open.
+ * A running Undivided session already has that Claude Code session (or one is being opened for it).
+ * `liveId` is that session's id, or null while it is still being opened. Undivided cannot tell whether
+ * a terminal is running the session; this knows only what Undivided itself has open.
  */
 export class AlreadyLive extends Error {
   constructor(liveId = null) {
-    super("that session is already open in cairn");
+    super("that session is already open in Undivided");
     this.name = "AlreadyLive";
     this.liveId = liveId;
   }

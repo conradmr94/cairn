@@ -121,9 +121,9 @@ async function rigIn(t, cwd, { shell = {}, serverOptions = {}, adapter = null, h
   t.after(shutdown);
   const origin = `http://127.0.0.1:${srv.port}`;
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token, "the served page carries the token");
-  const auth = { "X-Cairn-Token": token, Origin: origin };
+  const auth = { "X-Undivided-Token": token, Origin: origin };
   const made = await call(srv.port, "POST", "/api/sessions", { headers: auth, body: { cwd } });
   assert.equal(made.status, 200, made.body);
   const live = made.json.id;
@@ -211,7 +211,7 @@ test("a command runs in the session folder and its output and exit code arrive",
     assert.equal((await rig.get(rig.base)).json.runId, next);
   });
 
-  await t.test("cairn's environment, less the API key variables", async (t) => {
+  await t.test("Undivided's environment, less the API key variables", async (t) => {
     const dir = folder(t);
     const rig = await rigIn(t, dir, { shell: { env: { PATH: process.env.PATH, ANTHROPIC_API_KEY: "sk-secret", ANTHROPIC_AUTH_TOKEN: "tok-secret", KEPT: "yes" } } });
     const runId = await rig.start('echo "key=[$ANTHROPIC_API_KEY] tok=[$ANTHROPIC_AUTH_TOKEN] kept=[$KEPT]"');
@@ -411,8 +411,8 @@ test("the shell routes are guarded and bounded", async (t) => {
 
   const bad = [
     ["without the token", { Origin: rig.origin }],
-    ["with a wrong token", { "X-Cairn-Token": "wrong", Origin: rig.origin }],
-    ["without an Origin", { "X-Cairn-Token": rig.token }],
+    ["with a wrong token", { "X-Undivided-Token": "wrong", Origin: rig.origin }],
+    ["without an Origin", { "X-Undivided-Token": rig.token }],
     ["from a foreign origin", { ...rig.auth, Origin: "http://evil.example" }],
     ["under a foreign host", { ...rig.auth, Host: "evil.example" }],
     ["under a rebound host", { ...rig.auth, Host: `evil.example:${rig.port}` }],
@@ -437,7 +437,7 @@ test("the shell routes are guarded and bounded", async (t) => {
     const without = await rig.get(url, { Origin: rig.origin });
     assert.equal(without.status, 403, `${url} without the token`);
     assert.doesNotMatch(without.body, /secret-output/);
-    assert.equal((await rig.get(url, { "X-Cairn-Token": "wrong", Origin: rig.origin })).status, 403);
+    assert.equal((await rig.get(url, { "X-Undivided-Token": "wrong", Origin: rig.origin })).status, 403);
     assert.equal((await rig.get(url, { ...rig.auth, Origin: "http://evil.example" })).status, 403);
     assert.equal((await rig.get(url, { ...rig.auth, Host: "evil.example" })).status, 403);
     assert.equal((await rig.get(url, { ...rig.auth, "Sec-Fetch-Site": "cross-site" })).status, 403);
@@ -476,7 +476,7 @@ test("a session that has ended, or is only watched, has no terminal; one dropped
     assert.equal((await rig.get(rig.base)).json.runId, null, "nothing ran");
   });
 
-  await t.test("a session that another program runs and cairn only watches is 409; a past one is 404", async (t) => {
+  await t.test("a session that another program runs and Undivided only watches is 409; a past one is 404", async (t) => {
     const rig = await rigIn(t, folder(t), { held: { [PAST]: "busy" } });
     const watch = sse(rig.port, `/api/past/${PAST}/stream`, rig.auth, t);
     await waitFor(() => watch.frames.length > 0, { timeoutMs: 4000 });

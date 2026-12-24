@@ -6,7 +6,7 @@
 //   R4  the wait is capped at 15 minutes
 //   R5  over 100 wrong passwords from all addresses together lock every address (bounded table: login-limit.test.js)
 //
-// The base delay is shortened through CAIRN_LOGIN_DELAY_MS (ms); waits below last only as long as the server's own
+// The base delay is shortened through UNDIVIDED_LOGIN_DELAY_MS (ms); waits below last only as long as the server's own
 // Retry-After says. Every run passes --fake and --no-open with a HOME and state folder of its own.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,9 +18,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Starts a LAN server whose base delay is `ms`. */
 async function lanWithDelay(t, ms) {
-  const before = process.env.CAIRN_LOGIN_DELAY_MS;
-  process.env.CAIRN_LOGIN_DELAY_MS = String(ms);
-  t.after(() => { if (before === undefined) delete process.env.CAIRN_LOGIN_DELAY_MS; else process.env.CAIRN_LOGIN_DELAY_MS = before; });
+  const before = process.env.UNDIVIDED_LOGIN_DELAY_MS;
+  process.env.UNDIVIDED_LOGIN_DELAY_MS = String(ms);
+  t.after(() => { if (before === undefined) delete process.env.UNDIVIDED_LOGIN_DELAY_MS; else process.env.UNDIVIDED_LOGIN_DELAY_MS = before; });
   return startLan(t);
 }
 

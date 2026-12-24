@@ -1,4 +1,4 @@
-// Images sent with a prompt: what cairn accepts, checked before anything is sent. Pure: no I/O,
+// Images sent with a prompt: what Undivided accepts, checked before anything is sent. Pure: no I/O,
 // no SDK import, so the mapper (which the browser may import) and the server share it.
 //
 //   checkImages(list?) -> [{ mediaType, base64 }]     throws ImageRefused, with a reason in words
@@ -8,20 +8,20 @@
 //
 // The limits are the ones Claude Code's own binary holds: it takes a user
 // message with image blocks, re-encodes each image and refuses one it cannot bring under `maxBase64Size`
-// (5 MiB, 5242880) at 2000x2000 px. cairn does not decode or resize anything, so the size limit is the only one it
+// (5 MiB, 5242880) at 2000x2000 px. Undivided does not decode or resize anything, so the size limit is the only one it
 // can check; a picture that is too large in pixels is shrunk by Claude Code itself (the spike sent a 1500x1250 PNG
-// of 7.5 MB base64, which came back as a 486 KB JPEG). A limit of cairn's own is marked below.
+// of 7.5 MB base64, which came back as a 486 KB JPEG). A limit of Undivided's own is marked below.
 
 /** The binary's `maxBase64Size`: the most one image may be, in base64 characters. */
 export const MAX_IMAGE_BASE64 = 5 * 1024 * 1024;
 
-/** cairn's own bound (not the SDK's): images in one prompt. */
+/** Undivided's own bound (not the SDK's): images in one prompt. */
 export const MAX_IMAGES = 5;
 
-/** cairn's own bound (not the SDK's): all of a prompt's images together, so a request body stays bounded (see server.js). */
+/** Undivided's own bound (not the SDK's): all of a prompt's images together, so a request body stays bounded (see server.js). */
 export const MAX_TOTAL_IMAGE_BASE64 = 15 * 1024 * 1024;
 
-/** The types the API takes. Claude Code re-encodes whatever it is given (a BMP came back as a PNG), but cairn offers only these. */
+/** The types the API takes. Claude Code re-encodes whatever it is given (a BMP came back as a PNG), but Undivided offers only these. */
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
 /** A prompt's images were refused. `tooLarge`: refused for size (a server answers 413). The message says why. */
@@ -55,7 +55,7 @@ export function checkImages(list) {
     if (!image || typeof image !== "object" || Array.isArray(image)) throw new ImageRefused(`${n} must be an object { mediaType, base64 }`);
     const { mediaType, base64 } = image;
     if (typeof mediaType !== "string" || !IMAGE_TYPES.includes(mediaType)) {
-      throw new ImageRefused(`${n} has a type cairn cannot send (${shown(mediaType)}); the types are ${IMAGE_TYPES.join(", ")}`);
+      throw new ImageRefused(`${n} has a type Undivided cannot send (${shown(mediaType)}); the types are ${IMAGE_TYPES.join(", ")}`);
     }
     if (typeof base64 !== "string" || !base64) throw new ImageRefused(`${n} has no data (its base64 is empty)`);
     if (base64.length > MAX_IMAGE_BASE64) throw new ImageRefused(`${n} is too large: ${mib(base64.length)} of base64, over the limit of ${mib(MAX_IMAGE_BASE64)}`, { tooLarge: true });

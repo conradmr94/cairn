@@ -1,5 +1,5 @@
-// `cairn password`: sets the login password LAN mode will ask for, stored only as a salted scrypt hash.
-// Drives the real CLI with piped stdin and HOME/USERPROFILE at a temp dir, never the user's ~/.cairn.
+// `undivided password`: sets the login password LAN mode will ask for, stored only as a salted scrypt hash.
+// Drives the real CLI with piped stdin and HOME/USERPROFILE at a temp dir, never the user's ~/.undivided.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -8,21 +8,21 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tempRoot } from "./helpers.js";
 
-const CLI = fileURLToPath(new URL("../cairn-next.js", import.meta.url));
+const CLI = fileURLToPath(new URL("../undivided.js", import.meta.url));
 const AUTH = "../src/auth.js";
 // Dynamic so a missing module fails only the tests that need it.
 const loadVerify = async () => (await import(AUTH)).verifyPassword;
 
-/** A temp home with the paths `cairn password` writes to. */
+/** A temp home with the paths `undivided password` writes to. */
 function home(t) {
   const dir = tempRoot(t);
-  return { dir, dotdir: path.join(dir, ".cairn"), file: path.join(dir, ".cairn", "auth.json") };
+  return { dir, dotdir: path.join(dir, ".undivided"), file: path.join(dir, ".undivided", "auth.json") };
 }
 
-/** Runs `cairn <args>` with `input` piped to stdin; resolves { code, out, err }. */
-function cairn(h, args, input) {
+/** Runs `undivided <args>` with `input` piped to stdin; resolves { code, out, err }. */
+function undivided(h, args, input) {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, HOME: h.dir, USERPROFILE: h.dir, CAIRN_STATE_DIR: path.join(h.dir, "state") };
+    const env = { ...process.env, HOME: h.dir, USERPROFILE: h.dir, UNDIVIDED_STATE_DIR: path.join(h.dir, "state") };
     delete env.HOMEDRIVE;
     delete env.HOMEPATH;
     const child = spawn(process.execPath, [CLI, ...args], { env, stdio: ["pipe", "pipe", "pipe"] });
@@ -32,7 +32,7 @@ function cairn(h, args, input) {
     child.stderr.on("data", (d) => (err += d));
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`cairn ${args.join(" ")} did not exit`));
+      reject(new Error(`undivided ${args.join(" ")} did not exit`));
     }, 20000);
     child.on("error", reject);
     child.on("close", (code) => {
@@ -46,7 +46,7 @@ function cairn(h, args, input) {
 
 const read = (h) => fs.readFileSync(h.file, "utf8");
 const rec = (h) => JSON.parse(read(h));
-const setPassword = async (h, pw) => assert.equal((await cairn(h, ["password"], `${pw}\n`)).code, 0);
+const setPassword = async (h, pw) => assert.equal((await undivided(h, ["password"], `${pw}\n`)).code, 0);
 
 /** The refusal is a message, not a crash: some text, no stack frames, no password. */
 function assertTidyFailure(r, secret) {
@@ -61,11 +61,11 @@ function assertTidyFailure(r, secret) {
 test("password: a piped password is stored as a salted scrypt hash, never in plaintext", async (t) => {
   const h = home(t);
   const pw = "correct horse 7";
-  const r = await cairn(h, ["password"], `${pw}\n`);
+  const r = await undivided(h, ["password"], `${pw}\n`);
   assert.equal(r.code, 0, r.err);
   assert.ok(r.out.trim().length > 0, "prints a short confirmation");
   assert.ok(!(r.out + r.err).includes(pw), "does not echo the password");
-  assert.ok(fs.existsSync(h.file), "creates ~/.cairn/auth.json");
+  assert.ok(fs.existsSync(h.file), "creates ~/.undivided/auth.json");
   const text = read(h);
   assert.ok(!text.includes(pw), "password text is nowhere in the file");
   assert.ok(!text.includes(Buffer.from(pw).toString("base64")), "nor its base64");
@@ -78,7 +78,7 @@ test("password: a piped password is stored as a salted scrypt hash, never in pla
 test("password: a CRLF-terminated line and a missing final newline both work", async (t) => {
   for (const input of ["correct horse 7\r\n", "correct horse 7"]) {
     const h = home(t);
-    const r = await cairn(h, ["password"], input);
+    const r = await undivided(h, ["password"], input);
     assert.equal(r.code, 0, r.err);
     assert.equal(await (await loadVerify())("correct horse 7", rec(h)), true);
   }
@@ -110,7 +110,7 @@ test("password: the same password set twice still gets a fresh salt", async (t) 
 
 test("password: only the first line of stdin is the password", async (t) => {
   const h = home(t);
-  const r = await cairn(h, ["password"], "first password 1\nsecond password 2\n");
+  const r = await undivided(h, ["password"], "first password 1\nsecond password 2\n");
   assert.equal(r.code, 0, r.err);
   const verify = await loadVerify();
   assert.equal(await verify("first password 1", rec(h)), true);
@@ -125,7 +125,7 @@ for (const [name, pw] of [
 ]) {
   test(`password: ${name} is stored and verifies, and is not leaked`, async (t) => {
     const h = home(t);
-    const r = await cairn(h, ["password"], `${pw}\n`);
+    const r = await undivided(h, ["password"], `${pw}\n`);
     assert.equal(r.code, 0, r.err.slice(0, 300));
     assert.ok(!(r.out + r.err).includes(pw));
     assert.ok(!read(h).includes(pw));
@@ -138,7 +138,7 @@ for (const [name, pw] of [
 test("password: a NUL byte in the password is either refused cleanly or round-trips", async (t) => {
   const h = home(t);
   const pw = "abcd\0efghij";
-  const r = await cairn(h, ["password"], `${pw}\n`);
+  const r = await undivided(h, ["password"], `${pw}\n`);
   if (r.code === 0) {
     const verify = await loadVerify();
     assert.equal(await verify(pw, rec(h)), true);
@@ -159,7 +159,7 @@ for (const [name, input] of [
 ]) {
   test(`password: ${name} is refused with a one-line message and no file is created`, async (t) => {
     const h = home(t);
-    const r = await cairn(h, ["password"], input);
+    const r = await undivided(h, ["password"], input);
     assert.notEqual(r.code, 0);
     assertTidyFailure(r, input.trim() || undefined);
     assert.ok((r.out + r.err).trim().split("\n").length <= 2, `short message: ${r.out}${r.err}`);
@@ -172,7 +172,7 @@ test("password: a refused password leaves an existing auth.json untouched", asyn
   await setPassword(h, "correct horse 7");
   const before = read(h);
   for (const bad of ["short\n", "\n", ""]) {
-    const r = await cairn(h, ["password"], bad);
+    const r = await undivided(h, ["password"], bad);
     assert.notEqual(r.code, 0);
     assertTidyFailure(r);
     assert.equal(read(h), before);
@@ -287,7 +287,7 @@ test("password: a corrupt existing auth.json is replaced by a good one", async (
     const h = home(t);
     fs.mkdirSync(h.dotdir, { recursive: true });
     fs.writeFileSync(h.file, junk);
-    const r = await cairn(h, ["password"], "correct horse 7\n");
+    const r = await undivided(h, ["password"], "correct horse 7\n");
     assert.equal(r.code, 0, `junk ${JSON.stringify(junk)}: ${r.err.slice(0, 300)}`);
     assert.equal(await (await loadVerify())("correct horse 7", rec(h)), true);
   }
@@ -301,7 +301,7 @@ test("password: an existing record with an unknown version or bad parameters is 
     const h = home(t);
     fs.mkdirSync(h.dotdir, { recursive: true });
     fs.writeFileSync(h.file, JSON.stringify({ ...good, ...patch }));
-    const r = await cairn(h, ["password"], "correct horse 7\n");
+    const r = await undivided(h, ["password"], "correct horse 7\n");
     assert.equal(r.code, 0, `${JSON.stringify(patch)}: ${r.err.slice(0, 300)}`);
     const verify = await loadVerify();
     assert.equal(await verify("correct horse 7", rec(h)), true);
@@ -309,10 +309,10 @@ test("password: an existing record with an unknown version or bad parameters is 
   }
 });
 
-test("password: ~/.cairn existing as a file fails with a one-line message and exit 1", async (t) => {
+test("password: ~/.undivided existing as a file fails with a one-line message and exit 1", async (t) => {
   const h = home(t);
   fs.writeFileSync(h.dotdir, "i am a file");
-  const r = await cairn(h, ["password"], "correct horse 7\n");
+  const r = await undivided(h, ["password"], "correct horse 7\n");
   assert.equal(r.code, 1, r.out + r.err);
   assertTidyFailure(r, "correct horse 7");
   assert.equal(fs.readFileSync(h.dotdir, "utf8"), "i am a file", "left as it was");
@@ -322,14 +322,14 @@ test("password: auth.json that cannot be replaced fails with a one-line message,
   const h = home(t);
   // A directory (with content, so it cannot be renamed over) where the file should go.
   fs.mkdirSync(path.join(h.file, "inner"), { recursive: true });
-  const r = await cairn(h, ["password"], "correct horse 7\n");
+  const r = await undivided(h, ["password"], "correct horse 7\n");
   assert.equal(r.code, 1, r.out + r.err);
   assertTidyFailure(r, "correct horse 7");
   assert.ok(fs.statSync(h.file).isDirectory(), "left as it was");
   assert.deepEqual(fs.readdirSync(h.dotdir), ["auth.json"], "no temp file left behind");
 });
 
-test("password: a successful run leaves only auth.json in ~/.cairn", async (t) => {
+test("password: a successful run leaves only auth.json in ~/.undivided", async (t) => {
   const h = home(t);
   await setPassword(h, "correct horse 7");
   await setPassword(h, "battery staple 9");
@@ -339,7 +339,7 @@ test("password: a successful run leaves only auth.json in ~/.cairn", async (t) =
 test("password: concurrent runs leave one complete, valid record and every failed run fails cleanly", async (t) => {
   const h = home(t);
   const pws = ["concurrent pw 1", "concurrent pw 2", "concurrent pw 3", "concurrent pw 4"];
-  const rs = await Promise.all(pws.map((p) => cairn(h, ["password"], `${p}\n`)));
+  const rs = await Promise.all(pws.map((p) => undivided(h, ["password"], `${p}\n`)));
   for (const r of rs) {
     if (r.code !== 0) {
       assert.equal(r.code, 1);
@@ -357,7 +357,7 @@ test("password: concurrent runs leave one complete, valid record and every faile
 // ---- usage ---------------------------------------------------------------------------------------
 
 test("password: the usage line mentions the password subcommand", async (t) => {
-  const r = await cairn(home(t), ["--help"], "");
+  const r = await undivided(home(t), ["--help"], "");
   assert.equal(r.code, 0, r.err);
   assert.match(r.out + r.err, /\bpassword\b/);
 });
@@ -365,7 +365,7 @@ test("password: the usage line mentions the password subcommand", async (t) => {
 test("password: an unknown argument is a usage error (exit 2) and writes nothing", async (t) => {
   const h = home(t);
   for (const args of [["password", "--bogus"], ["password", "extra"]]) {
-    const r = await cairn(h, args, "correct horse 7\n");
+    const r = await undivided(h, args, "correct horse 7\n");
     assert.equal(r.code, 2, `${args.join(" ")}: ${r.out}${r.err}`);
     assert.ok(!fs.existsSync(h.file));
   }

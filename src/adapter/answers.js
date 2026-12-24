@@ -5,7 +5,7 @@
 //   describeSuggestions(sdkList) -> { shown, raw }
 //       shown: [{ kind, label, destination, where }]   what a page is told, in plain words
 //       raw:   the SDK's own objects, same order       what stays server-side and is echoed on a pick
-//     Only suggestions cairn can describe are offered: addRules, addDirectories, and setMode to
+//     Only suggestions Undivided can describe are offered: addRules, addDirectories, and setMode to
 //     default, acceptEdits or plan, each with a known destination. A bypass mode, another kind of
 //     change, another mode, an unknown destination or junk is left out, so indexes follow `shown`.
 //   normalizeQuestions(input) -> [{ question, header, options: [{ label, description }], multiSelect }]

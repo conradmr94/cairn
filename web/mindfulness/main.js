@@ -1,12 +1,12 @@
-// Mindfulness: the store on one side, the view on the other, and the keys. The first real theme.
+// Mindfulness: the store on one side, the view on the other, and the keys.
 //
-// Keys. The kit's keys work here as in every theme (listed in web/kit/keys.js); a few are the theme's own:
+// Keys. The kit's keys work here (listed in web/kit/keys.js); a few are the theme's own:
 //   Enter, Shift+Enter, Esc, / and @ in the message box, Ctrl+., y and n, r, /, Tab, a and t   the kit's (see web/kit/keys.js)
 //   s                (in a project, outside a box) back to the project's page (its sessions), the screen before. The session is
 //                    let go, not stopped: it keeps running.
 //   Ctrl+Shift+S     (anywhere, the message box too) back to all projects; from there, back into the session just left
 //   c                (in a project, outside a box) the session's controls: mode, model, effort, rename, fork, changes, stop, close,
-//                    the status, the subagents, this project's other sessions, the theme. Esc in them closes them.
+//                    the status, the subagents, this project's other sessions, the look. Esc in them closes them.
 //   o                (in a project, outside a box, while another session waits on you) the mark at the right edge, its note open
 //   On all projects: type to find one; Up and Down move between them; Enter goes in (the latest session: a live one is shown,
 //   a past one is read, with Resume); Tab from a project reaches its New session; / goes to the box that finds.
@@ -15,7 +15,6 @@
 import { startKit } from "../kit/start.js";
 import { fullScreen } from "./full.js";
 import { closeCheck } from "../kit/portfolio.js";
-import { inThisTheme } from "../kit/themes.js";
 import { createView } from "./view.js";
 import { placeSession } from "./place.js";
 
@@ -24,13 +23,11 @@ const kit = startKit(document, { place: (parts) => void (own = placeSession(docu
 const store = kit.store;
 const stateNow = () => store.getState();
 const $ = (id) => document.getElementById(id);
-// The page is at / or at /t/mindfulness/; the overview and a session's address (`/?s=`) stay in this theme (themes.js).
-const here = (href) => inThisTheme(location.pathname, href);
 let starting = false;
 
 /** After a session was moved to (started, forked, resumed, rewound): its address, and the page follows it. */
 function follow(id) {
-  history.pushState(null, "", here(`/?s=${encodeURIComponent(id)}`));
+  history.pushState(null, "", `/?s=${encodeURIComponent(id)}`);
   route();
 }
 
@@ -86,7 +83,7 @@ const actions = {
     return Promise.all([store.meta.refreshSessions(), store.meta.refreshPast()]);
   },
   navigate(href) {
-    history.pushState(null, "", here(href));
+    history.pushState(null, "", href);
     route();
   },
   /** Resume a past session (the kit's Resume): one another program seems to hold is asked about first, by the kit. */
@@ -151,10 +148,10 @@ function route() {
       store.meta.watch(watchId).then((r) => {
         if (new URLSearchParams(location.search).get("w") !== watchId) return;
         if (r.ok && r.existing) {
-          history.replaceState(null, "", here(`/?s=${encodeURIComponent(r.id)}`));
+          history.replaceState(null, "", `/?s=${encodeURIComponent(r.id)}`);
           route();
         } else if (!r.ok) {
-          history.replaceState(null, "", here("/"));
+          history.replaceState(null, "", "/");
           route();
         }
       });
@@ -165,7 +162,7 @@ function route() {
     if (m.reading !== pastId || m.watching || m.watchOver) {
       store.meta.readPast(pastId).then((r) => {
         if (!r.ok && new URLSearchParams(location.search).get("p") === pastId && store.meta.get().reading !== pastId) {
-          history.replaceState(null, "", here("/"));
+          history.replaceState(null, "", "/");
           route();
         }
       });
@@ -185,7 +182,7 @@ route();
 // What every live session is doing, kept current while one is open: the orb and the overview read it (R6).
 store.meta.keepSessionsCurrent(2000);
 
-// ---- keys: the kit's, in every theme, with the theme's own asked first (view.js) -------------------------------------------
+// ---- keys: the kit's, with the theme's own asked first (view.js) ------------------------------------------------------------
 
 kit.wire(view);
 

@@ -20,7 +20,7 @@ export function targetOf(project) {
   return open.find((r) => r.phaseKind === "waiting") ?? open[0] ?? rows.find((r) => r.sessionId) ?? rows[0] ?? null;
 }
 
-/** The address of a session, as a page at `/` writes it (the caller keeps it in the theme): live, watched (held by another program), or read. */
+/** The address of a session: live, watched (held by another program), or read. */
 export function hrefOf(row) {
   const enc = encodeURIComponent;
   if (row.live && row.liveId) return `/?s=${enc(row.liveId)}`;
@@ -108,13 +108,14 @@ export function gather(list) {
 }
 
 /**
- * A folder nobody chose as a project: a temporary one (a test's, a tool's scratch space) or one the Claude desktop app made for a
- * chat started without a folder. The page of projects sets these aside until asked for; their sessions are still found by typing.
+ * A folder nobody chose as a project: a temporary one (a test's, a tool's scratch space) or one that Undivided (or cairn, as it was
+ * called before) or the Claude desktop app made for a session started without a folder. The page of projects sets these aside until
+ * asked for; their sessions are still found by typing.
  * @param {string | null} cwd
  */
 export function isAside(cwd) {
   if (typeof cwd !== "string") return false;
-  return /^\/(private\/)?(tmp|var\/folders)(\/|$)/.test(cwd) || /\/Library\/Application Support\/Claude\/scratch-workspaces(\/|$)/.test(cwd) || /\/\.cairn\/scratch(\/|$)/.test(cwd);
+  return /^\/(private\/)?(tmp|var\/folders)(\/|$)/.test(cwd) || /\/Library\/Application Support\/Claude\/scratch-workspaces(\/|$)/.test(cwd) || /\/\.(undivided|cairn)\/scratch(\/|$)/.test(cwd);
 }
 
 export function matches(project, query) {

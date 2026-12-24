@@ -1,4 +1,4 @@
-// Session acts: what cairn checks itself before the SDK is asked to rename, fork or rewind.
+// Session acts: what Undivided checks itself before the SDK is asked to rename, fork or rewind.
 // Shared by the Claude adapter, the fake adapter and the session service, so all of them refuse the same things.
 import path from "node:path";
 
@@ -67,7 +67,7 @@ export function relativeTo(cwd, file) {
 }
 
 /**
- * What an SDK `rewindFiles` answer says, in cairn's shape: { canRewind, error?, files, added, removed, skipped }.
+ * What an SDK `rewindFiles` answer says, in Undivided's shape: { canRewind, error?, files, added, removed, skipped }.
  * `folder` makes the paths relative where they are inside it.
  */
 export function rewindAnswer(r, folder) {

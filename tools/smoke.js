@@ -39,14 +39,14 @@
 // - The two status steps (E3) send at most three prompts in all. `background` one: the model is asked to run exactly
 //   `sleep 60` in the background in the scratch project (the one Bash call it answers, and only that command; any other
 //   is denied), the run takes the task id from the `background` event the session reported, stops it with
-//   session.stopTask(id) and checks that the task is marked ended, that it never appeared as a subagent, and that cairn sent
+//   session.stopTask(id) and checks that the task is marked ended, that it never appeared as a subagent, and that Undivided sent
 //   no prompt for it (the extra turn Claude Code may make about a stopped task is its own, and is waited for, not
 //   answered). `compact` two: a short message, then `/compact`; it checks the marker (manual, with token counts), that
 //   the prompt was typed as `/compact`, that nothing was unrecognised, and that the session id did not change.
 //   Only the steps `--only` names run, and only they send a prompt; an unknown step name stops the run before anything is sent.
 // - The three session-act steps (E2) send six prompts in all, each in a session of its own that the run starts in its scratch
 //   project (Haiku), and they rename, fork and rewind only those sessions (their transcripts stay in Claude Code's own history,
-//   as the other steps' do). Each prompt is a few words, and cairn sends no prompt of its own for an act.
+//   as the other steps' do). Each prompt is a few words, and Undivided sends no prompt of its own for an act.
 //   `rename` sends ONE prompt: it renames the session through its own query (the title event and the stored title are checked),
 //   closes it, renames it again through the static function (the listing shows the new title), and checks that a title of two
 //   lines or an empty one is refused before the SDK is called.
@@ -61,13 +61,13 @@
 //   plays that part: it restores only after checking that the list is the three-file list it wrote.)
 // - The two steps of E3 run only in this script's scratch project. `watch` sends TWO prompts (Haiku, a few words each), both from a
 //   second process of its own: it starts `node tools/smoke.js --holder <scratch>` (a hidden mode that refuses any other folder, and any stdin that is not a pipe from its parent), which
-//   opens a session there, sends the first prompt, and holds the session open; cairn's own server (a second adapter, port chosen by the
+//   opens a session there, sends the first prompt, and holds the session open; Undivided's own server (a second adapter, port chosen by the
 //   system, loopback) then watches that session. The step checks that the state says `watching`, that the second prompt, which the
 //   holder sends only when told, arrives as rows in the watch, in order and once each, that the session is reported as held elsewhere,
-//   that a prompt to it through cairn and a resume without `confirm` are refused (409) and that the transcript still holds exactly the
-//   holder's two prompts. cairn never sends `confirm`. `diff` sends NO prompt: it makes a git repository in a folder of the scratch
+//   that a prompt to it through Undivided and a resume without `confirm` are refused (409) and that the transcript still holds exactly the
+//   holder's two prompts. Undivided never sends `confirm`. `diff` sends NO prompt: it makes a git repository in a folder of the scratch
 //   project (git config of the user and the system is not read, no hooks), commits, edits files itself (a staged and an unstaged edit,
-//   a deletion, a new file, a binary file), starts a session there through cairn's server (nothing is sent to it) and reads the
+//   a deletion, a new file, a binary file), starts a session there through Undivided's server (nothing is sent to it) and reads the
 //   changes and one diff per file back, and checks that a path outside the list or the folder is refused.
 import fs from "node:fs";
 import os from "node:os";
@@ -195,7 +195,7 @@ const results = new Map(ITEMS.map((i) => [i, wanted(stepOf.get(i)) ? { status: "
 const mark = (item, status, detail = "") => results.set(item, { status, detail });
 let prompts = 0;
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "cairn-smoke-"));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "undivided-smoke-"));
 const cleanup = () => fs.rmSync(scratch, { recursive: true, force: true });
 process.on("SIGINT", () => {
   cleanup();
@@ -264,13 +264,13 @@ function rawCall(port, method, urlPath, { headers = {}, json } = {}) {
   });
 }
 
-/** cairn's own server over `forAdapter` on a port the system chooses (loopback), and a client with its token. */
+/** Undivided's own server over `forAdapter` on a port the system chooses (loopback), and a client with its token. */
 async function serve(forAdapter, options = {}) {
   const srv = await startSessionServer({ adapter: forAdapter, port: 0, host: "127.0.0.1", ...options });
   const page = await rawCall(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   if (!token) throw new Error("the served page carried no token");
-  const auth = { "X-Cairn-Token": token, Origin: `http://127.0.0.1:${srv.port}` };
+  const auth = { "X-Undivided-Token": token, Origin: `http://127.0.0.1:${srv.port}` };
   const open = new Set();
   return {
     service: srv.service,
@@ -324,7 +324,7 @@ const waitFor = async (pred, what, ms = TURN_MS) => {
 
 /** The second process of the `watch` step. ready: Promise<sessionId>; go(): writes `go` and returns the Promise of its `done`. */
 function startHolder(dir) {
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--holder", dir], { env: { ...process.env, CAIRN_SMOKE_HOLDER: "1" }, stdio: ["pipe", "pipe", "ignore"] });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "--holder", dir], { env: { ...process.env, UNDIVIDED_SMOKE_HOLDER: "1" }, stdio: ["pipe", "pipe", "ignore"] });
   const queue = [];
   let exited = false;
   let wake = null;
@@ -509,7 +509,7 @@ async function main() {
   // 3. A step with its input and result.
   await guard("step shown with input and result", async () => {
     const before = asked.length;
-    const t = await turn("Run the Bash command `echo hello-cairn` and tell me what it printed.", "fail");
+    const t = await turn("Run the Bash command `echo hello-undivided` and tell me what it printed.", "fail");
     const step = t.find((e) => e.kind === "tool" && e.name === "Bash");
     const res = step && t.find((e) => e.kind === "tool_result" && e.callId === step.callId);
     if (asked.length > before && asked[asked.length - 1].tool === "Bash") mark("step shown with input and result", "inconclusive", "Bash was asked about and denied by the script");
@@ -723,7 +723,7 @@ async function main() {
     const shownBack = prompt?.images?.[0];
     if (!shownBack || shownBack.mediaType !== "image/png" || !(shownBack.bytes > 0)) throw new Error(`the prompt event does not say what was attached: ${JSON.stringify(prompt?.images)}`);
     if (JSON.stringify(t).includes(png.toString("base64").slice(0, 40))) throw new Error("the image bytes are in the events");
-    if (t.some((e) => e.kind === "unknown")) throw new Error("the turn had a message cairn does not recognise");
+    if (t.some((e) => e.kind === "unknown")) throw new Error("the turn had a message Undivided does not recognise");
     if (FAKE) return mark("image attached, colour named", "pass", `fake adapter: one ${shownBack.mediaType}, ${shownBack.bytes} bytes (sent ${png.length})`);
     const reply = textOf(t);
     mark("image attached, colour named", /\bred\b/i.test(reply) ? "pass" : "fail", `${shownBack.bytes} bytes sent; the reply was: ${reply.slice(0, 80)}`);
@@ -753,13 +753,13 @@ async function main() {
     const out = textOf(local);
     if (typed?.text !== "/cost") throw new Error(`the prompt was ${JSON.stringify(typed?.text)}, not what was typed`);
     if (!out) throw new Error("/cost gave no output");
-    if (local.some((e) => e.kind === "unknown")) throw new Error("/cost came back as a message cairn does not recognise");
+    if (local.some((e) => e.kind === "unknown")) throw new Error("/cost came back as a message Undivided does not recognise");
     if (!local.some((e) => e.kind === "turn_end" && e.ok)) throw new Error("/cost did not end its turn ok");
     // A custom command: the prompt as typed, then a normal turn.
     const echo = await turn(`/${custom} red`);
     const typed2 = echo.find((e) => e.kind === "prompt");
     if (typed2?.text !== `/${custom} red`) throw new Error(`the custom command's prompt was ${JSON.stringify(typed2?.text)}`);
-    if (echo.some((e) => e.kind === "unknown")) throw new Error(`/${custom} came back as a message cairn does not recognise`);
+    if (echo.some((e) => e.kind === "unknown")) throw new Error(`/${custom} came back as a message Undivided does not recognise`);
     const reply = textOf(echo);
     if (!(FAKE ? /Hello, red/ : /PONG\W+red/i).test(reply)) throw new Error(`/${custom} red was answered: ${reply.slice(0, 80)}`);
     mark("slash commands, and a CLI-only one refused", "pass", `${names.length} commands listed; /doctor refused; /cost gave ${out.length} characters (not shown); /${custom} red answered`);
@@ -800,7 +800,7 @@ async function main() {
     if (!marker) throw new Error(`no compaction marker (${kinds.join(",")})`);
     if (marker.trigger !== "manual" || !Number.isFinite(marker.before) || !Number.isFinite(marker.after)) throw new Error(`the marker lacks its trigger or token counts: ${JSON.stringify({ ...marker, raw: undefined })}`);
     if (!(kinds.indexOf("prompt") < kinds.indexOf("compacted") && kinds.indexOf("compacted") < kinds.indexOf("turn_end"))) throw new Error(`the order was ${kinds.join(",")}`);
-    if (t.some((e) => e.kind === "unknown" || e.kind === "cleared")) throw new Error("the compaction came back with a message cairn does not recognise, or as a clear");
+    if (t.some((e) => e.kind === "unknown" || e.kind === "cleared")) throw new Error("the compaction came back with a message Undivided does not recognise, or as a clear");
     if (!t.some((e) => e.kind === "turn_end" && e.ok)) throw new Error("/compact did not end its turn ok");
     const ids = new Set(t.map((e) => e.sessionId).concat(idBefore));
     if (ids.size !== 1) throw new Error(`the session id changed: ${[...ids].length} different ids`);
@@ -879,7 +879,7 @@ async function main() {
       if (!id) throw new Error("no session id");
       const live = "smoke rename live";
       const from = own.events.length;
-      const stored = await own.session.rename(`  ${live}  `); // trimmed by cairn
+      const stored = await own.session.rename(`  ${live}  `); // trimmed by Undivided
       if (stored !== live) throw new Error(`the live rename answered ${JSON.stringify(stored)}`);
       if (!own.events.slice(from).some((e) => e.kind === "title" && e.title === live)) throw new Error("no title event after the live rename");
       for (const bad of ["", "   ", "two\nlines", "x".repeat(201)]) {
@@ -971,10 +971,10 @@ async function main() {
     }
   });
 
-  // 19. Watching (E3): a second process of this run holds a session of the scratch project; cairn's own server watches it.
+  // 19. Watching (E3): a second process of this run holds a session of the scratch project; Undivided's own server watches it.
   await guard("a session another process runs is watched, its rows arrive, driving it is refused", async () => {
     const item = "a session another process runs is watched, its rows arrive, driving it is refused";
-    const watchAdapter = FAKE ? adapter : createClaude(); // the watching side is a second adapter, as cairn would be a second process
+    const watchAdapter = FAKE ? adapter : createClaude(); // the watching side is a second adapter, as Undivided would be a second process
     let web = null;
     let holder = null;
     try {
@@ -1013,8 +1013,8 @@ async function main() {
       if (prompt1.length !== 1 || !/alpha/.test(prompt1[0].text)) throw new Error(`the first state holds ${prompt1.length} prompts (first: ${JSON.stringify(prompt1[0]?.text)}), not the holder's first`);
       const held = first.data.heldElsewhere;
 
-      // Driving it through cairn is refused, in words, and nothing reaches the session.
-      const sent = await web.post(`/api/sessions/${id}/prompt`, { text: "hello from cairn" });
+      // Driving it through Undivided is refused, in words, and nothing reaches the session.
+      const sent = await web.post(`/api/sessions/${id}/prompt`, { text: "hello from Undivided" });
       if (sent.status !== 409 || !/running elsewhere/i.test(sent.json?.error ?? "")) throw new Error(`a prompt to the watched session answered ${sent.status} ${sent.body.slice(0, 120)}, not 409 in words`);
       const resumed = await web.post("/api/sessions", { resume: id });
       if (resumed.status !== 409) throw new Error(`a resume of the watched session answered ${resumed.status}, not 409`);
@@ -1038,14 +1038,14 @@ async function main() {
       const viaEvents = stream.frames.filter((f) => f.event === "event" && f.data.kind !== "held").length;
       stream.close();
 
-      // cairn sent nothing: the transcript holds the holder's two prompts and no other.
+      // Undivided sent nothing: the transcript holds the holder's two prompts and no other.
       const texts = promptsOf(await watchAdapter.history(id)).map((p) => p.text);
-      if (texts.length !== 2 || texts.some((t) => /hello from cairn/.test(t))) throw new Error(`the transcript holds ${texts.length} prompts after the refused ones, not the holder's two`);
+      if (texts.length !== 2 || texts.some((t) => /hello from Undivided/.test(t))) throw new Error(`the transcript holds ${texts.length} prompts after the refused ones, not the holder's two`);
 
       if (held !== true) return mark(item, "inconclusive", `rows arrived and driving was refused, but the session was reported held elsewhere = ${held} (listing: ${listed?.heldElsewhere}); the held check did not run`);
       if (listed?.heldElsewhere !== true) throw new Error(`the past listing says heldElsewhere = ${listed?.heldElsewhere} for the held session`);
       await waitFor(() => web.service.watched().length === 0, "the watch to stop with its last listener", 10_000);
-      const again = await web.post("/api/sessions", { resume: id }); // never with confirm: cairn does not set it
+      const again = await web.post("/api/sessions", { resume: id }); // never with confirm: Undivided does not set it
       if (again.status !== 409 || again.json?.heldElsewhere !== true) throw new Error(`a resume of the held session without confirm answered ${again.status} ${again.body.slice(0, 120)}, not 409 with heldElsewhere`);
       mark(item, "pass", `watching, heldElsewhere true${first.data.heldStatus ? ` (${first.data.heldStatus})` : ""}; the second prompt's rows arrived (${viaEvents} as rows, ${rebuilds} rebuilds), once each in order; a prompt and a resume refused (409); a resume of the held session refused without confirm; the transcript holds the holder's two prompts`);
     } finally {

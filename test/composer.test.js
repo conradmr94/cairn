@@ -259,9 +259,9 @@ async function startServer(t, opts = {}) {
   const srv = await startSessionServer({ adapter, port: 0, host: "127.0.0.1", ...opts });
   t.after(() => srv.close());
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token);
-  const auth = { "X-Cairn-Token": token, Origin: srv.origin };
+  const auth = { "X-Undivided-Token": token, Origin: srv.origin };
   const cwd = opts.cwd ?? tempRoot(t);
   const post = (p, json, headers = auth) => call(srv.port, "POST", p, { headers, json });
   const created = await post("/api/sessions", { cwd });
@@ -377,7 +377,7 @@ test("commands come from the SDK: a slash command shows as what was typed, with 
   assert.equal(hello.find((e) => e.kind === "prompt").text, "/hello-spike red");
   assert.equal(hello.find((e) => e.kind === "text").text, "PONG red");
 
-  assert.ok(!w.events.some((e) => e.kind === "unknown"), "no message cairn does not recognise");
+  assert.ok(!w.events.some((e) => e.kind === "unknown"), "no message Undivided does not recognise");
   const state = fold(w.events);
   assert.deepEqual(state.items.filter((i) => ["prompt", "reply"].includes(i.type)).map((i) => i.type), ["prompt", "reply", "prompt", "reply", "prompt", "reply"]);
   assert.ok(!state.items.some((i) => i.type === "unknown"));
@@ -388,7 +388,7 @@ test("commands come from the SDK: a past session reads the same, minus the outpu
   const rows = readRows(daily("commands", "transcript.jsonl"));
   const sdk = createReplaySessions({ sessions: [{ sessionId: rows[0].sessionId, cwd: CWD, rows }] });
   const events = await createClaude({ env: {}, query: createReplayQuery({ rows: commandRows }), sessions: sdk }).history(rows[0].sessionId);
-  assert.ok(!events.some((e) => e.kind === "unknown"), "no message cairn does not recognise");
+  assert.ok(!events.some((e) => e.kind === "unknown"), "no message Undivided does not recognise");
   const state = fold(events);
   assert.deepEqual(
     state.items.filter((i) => i.type === "prompt").map((i) => i.text),
@@ -423,11 +423,11 @@ test("commands come from the SDK: the fake handles a local command without looki
 
 test("commands come from the SDK: the server hands a session its list, and needs the token for it", async (t) => {
   const ctx = await startServer(t);
-  const r = await ctx.get(`/api/sessions/${ctx.id}/commands`, { "X-Cairn-Token": ctx.auth["X-Cairn-Token"] });
+  const r = await ctx.get(`/api/sessions/${ctx.id}/commands`, { "X-Undivided-Token": ctx.auth["X-Undivided-Token"] });
   assert.equal(r.status, 200, r.body);
   assert.deepEqual(r.json.commands, (await createFake().capabilities()).commands);
   assert.equal((await ctx.get(`/api/sessions/${ctx.id}/commands`)).status, 403);
-  assert.equal((await ctx.get("/api/sessions/nope/commands", { "X-Cairn-Token": ctx.auth["X-Cairn-Token"] })).status, 404);
+  assert.equal((await ctx.get("/api/sessions/nope/commands", { "X-Undivided-Token": ctx.auth["X-Undivided-Token"] })).status, 404);
   const caps = await ctx.get("/api/capabilities");
   assert.deepEqual(caps.json.commands, (await createFake().capabilities()).commands);
 });
@@ -480,7 +480,7 @@ test("file names stay inside the folder", async (t) => {
   for (const git of haveGit() ? [true, false] : [false]) {
     const { root } = makeProject(t, { git });
     const ctx = await startServer(t, { cwd: root });
-    const tok = { "X-Cairn-Token": ctx.auth["X-Cairn-Token"] };
+    const tok = { "X-Undivided-Token": ctx.auth["X-Undivided-Token"] };
     const url = (q) => `/api/sessions/${ctx.id}/files?q=${encodeURIComponent(q)}`;
     const label = git ? "a git work tree" : "a plain folder";
 
@@ -528,7 +528,7 @@ test("file names stay inside the folder", async (t) => {
 test("file names stay inside the folder: a folder that is gone, and the bounds", async (t) => {
   const { root } = makeProject(t, { git: false });
   const ctx = await startServer(t, { cwd: root });
-  const tok = { "X-Cairn-Token": ctx.auth["X-Cairn-Token"] };
+  const tok = { "X-Undivided-Token": ctx.auth["X-Undivided-Token"] };
   fs.rmSync(root, { recursive: true, force: true });
   const gone = await ctx.get(`/api/sessions/${ctx.id}/files?q=a`, tok);
   assert.equal(gone.status, 404);
@@ -790,7 +790,7 @@ test("a dropped file: what goes in the message box", async () => {
   const C = await import("../web/kit/composer.js");
   assert.equal(C.dropWords("docs/notes.md", true), "@docs/notes.md");
   assert.equal(C.dropWords("my docs/notes.md", true), '"my docs/notes.md"');
-  assert.equal(C.dropWords("/home/u/.cairn/drops/d/report.pdf", false), "/home/u/.cairn/drops/d/report.pdf");
+  assert.equal(C.dropWords("/home/u/.undivided/drops/d/report.pdf", false), "/home/u/.undivided/drops/d/report.pdf");
   assert.deepEqual(C.insertAtCursor("", 0, "@a.md"), { text: "@a.md ", cursor: 6 });
   assert.deepEqual(C.insertAtCursor("look at", 7, "@a.md"), { text: "look at @a.md ", cursor: 14 });
   assert.deepEqual(C.insertAtCursor("look at  and fix", 8, "@a.md"), { text: "look at @a.md and fix", cursor: 14 });
@@ -840,7 +840,7 @@ test("GET /api/commands?cwd= says what a session in that folder would offer, gua
 
   const before = asked().length;
   assert.equal((await ctx.get(url)).status, 403, "the token is needed");
-  assert.equal((await ctx.get(url, { "X-Cairn-Token": ctx.auth["X-Cairn-Token"], Origin: "http://evil.example" })).status, 403, "an Origin that is not the server's");
+  assert.equal((await ctx.get(url, { "X-Undivided-Token": ctx.auth["X-Undivided-Token"], Origin: "http://evil.example" })).status, 403, "an Origin that is not the server's");
   assert.equal((await ctx.get(url, { ...ctx.auth, Host: "evil.example" })).status, 403, "a Host that is not the server's");
   assert.equal((await ctx.get(url, { ...ctx.auth, "Sec-Fetch-Site": "cross-site" })).status, 403, "a request from another site");
   assert.equal(asked().length, before, "nothing was asked of the adapter by a refused request");
@@ -861,8 +861,8 @@ test("GET /api/commands?cwd= is a 502 when the adapter cannot say", async (t) =>
   const srv = await startSessionServer({ adapter, port: 0, host: "127.0.0.1" });
   t.after(() => srv.close());
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
-  const r = await call(srv.port, "GET", `/api/commands?cwd=${encodeURIComponent(dir)}`, { headers: { "X-Cairn-Token": token } });
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const r = await call(srv.port, "GET", `/api/commands?cwd=${encodeURIComponent(dir)}`, { headers: { "X-Undivided-Token": token } });
   assert.equal(r.status, 502, r.body);
   assert.equal(typeof r.json.error, "string");
 });

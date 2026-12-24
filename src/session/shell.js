@@ -8,7 +8,7 @@
 //                  PATH in place (nvm, Homebrew). Default: $SHELL, else /bin/sh with `-c` (no login file to read).
 //     login        false to run `<shell> -c` instead of `-lc` (for a test that must not read the person's profile)
 //     env          the environment of the command. Default: this process's, less the API key variables the adapter strips from Claude Code's
-//                  (STRIPPED_ENV of src/adapter/claude.js): cairn's own login is not for a command to read.
+//                  (STRIPPED_ENV of src/adapter/claude.js): Undivided's own login is not for a command to read.
 //     killAfterMs  how long a stop waits after SIGTERM before SIGKILL (default 3000).
 //     keepBytes    how much output a run keeps for a reader that comes later (default 1 MiB), in blocks of at least 4 KiB (so many tiny
 //                  writes are few objects; the oldest block goes first, so a little less than keepBytes may be kept).
@@ -135,7 +135,7 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
     live.delete(run);
     run.exit = { code: code ?? null, signal: signal ?? null, truncated: run.droppedBytes > 0 };
     // A run that was stopped leaves nothing behind: what ignored SIGTERM is killed now. Otherwise whatever is still alive in its group
-    // was left running by the command; it is remembered so that the end of its session or of cairn ends it.
+    // was left running by the command; it is remembered so that the end of its session or of Undivided ends it.
     if (run.stopping) killGroup(run.child.pid, "SIGKILL");
     else if (run.child?.pid && groupAlive(run.child.pid)) remember(run);
     for (const d of run.decoders) {
@@ -201,7 +201,7 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
     try {
       child = spawn(file, [flags, command], { cwd, env: childEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
     } catch (e) {
-      throw new ShellRefused(409, `cairn could not start the command: ${e?.message ?? e}`);
+      throw new ShellRefused(409, `Undivided could not start the command: ${e?.message ?? e}`);
     }
     run.child = child;
     runs.set(sessionId, run);
@@ -218,7 +218,7 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
     }
     child.on("error", (e) => {
       // The shell itself could not be started (a SHELL that is not there): say so as the command's own error, and end the run.
-      push(run, "err", `cairn could not start ${file}: ${e?.message ?? e}\n`);
+      push(run, "err", `Undivided could not start ${file}: ${e?.message ?? e}\n`);
       finish(run, 127, null);
     });
     child.on("exit", (code, signal) => {

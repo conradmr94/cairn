@@ -1,6 +1,6 @@
-// More than one theme.
+// The page at /, and the rules it is held to. (In the tests, as in web/kit/, "a theme" is a page built on the kit: web/mindfulness/.)
 //
-//   T6  the server serves the themes it knows (GET /t/<name>/, and which theme `/` shows)
+//   T6  the server serves one page, at /, with the token and under its rules; nothing is served anywhere else as a page of its own
 //   T7  a theme reaches only the store and the kit: what it imports, and no network call of its own
 //   T8  every theme: the answer rules hold. The whole set of answer-safety cases, run against each page in PAGES below.
 //       A theme joins by one line there.
@@ -13,23 +13,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { loadPage, FakeElement } from "./fake-dom.js";
 import { initialState } from "../src/session/state.js";
 import { createAdapter } from "../src/adapter/fake.js";
-import { startSessionServer, THEMES } from "../src/session/server.js";
-import { waitFor } from "./helpers.js";
+import { startSessionServer } from "../src/session/server.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
 const KIT = path.join(WEB, "kit");
-const BIN = path.join(ROOT, "cairn-next.js");
-// Each run serves from its own process (--foreground), as these tests were written for, and notes its process in a folder of its own, not in the real home.
-const STATE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "cairn-test-run-"));
-process.on("exit", () => fs.rmSync(STATE_DIR, { recursive: true, force: true }));
 const themeFolders = () => fs.readdirSync(WEB, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "kit").map((d) => d.name).sort();
+const THEMES = themeFolders();
 
 // ---- T6 ---------------------------------------------------------------------------------------------------------------------
 
@@ -45,7 +40,7 @@ function call(port, urlPath, { headers = {}, method = "GET" } = {}) {
     req.end();
   });
 }
-const tokenOf = (html) => /<meta name="cairn-token" content="([^"]+)">/.exec(html)?.[1];
+const tokenOf = (html) => /<meta name="undivided-token" content="([^"]+)">/.exec(html)?.[1];
 
 async function serve(t, extra = {}) {
   const srv = await startSessionServer({ adapter: createAdapter({ delayMs: 5 }), port: 0, host: "127.0.0.1", ...extra });
@@ -53,154 +48,87 @@ async function serve(t, extra = {}) {
   return srv;
 }
 
-/** A web folder of its own with a page for each of `names`, each saying which theme it is. */
+/** A web folder of its own with a page in each folder of `names`, each saying which it is. */
 function webFolder(t, names) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cairn-themes-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "undivided-web-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   for (const name of names) {
     fs.mkdirSync(path.join(dir, name));
-    fs.writeFileSync(path.join(dir, name, "index.html"), `<!doctype html>\n<html><head><meta charset="utf-8"><title>${name}</title></head><body><p>the ${name} theme</p></body></html>\n`);
+    fs.writeFileSync(path.join(dir, name, "index.html"), `<!doctype html>\n<html><head><meta charset="utf-8"><title>${name}</title></head><body><p>the ${name} page</p></body></html>\n`);
   }
   return dir;
 }
 
-/** Runs the command (fake adapter, no browser). `done` resolves with the exit code. */
-function run(t, args) {
-  const child = spawn(process.execPath, [BIN, "--fake", "--no-open", "--foreground", ...args], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CAIRN_STATE_DIR: STATE_DIR } });
-  const r = { out: "", err: "", code: undefined };
-  child.stdout.setEncoding("utf8").on("data", (d) => (r.out += d));
-  child.stderr.setEncoding("utf8").on("data", (d) => (r.err += d));
-  r.done = new Promise((resolve) => child.on("close", (code) => { r.code = code; resolve(r); }));
-  r.stop = async () => { child.kill("SIGTERM"); await r.done; };
-  t.after(() => { if (r.code === undefined) child.kill("SIGKILL"); });
-  return r;
-}
-
-test("the server serves the themes it knows", async (t) => {
+test("the server serves one page, at /", async (t) => {
   // T6.
-  await t.test("the list is one list in the server, and each name on it is a folder with a page", () => {
-    assert.ok(Array.isArray(THEMES) && THEMES.includes("mindfulness"), "Mindfulness is on the list");
-    assert.deepEqual([...THEMES].sort(), themeFolders(), "every theme folder is on the list, and every name on it is a folder");
-    for (const name of THEMES) {
-      assert.match(name, /^[a-z][a-z0-9-]*$/, "a name is plain letters");
-      assert.ok(fs.statSync(path.join(WEB, name, "index.html")).isFile(), `web/${name}/index.html`);
-    }
+  await t.test("the page is Mindfulness, the one folder beside the kit", () => {
+    assert.deepEqual(THEMES, ["mindfulness"]);
+    assert.ok(fs.statSync(path.join(WEB, "mindfulness", "index.html")).isFile());
   });
 
-  await t.test("/t/<name>/ serves the theme's page with the token, as / does, under the same rules", async (st) => {
+  await t.test("/ serves it with the token, under the page's rules", async (st) => {
     const srv = await serve(st);
     const home = await call(srv.port, "/");
-    for (const name of THEMES) {
-      const page = await call(srv.port, `/t/${name}/`);
-      assert.equal(page.status, 200, name);
-      assert.match(page.headers["content-type"], /^text\/html/);
-      assert.equal(tokenOf(page.body), srv.token, "it carries the launch token");
-      assert.equal(page.body, fs.readFileSync(path.join(WEB, name, "index.html"), "utf8").replace(/<head[^>]*>/i, (m) => `${m}<meta name="cairn-token" content="${srv.token}">`), "web/<name>/index.html, with the token put in");
-      assert.equal(page.headers["content-security-policy"], home.headers["content-security-policy"], "the same CSP as /");
-      assert.equal(page.headers["x-frame-options"], "DENY");
-      assert.equal(page.headers["cache-control"], "no-store");
-      assert.equal(page.headers["cross-origin-resource-policy"], "same-origin");
-      assert.equal(page.headers["x-content-type-options"], "nosniff");
-    }
-    assert.equal((await call(srv.port, "/t/mindfulness/")).body, home.body, "with Mindfulness the default, / and /t/mindfulness/ are the same page");
-    assert.doesNotMatch((await call(srv.port, "/t/mindfulness/")).body, /\?token|token=/, "the token is in the page, never in a URL");
+    assert.equal(home.status, 200);
+    assert.match(home.headers["content-type"], /^text\/html/);
+    assert.equal(tokenOf(home.body), srv.token, "it carries the launch token");
+    assert.equal(home.body, fs.readFileSync(path.join(WEB, "mindfulness", "index.html"), "utf8").replace(/<head[^>]*>/i, (m) => `${m}<meta name="undivided-token" content="${srv.token}">`), "web/mindfulness/index.html, with the token put in");
+    const csp = home.headers["content-security-policy"];
+    for (const rule of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "connect-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'"]) assert.ok(csp.split("; ").includes(rule), `the CSP has ${rule}: ${csp}`);
+    assert.doesNotMatch(csp, /unsafe/);
+    assert.equal(home.headers["x-frame-options"], "DENY");
+    assert.equal(home.headers["cache-control"], "no-store");
+    assert.equal(home.headers["cross-origin-resource-policy"], "same-origin");
+    assert.equal(home.headers["x-content-type-options"], "nosniff");
+    assert.doesNotMatch(home.body, /\?token|token=/, "the token is in the page, never in a URL");
 
-    // The rules of /: the Host, the Origin.
-    const bad = (headers) => call(srv.port, "/t/mindfulness/", { headers });
-    assert.equal((await bad({ Host: "evil.example" })).status, 403, "another Host");
-    assert.equal((await bad({ Host: `127.0.0.1:${srv.port + 1}` })).status, 403, "another port");
-    assert.equal((await bad({ Origin: "http://evil.example" })).status, 403, "another Origin");
-    assert.equal((await bad({ Origin: `http://127.0.0.1:${srv.port}` })).status, 200, "its own Origin");
-    assert.equal((await bad({ Host: `localhost:${srv.port}` })).status, 200, "localhost is its own host too");
-    assert.equal((await call(srv.port, "/t/mindfulness/", { method: "POST" })).status, 403, "a POST needs the token, as everywhere");
-    assert.equal((await call(srv.port, "/t/mindfulness/", { method: "DELETE" })).status, 405);
+    // The Host, the Origin, the method.
+    const as = (headers) => call(srv.port, "/", { headers });
+    assert.equal((await as({ Host: "evil.example" })).status, 403, "another Host");
+    assert.equal((await as({ Host: `127.0.0.1:${srv.port + 1}` })).status, 403, "another port");
+    assert.equal((await as({ Origin: "http://evil.example" })).status, 403, "another Origin");
+    assert.equal((await as({ Origin: `http://127.0.0.1:${srv.port}` })).status, 200, "its own Origin");
+    assert.equal((await as({ Host: `localhost:${srv.port}` })).status, 200, "localhost is its own host too");
+    assert.equal((await call(srv.port, "/", { method: "POST" })).status, 403, "a POST needs the token, as everywhere");
+    assert.equal((await call(srv.port, "/", { method: "DELETE" })).status, 405);
     for (const q of ["?s=abc", "?p=abc", "?w=abc", "?s=abc&x=1"]) {
-      const r = await call(srv.port, `/t/mindfulness/${q}`);
+      const r = await call(srv.port, `/${q}`);
       assert.equal(r.status, 200, q);
       assert.equal(r.body, home.body, `${q}: the same page; the address is for the page's script`);
     }
   });
 
-  await t.test("a name not on the list is 404, and no path is built from what was asked", async (st) => {
+  await t.test("nothing else is a page's address, and no path is built from what was asked", async (st) => {
     const srv = await serve(st);
-    for (const p of ["/t/nope/", "/t/kit/", "/t/atmosphere/", "/t/Mindfulness/", "/t/MINDFULNESS/", "/t/mindfulness/x", "/t/mindfulness/index.html", "/t/mindfulness//", "/t//", "/t/", "/t/../web/mindfulness/", "/t/%2e%2e/", "/t/mindfulness/%2e%2e/", "/t/mindfulness%2f/", "/t/mindfulness%2F..%2Fkit/", "/t/mindfulnes%73/", "/t/.hidden/", "/t/mindfulness%00/", "/t/constructor/", "/t/__proto__/", "/t/toString/", "/t/mindfulness%5c/", "/t/nope/?s=1"]) {
+    const odd = ["/mindfulness", "/mindfulness/", "/kit/", "/index.html", "/x/../", "/%2e%2e/", "/%2e/", "/%2E%2E/web/mindfulness/", "/..%2fweb/", "/web/%2e%2e/", "/web/../", "/.hidden/", "/%00/", "/constructor/", "/__proto__/", "/toString/", "/mindfulness%5c/"];
+    // The addresses a page had when there were several to choose from: gone, with and without the slash, and sent nowhere.
+    for (const name of ["", "mindfulness", "Mindfulness", "nope", "kit", "../web/mindfulness", "%2e%2e", "mindfulness/%2e%2e", "mindfulness%2F..%2Fkit", "mindfulness/x", "mindfulness/index.html", "mindfulness%00", "constructor", "__proto__", "mindfulness%5c"]) odd.push(`/t/${name}`, `/t/${name}/`, `/t/${name}/?s=1`);
+    for (const p of ["/t", ...odd]) {
       const r = await call(srv.port, p);
-      assert.equal(r.status, 404, `${p}`);
-      assert.doesNotMatch(r.body, /cairn-token/, `${p} gives no page and so no token`);
+      assert.equal(r.status, 404, p);
+      assert.equal(r.headers.location, undefined, `${p} is sent nowhere`);
+      assert.doesNotMatch(r.body, /undivided-token/, `${p} gives no page and so no token`);
     }
-    assert.equal((await call(srv.port, "/t")).status, 404);
-    // No directory listing, and the pages are not served any other way as a theme.
+    const bad = await call(srv.port, "//");
+    assert.equal(bad.status, 400, "no address at all");
+    assert.doesNotMatch(bad.body, /undivided-token/);
+    // No directory listing.
     for (const p of ["/web/", "/web", "/web/mindfulness/", "/web/kit/"]) assert.equal((await call(srv.port, p)).status, 404, p);
   });
 
-  await t.test("a theme's address without its slash goes to the one with it, keeping the session's address", async (st) => {
-    const srv = await serve(st);
-    for (const [from, to] of [["/t/mindfulness", "/t/mindfulness/"], ["/t/mindfulness?s=abc", "/t/mindfulness/?s=abc"], ["/t/mindfulness?p=a%20b", "/t/mindfulness/?p=a%20b"]]) {
-      const r = await call(srv.port, from);
-      assert.equal(r.status, 308, from);
-      assert.equal(r.headers.location, to);
-      assert.doesNotMatch(r.body, /cairn-token/);
-    }
-    assert.equal((await call(srv.port, "/t/nope")).status, 404, "a name that is not on the list is not sent anywhere");
-    assert.equal((await call(srv.port, "/t/mindfulness", { headers: { Host: "evil.example" } })).status, 403);
-  });
-
-  await t.test("/ shows the theme the server was started with, and that one only", async (st) => {
-    const dir = webFolder(st, ["mindfulness", "calm", "hidden"]);
-    const srv = await serve(st, { theme: "calm", themes: ["mindfulness", "calm"], webDir: dir });
+  await t.test("/ is the page in mindfulness/, whatever else is in the folder; a folder without it gives a plain page", async (st) => {
+    const srv = await serve(st, { webDir: webFolder(st, ["calm", "mindfulness"]) });
     const home = await call(srv.port, "/");
-    assert.equal(home.status, 200);
-    assert.match(home.body, /the calm theme/, "/ is the theme that was named");
+    assert.match(home.body, /the mindfulness page/);
     assert.equal(tokenOf(home.body), srv.token);
-    assert.equal(home.body, (await call(srv.port, "/t/calm/")).body);
-    assert.match((await call(srv.port, "/t/mindfulness/")).body, /the mindfulness theme/, "the others are one address away");
-    assert.equal((await call(srv.port, "/t/hidden/")).status, 404, "a folder that is not on the list is not a theme");
-    assert.equal((await call(srv.port, "/web/calm/index.html")).status, 200, "files are served as before");
-    // Without a theme: Mindfulness.
-    const dflt = await serve(st, { themes: ["mindfulness", "calm"], webDir: dir });
-    assert.match((await call(dflt.port, "/")).body, /the mindfulness theme/);
-  });
-
-  await t.test("a theme that is not on the list cannot be the server's own", async () => {
-    for (const [theme, why] of [["nope", /nope[\s\S]*mindfulness/], ["../kit", /not a theme/], ["constructor", /not a theme/]]) {
-      let srv = null;
-      try {
-        srv = await startSessionServer({ adapter: createAdapter(), port: 0, host: "127.0.0.1", theme });
-      } catch (e) {
-        assert.match(e.message, why, theme);
-        continue;
-      }
-      await srv.close();
-      assert.fail(`the server started with the theme ${theme}`);
-    }
-  });
-
-  await t.test("cairn --theme <name> starts with that theme; a name not on the list is refused in words, before anything starts", async (st) => {
-    for (const name of THEMES) {
-      const r = run(st, ["--port", "0", "--theme", name]);
-      await waitFor(() => /http:\/\/127\.0\.0\.1:\d+\//.test(r.out), { timeoutMs: 8000 });
-      const port = Number(/http:\/\/127\.0\.0\.1:(\d+)\//.exec(r.out)[1]);
-      const home = await call(port, "/");
-      assert.equal(home.status, 200);
-      assert.equal(home.body, (await call(port, `/t/${name}/`)).body, `/ is ${name}`);
-      assert.equal((await call(port, "/t/nope/")).status, 404);
-      await r.stop();
-    }
-    const eq = run(st, ["--port", "0", `--theme=${THEMES[0]}`]);
-    await waitFor(() => /http:\/\/127\.0\.0\.1:\d+\//.test(eq.out), { timeoutMs: 8000 });
-    await eq.stop();
-
-    for (const args of [["--theme", "nope"], ["--theme=nope"], ["--theme"], ["--theme", ""], ["--theme", "../kit"], ["--theme", "Mindfulness"]]) {
-      const r = run(st, ["--port", "0", ...args]);
-      await r.done;
-      assert.notEqual(r.code, 0, `${args.join(" ")} is refused`);
-      assert.equal(r.out, "", "nothing was started");
-      assert.match(r.err, /theme/i, "and it says why in words");
-      if (args.join(" ").includes("nope")) assert.ok(THEMES.every((n) => r.err.includes(n)), `it lists the themes there are: ${r.err}`);
-    }
-    const help = run(st, ["--help"]);
-    await help.done;
-    assert.match(help.out, /--theme/, "the usage line has the flag");
+    const file = await call(srv.port, "/web/calm/index.html");
+    assert.equal(file.status, 200, "files are served as files");
+    assert.equal(file.headers["content-security-policy"], home.headers["content-security-policy"], "an HTML one under the page's rules");
+    const bare = await serve(st, { webDir: webFolder(st, ["calm"]) });
+    const plain = await call(bare.port, "/");
+    assert.equal(plain.status, 200);
+    assert.doesNotMatch(plain.body, /the calm page/, "another folder is never taken for it");
+    assert.equal(plain.headers["content-security-policy"], home.headers["content-security-policy"]);
   });
 });
 
@@ -248,13 +176,13 @@ test("a theme reaches only the store and the kit", () => {
           assert.doesNotMatch(code, banned, `${rel} must not use ${banned.source}: only the store talks to the server`);
         }
         // The answer is the kit's: a theme names neither the command nor the token.
-        assert.doesNotMatch(code, /\bcommands\s*\.\s*answer\b|\bcommands\s*\[\s*["'`]answer|X-Cairn-Token|cairn-token/, `${rel} reaches for the answer or the token`);
+        assert.doesNotMatch(code, /\bcommands\s*\.\s*answer\b|\bcommands\s*\[\s*["'`]answer|X-Undivided-Token|undivided-token/, `${rel} reaches for the answer or the token`);
         assert.doesNotMatch(code, /\bcreateStore\b|\bsessionActions\b/, `${rel} makes its own store or its own session actions: the kit's entry does`);
       }
       if (file.endsWith(".html")) {
         for (const m of strip(src).matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/g)) {
           const ref = m[1];
-          if (ref.startsWith("#") || ref.startsWith("?") || ref === "/" || ref.startsWith("/?") || ref.startsWith("/t/")) continue; // a link to a page of cairn's
+          if (ref.startsWith("#") || ref.startsWith("?") || ref === "/" || ref.startsWith("/?")) continue; // a link to a page of Undivided's
           assert.ok(!/^[a-z][a-z0-9+.-]*:/i.test(ref) && !ref.startsWith("//"), `${rel} references ${ref}: no remote assets`);
           const target = ref.startsWith("/") ? path.join(ROOT, ref.split(/[?#]/)[0]) : path.resolve(path.dirname(file), ref.split(/[?#]/)[0]);
           assert.ok(mine(target), `${rel} references ${ref}, which is outside web/${name}/ and web/kit/`);
@@ -320,7 +248,7 @@ async function world(t, { html, script }) {
   const page = loadPage(html);
   const doc = page.document;
   const meta = doc.createElement("meta");
-  meta.setAttribute("name", "cairn-token");
+  meta.setAttribute("name", "undivided-token");
   meta.setAttribute("content", TOKEN);
   doc.head.append(meta);
   page.install();
@@ -362,7 +290,7 @@ async function world(t, { html, script }) {
   }
   const win = { _l: {}, addEventListener(type, fn) { (this._l[type] ??= []).push(fn); }, removeEventListener() {} };
   const loc = { search: "", pathname: "/" };
-  const go = (_s, _t, href) => { loc.search = new URL(href, "http://cairn.test/").search; };
+  const go = (_s, _t, href) => { loc.search = new URL(href, "http://undivided.test/").search; };
   const saved = new Map();
   const put = (k, v) => {
     saved.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
@@ -418,7 +346,7 @@ async function world(t, { html, script }) {
 /** The page's own boxes: the list of places a person types in beside the kit's message box, for each page. */
 const smallPage = {
   name: "a small page built from the kit's entry, with a textarea of its own",
-  theme: null, // not one of cairn's themes: it is the kit's entry used alone
+  theme: null, // no folder of its own: it is the kit's entry used alone
   async build(t) {
     const html = '<!doctype html><html><head><title>small</title></head><body><main id="theme"></main><label>Notes <textarea id="notes"></textarea></label></body></html>';
     let kit = null;
@@ -468,14 +396,16 @@ const mindfulnessPage = {
     });
     await w.show([]);
     await w.clock(2500);
-    /** The session's tucked-away controls, opened (they are one step away), and the first of the theme's own in them. */
-    const inTray = () => {
+    /** One of the page's own controls among the session's tucked-away ones, which are opened first (they are one step away). */
+    const inTray = (find) => () => {
       if (w.$("tray").hidden) w.$("tray-toggle").click();
-      return w.$("tray-theme").querySelector("a");
+      const control = find();
+      assert.ok(control, "the control is there");
+      return control;
     };
     return {
       ...w,
-      places: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")], ["a project in the overview", () => w.$("projects").querySelector("a.go")], ["the theme control among the session's controls", inTray]],
+      places: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")], ["a project in the overview", () => w.$("projects").querySelector("a.go")], ["New session among the session's controls", inTray(() => w.$("new-here"))], ["the typeface among the session's controls", inTray(() => w.$("tray-face").querySelector("input"))]],
       boxes: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")]],
       controls: () => [...w.$("overview").querySelectorAll("a, button"), ...w.$("orb-zone").querySelectorAll("button")],
       async showPast(requests) {
@@ -510,7 +440,7 @@ async function answerRules(t, page) {
       await p.press(key);
       await p.press(key === "y" ? "n" : "y");
       assert.equal(p.answers().length, 1, "one answer only, whatever is pressed after");
-      assert.ok(p.posts.every((x) => x.headers["X-Cairn-Token"] === TOKEN || !/\/answer$/.test(x.url)), "the answer goes with the store's token");
+      assert.ok(p.posts.every((x) => x.headers["X-Undivided-Token"] === TOKEN || !/\/answer$/.test(x.url)), "the answer goes with the store's token");
     }
   });
 
@@ -774,9 +704,9 @@ async function answerRules(t, page) {
 test("every theme: the answer rules hold", async (t) => {
   // T8. A theme joins by one line in PAGES.
   assert.ok(PAGES.length >= 2, "a theme and a page built from the kit's entry alone");
-  // Every theme the server serves has a page here, so a theme added to THEMES cannot go without these checks.
-  for (const name of THEMES) assert.ok(PAGES.some((x) => x.theme === name), `the server serves the theme "${name}", but PAGES has no page for it: add one line there`);
-  for (const x of PAGES) assert.ok(x.theme === null || THEMES.includes(x.theme), `${x.name} says it is the theme "${x.theme}", which the server does not serve`);
+  // Every folder beside the kit has a page here, so none can go without these checks.
+  for (const name of THEMES) assert.ok(PAGES.some((x) => x.theme === name), `web/${name}/ is a theme, but PAGES has no page for it: add one line there`);
+  for (const x of PAGES) assert.ok(x.theme === null || THEMES.includes(x.theme), `${x.name} says it is the theme "${x.theme}", which has no folder`);
   assert.equal(new Set(PAGES.map((x) => x.theme).filter((n) => n !== null)).size, PAGES.filter((x) => x.theme !== null).length, "each theme once");
   for (const page of PAGES) await t.test(page.name, (st) => answerRules(st, page));
 });
@@ -790,52 +720,6 @@ test("waitingElsewhere carries what each session waits for, and is as it was whe
   const said = P.waitingElsewhere(meta([row("A", { waitingFor: "Write notes.txt" }), row("B", { waitingFor: null }), row("C", { waitingFor: 7 })]), null);
   assert.deepEqual(said.map((w) => w.waitingFor), ["Write notes.txt", null, null], "a string as it is, anything else null");
   assert.equal(Object.hasOwn(P.waitingElsewhere(meta([row("D")]), null)[0], "waitingFor"), false, "a list without the field gives rows without it");
-});
-
-// ---- themeSwitch, and staying in a theme -------------------------------------------------------------------------------------
-
-test("themeSwitch is a plain control: a link to each theme, the current one marked, nothing else kept", async (t) => {
-  const { themeSwitch, inThisTheme } = await import("../web/kit/themes.js");
-  const page = loadPage("<!doctype html><html><head></head><body></body></html>");
-  const doc = page.document;
-  const nav = themeSwitch(doc, ["calm", "mindfulness"], "calm");
-  assert.equal(nav.tagName.toLowerCase(), "nav");
-  assert.equal(nav.getAttribute("aria-label"), "Theme");
-  const links = nav.children;
-  assert.deepEqual(links.map((a) => a.tagName.toLowerCase()), ["a", "a"]);
-  assert.deepEqual(links.map((a) => a.getAttribute("href")), ["/t/calm/", "/t/mindfulness/"], "each to its page, in the order given");
-  assert.deepEqual(links.map((a) => a.textContent), ["calm", "mindfulness"], "the name, as text");
-  assert.deepEqual(links.map((a) => a.getAttribute("aria-current")), ["page", null], "the current one is marked");
-  for (const n of [nav, ...links]) {
-    assert.equal(n.getAttribute("style"), null, "no look of its own");
-    assert.equal(n.getAttribute("class"), null);
-    assert.equal(n.getAttribute("target"), null);
-  }
-  assert.ok(links.every((a) => !/[?#]/.test(a.getAttribute("href"))), "no session address, query or hash is carried over");
-
-  // The current theme need not be on the list; no names make an empty control.
-  assert.deepEqual(themeSwitch(doc, ["calm"], "elsewhere").children.map((a) => a.getAttribute("aria-current")), [null]);
-  assert.equal(themeSwitch(doc, [], "calm").children.length, 0);
-
-  // A name that is not a folder name is refused, so no link can lead anywhere but to a theme's page.
-  for (const bad of ["../kit", "Calm", "a b", "", "calm/", "calm?s=1", 'x" onclick="y', "javascript:1", null, 5, "-calm"]) {
-    assert.throws(() => themeSwitch(doc, ["calm", bad], "calm"), TypeError, JSON.stringify(bad));
-  }
-  assert.throws(() => themeSwitch(doc, "calm", "calm"), TypeError);
-
-  // It draws with createElement and textContent only.
-  const src = fs.readFileSync(path.join(KIT, "themes.js"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
-  assert.doesNotMatch(src, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\.style\b|sticky|fetch|import\s/, "no HTML from text, no look, no server, no imports");
-
-  // A link written for "/" stays in the theme the page is.
-  assert.equal(inThisTheme("/t/calm/", "/"), "/t/calm/");
-  assert.equal(inThisTheme("/t/calm/", "/?s=LB"), "/t/calm/?s=LB");
-  assert.equal(inThisTheme("/t/calm/", "/?p=a%20b"), "/t/calm/?p=a%20b");
-  assert.equal(inThisTheme("/", "/"), "/");
-  assert.equal(inThisTheme("/", "/?s=LB"), "/?s=LB");
-  assert.equal(inThisTheme("/t/calm/", "?s=LB"), "?s=LB", "a query alone already stays");
-  assert.equal(inThisTheme("/t/calm/", "/web/calm/main.js"), "/web/calm/main.js", "nothing else is rewritten");
-  assert.equal(inThisTheme("/elsewhere/", "/?s=LB"), "/?s=LB");
 });
 
 // ---- Each theme wires the kit's keys, once, and has none of its own ---------------------------------------------------------

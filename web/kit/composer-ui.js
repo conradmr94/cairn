@@ -234,7 +234,7 @@ export function createComposer({ nodes, actions, meta }) {
             nodes.prompt.value = next.text;
             nodes.prompt.setSelectionRange(next.cursor, next.cursor);
             nodes.prompt.dispatchEvent(new Event("input", { bubbles: true })); // the box grows, as it does for typing
-          } else why = `${name} could not be taken: ${r?.error ?? "cairn did not answer"}.`;
+          } else why = `${name} could not be taken: ${r?.error ?? "Undivided did not answer"}.`;
         } catch (e) {
           why = `Could not read ${name}: ${e?.message ?? e}.`;
         }

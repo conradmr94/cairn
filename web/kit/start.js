@@ -1,5 +1,6 @@
 // The kit's (web/kit/): how a theme starts a session. One call makes the real store, the session's parts, and the guarded actions;
 // the theme is handed the store without the command that answers a request, the parts to place, and (once it asks) the session view.
+// Undivided has one theme, web/mindfulness/: "a theme", in the kit's files, is the page that gives the kit's parts their place and look.
 //
 //   import { startKit } from "../kit/start.js";
 //
@@ -23,11 +24,11 @@
 //   wire(view)              puts the page's keys on the document and the view's message box (keys.js wireKeys). The keys' send and
 //                           stop are the kit's.
 //
-// A guard against mistakes, not a security boundary. The theme is cairn's own code in the same page: it could read the page's launch
+// A guard against mistakes, not a security boundary. The theme is Undivided's own code in the same page: it could read the page's launch
 // token and call the server itself, or reach the real store some other way. What keeps a theme from answering a request by accident is
 // that it is never handed `answer`; what shows it is kept so is test/themes.test.js: T7 is a text scan of the theme's files (no import of
 // the store, no network call, no `commands.answer`), and T8 is the behavioural guard, the whole set of answer-safety cases run against
-// each theme's page. `deps` is for tests: a page passes none, and uses its own fetch, EventSource and token.
+// the theme's page. `deps` is for tests: a page passes none, and uses its own fetch, EventSource and token.
 //
 // The kit holds the capability to answer and the theme never does: `answer` is in the real store only, and reaches it only through
 // sessionActions (actions.js), which only the kit's request part calls. Nothing here is kept at module level: each call to startKit

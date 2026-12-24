@@ -1,10 +1,10 @@
-// LAN host mode, the no-auth path: `cairn --host ADDR --no-auth` serves another device on the network; plain `cairn` does not.
+// LAN host mode, the no-auth path: `undivided --host ADDR --no-auth` serves another device on the network; plain `undivided` does not.
 //
 //   S1  default unchanged: 127.0.0.1 only, an IP-literal Host is refused
 //   S2  full remote flow over a LAN Host: page, token, new session, prompt, live stream, continue
 //   S3  LAN Host rules: unknown names refused, this machine's names accepted, Origin must match Host
 //   S4  guard rails: no login and no --no-auth refuses to start, --no-auth alone is a usage error, the warning and the
-//       URLs are printed, `cairn status` and `cairn stop` find an instance started with --host
+//       URLs are printed, `undivided status` and `undivided stop` find an instance started with --host
 //
 // Every run passes --fake and --no-open, and its HOME and state folder are temp dirs of its own.
 import { test } from "node:test";
@@ -21,7 +21,7 @@ import { startSessionServer } from "../src/session/server.js";
 import { tempRoot, waitFor } from "./helpers.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const BIN = path.join(ROOT, "cairn-next.js");
+const BIN = path.join(ROOT, "undivided.js");
 const FAKE_LAN = "192.168.1.20";
 const ip = realLanIp();
 
@@ -37,7 +37,7 @@ function realLanIp() {
 function reap(dir) {
   const state = path.join(dir, "state");
   let notes = [];
-  try { notes = fs.readdirSync(state).filter((f) => /^cairn-\d+\.json$/.test(f)); } catch { /* no state folder */ }
+  try { notes = fs.readdirSync(state).filter((f) => /^undivided-\d+\.json$/.test(f)); } catch { /* no state folder */ }
   for (const f of notes) {
     try { process.kill(JSON.parse(fs.readFileSync(path.join(state, f), "utf8")).pid, "SIGKILL"); } catch { /* gone, or not readable */ }
   }
@@ -66,7 +66,7 @@ const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { retu
 function run(t, dir, args, { foreground = true } = {}) {
   const home = path.join(dir, "home");
   fs.mkdirSync(home, { recursive: true });
-  const env = { ...process.env, HOME: home, USERPROFILE: home, CAIRN_STATE_DIR: path.join(dir, "state") };
+  const env = { ...process.env, HOME: home, USERPROFILE: home, UNDIVIDED_STATE_DIR: path.join(dir, "state") };
   const child = spawn(process.execPath, [BIN, "--fake", "--no-open", ...(foreground ? ["--foreground"] : []), ...args], { stdio: ["ignore", "pipe", "pipe"], env });
   const r = { out: "", err: "", code: undefined, child };
   child.stdout.setEncoding("utf8").on("data", (d) => (r.out += d));
@@ -100,7 +100,7 @@ function call(port, method, urlPath, { headers = {}, json, host = "127.0.0.1" } 
   });
 }
 
-/** Starts cairn in the foreground with --host and --no-auth on a free port, and waits until it answers. */
+/** Starts Undivided in the foreground with --host and --no-auth on a free port, and waits until it answers. */
 async function startLan(t, extra = ["--host", "0.0.0.0", "--no-auth"]) {
   const dir = tempDir(t);
   const port = await freePort();
@@ -116,9 +116,9 @@ async function client(port, hostName) {
   const origin = `http://${host}`;
   const page = await call(port, "GET", "/", { host: "127.0.0.1", headers: { Host: host, Origin: origin } });
   assert.equal(page.status, 200, `the page loads for Host ${host}: ${page.body.slice(0, 200)}`);
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token, "the page carries the token");
-  const headers = { Host: host, Origin: origin, "X-Cairn-Token": token };
+  const headers = { Host: host, Origin: origin, "X-Undivided-Token": token };
   return {
     host, origin, token, headers,
     get: (p) => call(port, "GET", p, { headers }),
@@ -139,7 +139,7 @@ function openStream(port, c, id) {
   });
 }
 
-test("S1 default unchanged: plain cairn listens on 127.0.0.1 only and refuses an IP-literal Host", async (t) => {
+test("S1 default unchanged: a plain start listens on 127.0.0.1 only and refuses an IP-literal Host", async (t) => {
   const dir = tempDir(t);
   const port = await freePort();
   const r = run(t, dir, ["--port", String(port)]);
@@ -186,9 +186,9 @@ test("S2 full remote flow over a LAN Host with --host 0.0.0.0 --no-auth", async 
       const origin = `http://${host}`;
       const page = await call(port, "GET", "/", { host: ip, headers: { Host: host, Origin: origin } });
       assert.equal(page.status, 200, "reachable on the real address");
-      const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+      const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
       assert.ok(token);
-      const made = await call(port, "POST", "/api/sessions", { host: ip, headers: { Host: host, Origin: origin, "X-Cairn-Token": token }, json: { cwd: tempDir(st) } });
+      const made = await call(port, "POST", "/api/sessions", { host: ip, headers: { Host: host, Origin: origin, "X-Undivided-Token": token }, json: { cwd: tempDir(st) } });
       assert.equal(made.status, 200, made.body);
     });
   }
@@ -217,7 +217,7 @@ test("S3 LAN Host rules: names, and Origin must equal http://<Host>", async (t) 
   delete noOrigin.Origin;
   assert.equal((await call(port, "POST", "/api/sessions", { headers: noOrigin, json: { cwd: tempDir(t) } })).status, 403, "a POST without an Origin is refused");
   const noToken = { ...c.headers };
-  delete noToken["X-Cairn-Token"];
+  delete noToken["X-Undivided-Token"];
   assert.equal((await call(port, "POST", "/api/sessions", { headers: noToken, json: { cwd: tempDir(t) } })).status, 403, "the token is still required");
   assert.equal((await call(port, "GET", "/api/hello", { headers: { Host: c.host, "Sec-Fetch-Site": "cross-site" } })).status, 403, "cross-site is still refused");
   assert.equal((await c.post("/api/sessions", { cwd: tempDir(t) })).status, 200, "the matching Origin is accepted");
@@ -230,7 +230,7 @@ test("S4 guard rails", async (t) => {
     const r = await run(st, dir, ["--host", "0.0.0.0", "--port", String(port)]).done;
     assert.notEqual(r.code, 0);
     const said = r.out + r.err;
-    assert.match(said, /cairn password/, "it says how to set a password");
+    assert.match(said, /undivided password/, "it says how to set a password");
     assert.match(said, /--no-auth/, "and the other way");
     await assert.rejects(call(port, "GET", "/api/hello"), "nothing listens");
   });
@@ -268,7 +268,7 @@ test("S4 guard rails", async (t) => {
     const started = await run(st, dir, ["--host", "0.0.0.0", "--no-auth", "--port", String(port)], { foreground: false }).done;
     assert.equal(started.code, 0, `the command returns: ${started.out}${started.err}`);
     let pid;
-    try { pid = JSON.parse(fs.readFileSync(path.join(dir, "state", `cairn-${port}.json`), "utf8")).pid; } catch { /* asserted below */ }
+    try { pid = JSON.parse(fs.readFileSync(path.join(dir, "state", `undivided-${port}.json`), "utf8")).pid; } catch { /* asserted below */ }
     st.after(() => { if (pid && alive(pid)) process.kill(pid, "SIGKILL"); });
     assert.ok(pid, "it noted its process");
     assert.equal((await call(port, "GET", "/api/hello")).status, 200, "the server stays");
@@ -278,7 +278,7 @@ test("S4 guard rails", async (t) => {
     if (process.platform === "win32") return; // the repo's stop test is skipped here too: no SIGTERM
     const stopped = await run(st, dir, ["stop", "--port", String(port)], { foreground: false }).done;
     assert.equal(stopped.code, 0, `stop ends it: ${stopped.out}${stopped.err}`);
-    assert.match(stopped.out, /cairn stopped/);
+    assert.match(stopped.out, /Undivided stopped/);
     await waitFor(() => !alive(pid), { timeoutMs: 5000 });
     await assert.rejects(call(port, "GET", "/api/hello"), "nothing answers on the port");
   });
@@ -322,7 +322,7 @@ test("status and stop find an instance started with --host <specific address>", 
   const started = await run(t, dir, ["--host", ip, "--no-auth", "--port", String(port)], { foreground: false }).done;
   assert.equal(started.code, 0, `${started.out}${started.err}`);
   let pid;
-  try { pid = JSON.parse(fs.readFileSync(path.join(dir, "state", `cairn-${port}.json`), "utf8")).pid; } catch { /* asserted */ }
+  try { pid = JSON.parse(fs.readFileSync(path.join(dir, "state", `undivided-${port}.json`), "utf8")).pid; } catch { /* asserted */ }
   t.after(() => { if (pid) try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } });
   assert.ok(pid, "it noted its process");
   const status = await run(t, dir, ["status", "--port", String(port), "--host", ip], { foreground: false }).done;
@@ -336,7 +336,7 @@ test("an address that is not an address is a usage error that says so, not 'some
     const port = await freePort();
     const r = await run(t, dir, ["--host", bad, "--no-auth", "--port", String(port)]).done;
     assert.notEqual(r.code, 0);
-    assert.doesNotMatch(r.err, /not cairn/i, `--host ${bad}: ${r.err}`);
+    assert.doesNotMatch(r.err, /another program/i, `--host ${bad}: ${r.err}`);
     assert.match(r.err, /--host/, "it names the option");
   }
 });
@@ -379,9 +379,9 @@ test("the shell route over a LAN Host: refused for a foreign Host, and for a mis
   assert.equal(r.code, undefined, `${r.out}${r.err}`);
   const host = `192.168.1.20:${port}`;
   const page = await callAt("127.0.0.1", port, "GET", "/", { headers: { Host: host, Origin: `http://${host}` } });
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token);
-  const good = { Host: host, Origin: `http://${host}`, "X-Cairn-Token": token };
+  const good = { Host: host, Origin: `http://${host}`, "X-Undivided-Token": token };
   const made = await callAt("127.0.0.1", port, "POST", "/api/sessions", { headers: good, json: { cwd: dir } });
   assert.equal(made.status, 200, made.body);
   const id = made.json.id;
@@ -413,7 +413,7 @@ test("--host with an address that is not this machine's fails and says so, not '
   const port = await freePort();
   const r = await run(t, dir, ["--host", "192.0.2.77", "--no-auth", "--port", String(port)]).done;
   assert.notEqual(r.code, 0);
-  assert.doesNotMatch(r.err, /not cairn/i, r.err);
+  assert.doesNotMatch(r.err, /another program/i, r.err);
   assert.ok(r.err.includes("192.0.2.77"), `it names the address: ${r.err}`);
 });
 
@@ -446,7 +446,7 @@ test("the --no-auth warning is on stderr, and plain output is only the address",
   const plainPort = await freePort();
   const p = run(t, plainDir, ["--port", String(plainPort)]);
   await waitFor(() => p.out.includes("http://"), { timeoutMs: 8000 });
-  assert.equal(p.out.trim().split("\n").length, 1, `plain cairn prints one line: ${p.out}`);
+  assert.equal(p.out.trim().split("\n").length, 1, `a plain start prints one line: ${p.out}`);
   assert.equal(p.err, "");
 });
 
@@ -459,13 +459,13 @@ test("--host 127.0.0.2 serves on that loopback address and accepts it as Host an
   const host = `127.0.0.2:${port}`;
   const page = await callAt("127.0.0.2", port, "GET", "/", { headers: { Host: host, Origin: `http://${host}` } });
   assert.equal(page.status, 200);
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
-  const made = await callAt("127.0.0.2", port, "POST", "/api/sessions", { headers: { Host: host, Origin: `http://${host}`, "X-Cairn-Token": token }, json: { cwd: dir } });
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const made = await callAt("127.0.0.2", port, "POST", "/api/sessions", { headers: { Host: host, Origin: `http://${host}`, "X-Undivided-Token": token }, json: { cwd: dir } });
   assert.equal(made.status, 200, made.body);
   assert.equal((await callAt("127.0.0.2", port, "GET", "/api/hello", { headers: { Host: `192.168.1.20:${port}` } })).status, 403, "other IP literals still refused: it is not LAN mode");
 });
 
-test("a run-state note left by another version or a dead LAN run does not upset plain cairn, status or stop", async (t) => {
+test("a run-state note left by another version or a dead LAN run does not upset a plain start, status or stop", async (t) => {
   const cases = {
     "a dead LAN run on an address that is gone": { host: "192.0.2.55" },
     "a dead run of the pre-host version (no host field)": {},
@@ -477,7 +477,7 @@ test("a run-state note left by another version or a dead LAN run does not upset 
       const port = await freePort();
       const state = path.join(dir, "state");
       fs.mkdirSync(state, { recursive: true });
-      fs.writeFileSync(path.join(state, `cairn-${port}.json`), JSON.stringify({ pid: 2147483000, port, instance: "old-run", startedAt: "2026-01-01T00:00:00.000Z", log: null, ...extra }));
+      fs.writeFileSync(path.join(state, `undivided-${port}.json`), JSON.stringify({ pid: 2147483000, port, instance: "old-run", startedAt: "2026-01-01T00:00:00.000Z", log: null, ...extra }));
       const status = await run(st, dir, ["status", "--port", String(port)], { foreground: false }).done;
       assert.equal(status.code, 1, `status: nothing is running: ${status.out}${status.err}`);
       assert.match(status.out + status.err, /not running/);
@@ -486,7 +486,7 @@ test("a run-state note left by another version or a dead LAN run does not upset 
       const started = await run(st, dir, ["--port", String(port)], { foreground: false }).done;
       assert.equal(started.code, 0, `${started.out}${started.err}`);
       let pid;
-      try { pid = JSON.parse(fs.readFileSync(path.join(state, `cairn-${port}.json`), "utf8")).pid; } catch { /* asserted */ }
+      try { pid = JSON.parse(fs.readFileSync(path.join(state, `undivided-${port}.json`), "utf8")).pid; } catch { /* asserted */ }
       st.after(() => { if (pid) try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } });
       assert.ok(pid && pid !== 2147483000, "the new run replaced the stale note");
       assert.equal((await callAt("127.0.0.1", port, "GET", "/api/hello")).status, 200);
@@ -496,20 +496,20 @@ test("a run-state note left by another version or a dead LAN run does not upset 
   }
 });
 
-test("--host X while a plain cairn holds the port exits 1 and says to stop it first; the plain one is untouched", async (t) => {
+test("--host X while a plain one holds the port exits 1 and says to stop it first; the plain one is untouched", async (t) => {
   const dir = tempDir(t);
   const port = await freePort();
   const first = await run(t, dir, ["--port", String(port)], { foreground: false }).done;
   assert.equal(first.code, 0, `${first.out}${first.err}`);
   let pid;
-  try { pid = JSON.parse(fs.readFileSync(path.join(dir, "state", `cairn-${port}.json`), "utf8")).pid; } catch { /* asserted */ }
+  try { pid = JSON.parse(fs.readFileSync(path.join(dir, "state", `undivided-${port}.json`), "utf8")).pid; } catch { /* asserted */ }
   t.after(() => { if (pid) try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } });
   const second = await run(t, dir, ["--host", "0.0.0.0", "--no-auth", "--port", String(port)], { foreground: false }).done;
   assert.equal(second.code, 1, `${second.out}${second.err}`);
   assert.match(second.err, /stop/i);
-  assert.match(second.err, new RegExp(`cairn stop --port ${port}`));
+  assert.match(second.err, new RegExp(`undivided stop --port ${port}`));
   assert.equal((await callAt("127.0.0.1", port, "GET", "/api/hello")).status, 200, "the first is untouched");
-  assert.ok(fs.existsSync(path.join(dir, "state", `cairn-${port}.json`)), "and its note stays");
+  assert.ok(fs.existsSync(path.join(dir, "state", `undivided-${port}.json`)), "and its note stays");
 });
 
 test("--host <this machine's address> against a running 0.0.0.0 instance reuses it, with the LAN URLs and the warning", { skip: !ip && "no LAN address" }, async (t) => {
@@ -545,7 +545,7 @@ test("status and stop with a --host this machine doesn't have answer at once and
     const said = r.out + r.err;
     assert.ok(Date.now() - t0 < 2500, `${cmd} answers at once: ${Date.now() - t0}ms`);
     assert.ok(said.includes(addr), `${cmd} names the address: ${said}`);
-    assert.doesNotMatch(said, /not cairn/i, `${cmd} does not blame another program: ${said}`);
+    assert.doesNotMatch(said, /another program/i, `${cmd} does not blame another program: ${said}`);
   }
 });
 
@@ -563,12 +563,12 @@ test("--host ::ffff:<this machine's IPv4> is a usage error that names the spelli
   await assert.rejects(call(port, "GET", "/api/hello"), "nothing listens");
 });
 
-test("plain cairn while a --host 0.0.0.0 --no-auth instance holds the port reuses it and starts nothing new", async (t) => {
+test("a plain start while a --host 0.0.0.0 --no-auth instance holds the port reuses it and starts nothing new", async (t) => {
   const dir = tempDir(t);
   const port = await freePort();
   const first = await run(t, dir, ["--host", "0.0.0.0", "--no-auth", "--port", String(port)], { foreground: false }).done;
   assert.equal(first.code, 0, `${first.out}${first.err}`);
-  const notes = () => fs.readdirSync(path.join(dir, "state")).filter((f) => /^cairn-\d+\.json$/.test(f));
+  const notes = () => fs.readdirSync(path.join(dir, "state")).filter((f) => /^undivided-\d+\.json$/.test(f));
   const before = notes();
   const second = await run(t, dir, ["--port", String(port)], { foreground: false }).done;
   assert.equal(second.code, 0, `it reuses the instance: ${second.out}${second.err}`);

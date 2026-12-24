@@ -1,6 +1,6 @@
 # References
 
-The published work behind cairn's design, grouped by the principle each supports. None of it studies agent-driven development directly, so these are principles to try, and cairn makes no claim about their effect on any one person.
+The published work behind Undivided's design, grouped by the principle each supports. None of it studies agent-driven development directly, so these are principles to try, and Undivided makes no claim about their effect on any one person.
 
 ## The user always knows what the agent is doing
 

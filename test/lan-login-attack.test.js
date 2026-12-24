@@ -33,7 +33,7 @@ test("A1 path tricks never reach data without the cookie", async (t) => {
     const what = `GET ${p} -> ${res.status}`;
     assert.doesNotMatch(res.body, TOKEN_META, `${what}: token leaked`);
     assert.ok(!res.body.includes(sid), `${what}: session id leaked`);
-    assert.doesNotMatch(res.body, /"name"\s*:\s*"cairn|createAdapter|startSessionServer|import\s+\{/, `${what}: source or package leaked`);
+    assert.doesNotMatch(res.body, /"name"\s*:\s*"undivided|createAdapter|startSessionServer|import\s+\{/, `${what}: source or package leaked`);
     if (res.status === 200) {
       const isLoginPage = /name=["']password["']/i.test(res.body) && !TOKEN_META.test(res.body);
       assert.ok(isLoginPage || legit(res), `${what}: 200 must be the login page or hello, got ${res.body.slice(0, 100)}`);
@@ -63,14 +63,14 @@ test("A2 other methods are gated too", async (t) => {
   for (const method of ["HEAD", "OPTIONS", "PUT", "DELETE", "PATCH", "POST", "TRACE", "CONNECT", "PROPFIND", "get"]) {
     for (const p of ["/api/sessions", `/api/sessions/${sid}`, `/api/sessions/${sid}/prompt`, `/api/sessions/${sid}/shell`, "/api/capabilities"]) {
       let res;
-      try { res = await call(port, method, p, { headers: { "X-Cairn-Token": m.token }, json: method === "POST" || method === "PUT" ? { text: "x", command: "echo hi" } : undefined }); } catch { continue; }
+      try { res = await call(port, method, p, { headers: { "X-Undivided-Token": m.token }, json: method === "POST" || method === "PUT" ? { text: "x", command: "echo hi" } : undefined }); } catch { continue; }
       assert.notEqual(res.status, 200, `${method} ${p} must not succeed without the cookie`);
       assert.ok(res.status === 401 || res.status === 403 || res.status === 404 || res.status === 405 || (res.status >= 300 && res.status < 400) || res.status === 400 || res.status === 501, `${method} ${p}: ${res.status}`);
       assert.doesNotMatch(res.body, TOKEN_META);
     }
   }
-  assert.equal((await call(port, "POST", "/api/sessions", { headers: { "X-Cairn-Token": m.token }, json: { cwd: tempDir(t) } })).status, 401, "a valid token without the cookie is not enough");
-  assert.equal((await call(port, "GET", "/api/sessions", { headers: { "X-Cairn-Token": m.token } })).status, 401);
+  assert.equal((await call(port, "POST", "/api/sessions", { headers: { "X-Undivided-Token": m.token }, json: { cwd: tempDir(t) } })).status, 401, "a valid token without the cookie is not enough");
+  assert.equal((await call(port, "GET", "/api/sessions", { headers: { "X-Undivided-Token": m.token } })).status, 401);
   assert.equal((await call(port, "GET", "/api/sessions", { headers: { Authorization: "Basic " + Buffer.from(`x:${PASSWORD}`).toString("base64") } })).status, 401, "HTTP basic auth is not a login");
   assert.equal((await call(port, "GET", `/api/sessions?password=${encodeURIComponent(PASSWORD)}`)).status, 401, "no password in the query");
 });
@@ -217,7 +217,7 @@ test("B1 the login page lets a same-origin form post carry its Origin; Origin: n
   assert.equal((await call(port, "POST", "/login", { form: { password: PASSWORD } })).status, 303, "the matching Origin works");
 });
 
-test("B2 streams of signed-out sessions end promptly after cairn password; a new sign-in's stream works", async (t) => {
+test("B2 streams of signed-out sessions end promptly after `undivided password`; a new sign-in's stream works", async (t) => {
   const { port, dir } = await startLan(t);
   const a = await login(port);
   const b = await login(port, "127.0.0.1");
@@ -276,7 +276,7 @@ test("B5 a stream admitted while the password record is replaced is refused or e
   await storePassword("correct horse 7", fileA);
   await storePassword("battery staple 9", fileB);
   // The record changes on the second look at it during the armed request: after the gate let it in, before the stream
-  // registered, which is the moment a real `cairn password` rename could land.
+  // registered, which is the moment a real `undivided password` rename could land.
   let current = fileA;
   let armed = false;
   let looks = 0;
@@ -286,8 +286,8 @@ test("B5 a stream admitted while the password record is replaced is refused or e
   const send = (method, p, o = {}) => call(srv.port, method, p, { hostName: "127.0.0.1", ...o });
   const signIn = async (password) => cookieOf(await send("POST", "/login", { form: { password } })).pair;
   const old = await signIn("correct horse 7");
-  const tokenOf = async (cookie) => /name="cairn-token" content="([^"]+)"/.exec((await send("GET", "/", { cookie })).body)[1];
-  const id = JSON.parse((await send("POST", "/api/sessions", { cookie: old, headers: { "X-Cairn-Token": await tokenOf(old) }, json: { cwd: tempDir(t) } })).body).id;
+  const tokenOf = async (cookie) => /name="undivided-token" content="([^"]+)"/.exec((await send("GET", "/", { cookie })).body)[1];
+  const id = JSON.parse((await send("POST", "/api/sessions", { cookie: old, headers: { "X-Undivided-Token": await tokenOf(old) }, json: { cwd: tempDir(t) } })).body).id;
   armed = true;
   const stream = await openStream(srv.port, id, { hostName: "127.0.0.1", cookie: { pair: old } });
   t.after(() => stream.close());
@@ -296,7 +296,7 @@ test("B5 a stream admitted while the password record is replaced is refused or e
   assert.equal(current, fileB, "the record changed during the stream request");
   assert.equal((await send("GET", "/api/sessions", { cookie: old })).status, 401, "the old cookie is signed out now");
   const fresh = await signIn("battery staple 9");
-  const prompt = await send("POST", `/api/sessions/${id}/prompt`, { cookie: fresh, headers: { "X-Cairn-Token": await tokenOf(fresh) }, json: { text: "NEW-OWNER-PROMPT" } });
+  const prompt = await send("POST", `/api/sessions/${id}/prompt`, { cookie: fresh, headers: { "X-Undivided-Token": await tokenOf(fresh) }, json: { text: "NEW-OWNER-PROMPT" } });
   assert.equal(prompt.status, 200);
   await send("GET", "/login"); // any request: a stream that is going to be cut is cut by now
   await waitFor(() => stream.status === 401 || stream.ended, { timeoutMs: 3000 }).catch(() => assert.fail("the stream admitted during the change is neither refused nor ended"));

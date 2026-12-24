@@ -4,7 +4,6 @@ import { el, put } from "../kit/dom.js";
 import { agoWords, folderName } from "../kit/portfolio.js";
 import { shownTitle } from "../kit/acts.js";
 import { displayName } from "../kit/composer.js";
-import { inThisTheme } from "../kit/themes.js";
 import { hrefOf } from "./words.js";
 import { backButton } from "./fresh.js";
 import { drawArt } from "./art.js";
@@ -50,7 +49,7 @@ export function createProjectPane(document, actions) {
     const held = list.contains(at) ? at.getAttribute("href") : null;
     list.textContent = "";
     for (const r of project.sessions) {
-      const href = inThisTheme(globalThis.location?.pathname ?? "/", hrefOf(r));
+      const href = hrefOf(r);
       const w = sessionWords(r, now);
       const a = el("a", { class: "proj-go", href }, el("span", { class: "proj-name", text: shownTitle(r.title, 140) }));
       a.addEventListener("click", (e) => {

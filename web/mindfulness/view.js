@@ -18,7 +18,6 @@ import { watchView } from "../kit/watch.js";
 import { createFilesPart } from "../kit/files.js";
 import { createTerminalPart } from "../kit/terminal.js";
 import { el, put } from "../kit/dom.js";
-import { inThisTheme, themeSwitch, THEMES } from "../kit/themes.js";
 import { targetOf, hrefOf, projectWords, shortWords, matches, orbWords, waitingEntry, isAside, gather, rootOf, NEAR, SHOWN } from "./words.js";
 import { drawArt, grainLayer, hueOf, askedInkOf } from "./art.js";
 import { faceControl } from "./typeface.js";
@@ -59,7 +58,7 @@ export function createView(actions, kit, own) {
     toOverview: $("to-overview"), hereName: $("here-name"), hereTitle: $("here-title"), hereState: $("here-state"), hereWord: $("here-word"),
     side: $("side"), sideTitle: $("side-title"), sideClose: $("side-close"), sideTasksNone: $("side-tasks-none"), tasksCount: $("panel-tasks-count"),
     tray: $("tray"), trayToggle: $("tray-toggle"), trayClose: $("tray-close"), trayHead: $("tray-head"), trayNote: $("tray-note"),
-    hereSessions: $("here-sessions"), hereAll: $("here-all"), newHere: $("new-here"), trayTheme: $("tray-theme"), trayFace: $("tray-face"),
+    hereSessions: $("here-sessions"), hereAll: $("here-all"), newHere: $("new-here"), trayFace: $("tray-face"),
     orbZone: $("orb-zone"), orb: $("orb"), orbLabel: $("orb-label"), orbSay: $("orb-say"), orbPanel: $("orb-panel"), orbList: $("orb-list"), orbLater: $("orb-later"),
     column: $("column"), foot: $("foot"), grain: $("grain"),
     ...own,
@@ -88,13 +87,11 @@ export function createView(actions, kit, own) {
   });
   const sn = session.nodes;
 
-  // The theme control and the typeface, in the sheet and at the foot of the overview. The list of themes is the kit's, the one the
-  // server serves.
+  // The look: the typeface, text size, width and density, in the sheet and at the foot of the overview.
   const storage = pageStorage();
-  // Text size and density, in both places too. Changing one changes how tall a line is, so the message box is measured again.
+  // Changing one changes how tall a line is, so the message box is measured again.
   const sized = () => requestAnimationFrame(() => sizeBox());
-  nodes.ovFoot.append(put(el("div", { class: "settings" }), faceControl(document, storage), ...SETTINGS.map((s) => settingControl(document, storage, s, sized)), themeSwitch(document, [...THEMES], "mindfulness")));
-  nodes.trayTheme.append(themeSwitch(document, [...THEMES], "mindfulness"));
+  nodes.ovFoot.append(put(el("div", { class: "settings" }), faceControl(document, storage), ...SETTINGS.map((s) => settingControl(document, storage, s, sized))));
   nodes.trayFace.append(faceControl(document, storage));
   for (const s of SETTINGS) $(`tray-${s.name}`)?.append(settingControl(document, storage, s, sized));
 
@@ -311,9 +308,9 @@ export function createView(actions, kit, own) {
   }
 
   function title() {
-    if (!meta?.handle && !meta?.reading) return void (document.title = "cairn");
+    if (!meta?.handle && !meta?.reading) return void (document.title = "Undivided");
     const word = meta.reading ? (watchView(state, meta) ? "Watching" : "Past session") : phaseWords(state).word;
-    document.title = `${word} - ${shownTitle(folderName(state.cwd ?? lastSeen?.cwd ?? goingTo), 40)} - cairn`;
+    document.title = `${word} - ${shownTitle(folderName(state.cwd ?? lastSeen?.cwd ?? goingTo), 40)} - Undivided`;
   }
 
   let shownWhich = null; // the live handle or past id last shown
@@ -522,7 +519,7 @@ export function createView(actions, kit, own) {
     nodes.hereSessions.textContent = "";
     const now = Date.now();
     for (const r of shown) {
-      const href = inThisTheme(globalThis.location?.pathname ?? "/", hrefOf(r));
+      const href = hrefOf(r);
       const current = (r.live && r.liveId === meta.handle) || (!r.live && r.sessionId === meta.reading);
       const a = el("a", { href, text: shownTitle(r.title, 80) });
       if (current) a.setAttribute("aria-current", "page");
@@ -692,7 +689,7 @@ export function createView(actions, kit, own) {
     const w = projectWords(p, liveById, now);
     li.dataset.kind = w.kind;
     const target = targetOf(p);
-    const href = target ? inThisTheme(globalThis.location?.pathname ?? "/", hrefOf(target)) : null;
+    const href = target ? hrefOf(target) : null;
     const name = displayName(p.name);
     const frame = el("span", { class: "art", "aria-hidden": "true" });
     const art = drawArt(document, p.cwd);

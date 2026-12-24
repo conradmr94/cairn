@@ -109,13 +109,13 @@
  * @property {string} label
  * @property {boolean} running      false once it ended, however it ended; it stays in the list.
  * @property {string | null} startedAt   ISO time, when Claude Code said.
- * @property {string} [note]        Only when cairn lost track of it (Claude Code stopped while it ran): in words, not a result.
+ * @property {string} [note]        Only when Undivided lost track of it (Claude Code stopped while it ran): in words, not a result.
  *
  * @typedef {Object} SessionState
  * @property {string | null} id
  * @property {string | null} title        The first prompt, shortened; or the title the session was given (a `title` event), whole.
  * @property {{ sessionId: string, at: string | null } | undefined} [forkedFrom]
- *           Only on a session that cairn forked in this run (initialState's `forkedFrom`): the session it is a fork of and the prompt
+ *           Only on a session that Undivided forked in this run (initialState's `forkedFrom`): the session it is a fork of and the prompt
  *           it was cut before (null: the whole conversation). A reload from history does not know this: the transcript does not say it.
  * @property {string | null} cwd
  * @property {Phase} phase
@@ -139,13 +139,13 @@
  *           The SDK's cost estimate so far (cumulative; restarts at /clear) and the model turns it covers. null until a turn ends.
  * @property {{ plan: string } | null} account   The plan name (the account's subscription type) and nothing else about the account.
  * @property {{ text: string } | null} limits    A rate-limit status that is not the normal one, in plain text; null otherwise.
- * @property {true} [watching]            Only on a past session cairn is watching: another program runs it, cairn only reads it,
+ * @property {true} [watching]            Only on a past session Undivided is watching: another program runs it, Undivided only reads it,
  *           and nothing can be sent to it from here.
  * @property {string} [watchNote]         Only with `watching`: that, in a sentence.
  * @property {boolean} [heldElsewhere]    Only when it is known whether another program has this session open (a past session or a watched one).
  * @property {string} [heldStatus]        Only with `heldElsewhere: true` and when the other program says it: "busy", "waiting" or "idle".
  *
- * A `notice` item ({ id, type: "notice", agentId: null, label, ts }) is a sentence cairn adds to the log of a watched session,
+ * A `notice` item ({ id, type: "notice", agentId: null, label, ts }) is a sentence Undivided adds to the log of a watched session,
  * e.g. when another program branched the transcript and the list was rebuilt.
  */
 
@@ -297,7 +297,7 @@ function apply(state, e) {
     }
 
     case "title": {
-      // A name the session was given (a rename, by cairn or elsewhere): it replaces the first prompt as the title, whole.
+      // A name the session was given (a rename, by Undivided or elsewhere): it replaces the first prompt as the title, whole.
       if (typeof e.title !== "string" || !e.title.trim()) return state;
       return e.title === state.title ? state : { ...state, title: e.title };
     }
@@ -355,7 +355,7 @@ function apply(state, e) {
     }
 
     case "notice": {
-      // A sentence of cairn's own in the log (E3): what happened to the list of a watched session. Shown as it is.
+      // A sentence of Undivided's own in the log (E3): what happened to the list of a watched session. Shown as it is.
       if (typeof e.message !== "string" || !e.message) return state;
       return { ...state, items: append(state.items, { id: nextId(state, "n"), type: "notice", agentId: null, label: e.message, ts }) };
     }
@@ -586,7 +586,7 @@ function apply(state, e) {
       // The /clear that was sent while a turn ran is spent (it ran): it leaves the queue without a notice. An agent that
       // was still running is not part of the new conversation, and nothing says how it ended.
       const { queue, queueIds } = e.queueId != null ? dequeue(closed, closed.queueIds.indexOf(e.queueId)) : closed;
-      const lost = { status: "failed", ok: false, result: "Ended when the conversation was cleared; cairn lost track of how it finished." };
+      const lost = { status: "failed", ok: false, result: "Ended when the conversation was cleared; Undivided lost track of how it finished." };
       const agents = closed.agents.some((a) => a.status === "running") ? closed.agents.map((a) => (a.status === "running" ? { ...a, ...lost } : a)) : closed.agents;
       return { ...closed, items: append(closed.items, marker), queue, queueIds, agents, tasks: [], background: [], context: null, usage: null };
     }
@@ -598,13 +598,13 @@ function apply(state, e) {
     }
 
     case "unknown": {
-      const notice = { id: nextId(state, "u"), type: "unknown", agentId, label: "A message cairn does not recognise", kind: "unknown", raw: e.raw ?? null, ts };
+      const notice = { id: nextId(state, "u"), type: "unknown", agentId, label: "A message Undivided does not recognise", kind: "unknown", raw: e.raw ?? null, ts };
       return { ...state, items: append(state.items, notice) };
     }
 
     default: {
       // N18: an event kind this version has never heard of stays visible, whole.
-      const notice = { id: nextId(state, "u"), type: "unknown", agentId, label: `A message cairn does not recognise (${e.kind})`, kind: e.kind, raw: e, ts };
+      const notice = { id: nextId(state, "u"), type: "unknown", agentId, label: `A message Undivided does not recognise (${e.kind})`, kind: e.kind, raw: e, ts };
       return { ...state, items: append(state.items, notice) };
     }
   }

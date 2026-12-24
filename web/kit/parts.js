@@ -197,7 +197,7 @@ function pastBar(h) {
     h("div", { class: "row" },
       h("button", { id: "resume", type: "button" }, "Resume it"),
       h("span", { id: "resume-why", class: "hint" })),
-    h("p", { class: "hint" }, "Resuming makes it a live session whose log starts with this history. cairn cannot tell whether it is also running in a terminal, so resume only one you have finished with there. Forking makes a new live session from it and keeps this one. A rewind needs the session live: resume it first."));
+    h("p", { class: "hint" }, "Resuming makes it a live session whose log starts with this history. Undivided cannot tell whether it is also running in a terminal, so resume only one you have finished with there. Forking makes a new live session from it and keeps this one. A rewind needs the session live: resume it first."));
 }
 
 function watchBar(h) {

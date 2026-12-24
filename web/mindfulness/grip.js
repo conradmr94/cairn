@@ -3,7 +3,7 @@
 // conversation and has no handle (the stylesheet hides it).
 
 /** Where the chosen width is kept. */
-export const SIDE_KEY = "cairn.mindfulness.side";
+export const SIDE_KEY = "undivided.side";
 /** The narrowest the panel goes, in CSS pixels, and how far one press of an arrow key moves it. */
 export const SIDE_MIN = 320;
 export const SIDE_STEP = 32;

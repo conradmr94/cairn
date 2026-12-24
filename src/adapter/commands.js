@@ -9,7 +9,7 @@
 //                                            cleaned; [] when the field is missing or malformed
 //   commandPrompt(text) -> string | null     the SDK's XML for a custom command as what was typed ("/name args")
 //
-// The list comes from the SDK and only from it; cairn adds no command of its own. A typed name the SDK does not report
+// The list comes from the SDK and only from it; Undivided adds no command of its own. A typed name the SDK does not report
 // is not blocked and not looked up: it is sent as plain text, as Claude Code itself does with it.
 import { CLI_ONLY } from "./cli-only-commands.js";
 
@@ -19,7 +19,7 @@ const NAME = /^\s*\/([a-z0-9][a-z0-9:_.-]*)(?=\s|$)/i;
 /** A command that stays in the Claude Code CLI was typed or picked. `command` is the name typed, without the slash. */
 export class CliOnlyCommand extends Error {
   constructor(command) {
-    super(`/${command} stays in the Claude Code terminal, so cairn does not send it. Run it there: start claude in a terminal and type /${command}.`);
+    super(`/${command} stays in the Claude Code terminal, so Undivided does not send it. Run it there: start claude in a terminal and type /${command}.`);
     this.name = "CliOnlyCommand";
     this.command = command;
   }
@@ -56,7 +56,7 @@ export function checkCommand(text, blocked = STATIC) {
   if (name !== null && blocked.has(name)) throw new CliOnlyCommand(name);
 }
 
-/** The SDK's commands as cairn offers them: those that stay in the CLI left out; only name, description and a non-empty hint. */
+/** The SDK's commands as Undivided offers them: those that stay in the CLI left out; only name, description and a non-empty hint. */
 export function offeredCommands(rows, terminal = []) {
   if (!Array.isArray(rows)) return [];
   const blocked = cliOnlyNames(rows, terminal);

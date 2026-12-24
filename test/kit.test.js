@@ -13,7 +13,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { loadPage } from "./fake-dom.js";
 import { initialState, reduce } from "../src/session/state.js";
-import { THEMES } from "../web/kit/themes.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
@@ -41,8 +40,10 @@ test("the answer rules are the kit's", async (t) => {
     assert.doesNotMatch(keys, /key\s*===\s*["'][yn]["']/i, "keys.js does not decide on y or n itself");
     assert.doesNotMatch(keys, /keydown[\s\S]{0,600}actions\s*\.\s*(resume|close|answer)/, "no key handler resumes, closes or answers");
     assert.match(src(path.join(KIT, "typing.js")), /from\s+["']\.\/request\.js["']/, "the typing guard asks the kit's own request rules");
+    const themes = fs.readdirSync(WEB, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== "kit").map((d) => d.name);
+    assert.ok(themes.includes("mindfulness"));
     assert.match(src(path.join(KIT, "start.js")), /wireKeys\(\s*document\s*,/, "a theme's page wires the kit's keys"); // E3: through the kit's entry (kit.wire), which holds the call
-    for (const name of THEMES) assert.doesNotMatch(src(path.join(WEB, name, "main.js")), /addEventListener\(\s*["']keydown["']/, `${name} has no key handler of its own`);
+    for (const name of themes) assert.doesNotMatch(src(path.join(WEB, name, "main.js")), /addEventListener\(\s*["']keydown["']/, `${name} has no key handler of its own`);
     // The session view is the kit's (web/kit/session.js). It takes the rules from its siblings, the kit's own
     // request, typing and guard modules; nothing it loads is a theme's; and it does not decide them itself.
     const view = src(path.join(KIT, "session.js"));
@@ -448,7 +449,7 @@ test("the kit reaches only the store and itself, talks to no server, and draws n
       assert.ok(target === path.join(WEB, "store.js") || target.startsWith(KIT + path.sep), `${rel} imports ${spec}: the kit reaches only the store and itself, never a theme`);
     }
     assert.doesNotMatch(code, /\bimport\s*\(\s*[^"'\s)]/, `${rel}: no computed import`);
-    for (const banned of [/\bfetch\b/, /\bEventSource\b/, /\bXMLHttpRequest\b/, /\bWebSocket\b/, /\bsendBeacon\b/, /\binnerHTML\b/, /\bouterHTML\b/, /\binsertAdjacentHTML\b/, /\bdocument\s*\.\s*write/, /\beval\s*\(/, /\bnew\s+Function\b/, /X-Cairn-Token/, /cairn-token/, /\bemail\b|organi[sz]ation|accountUuid/i, /position:\s*sticky/, /\.style\b/]) {
+    for (const banned of [/\bfetch\b/, /\bEventSource\b/, /\bXMLHttpRequest\b/, /\bWebSocket\b/, /\bsendBeacon\b/, /\binnerHTML\b/, /\bouterHTML\b/, /\binsertAdjacentHTML\b/, /\bdocument\s*\.\s*write/, /\beval\s*\(/, /\bnew\s+Function\b/, /X-Undivided-Token/, /undivided-token/, /\bemail\b|organi[sz]ation|accountUuid/i, /position:\s*sticky/, /\.style\b/]) {
       assert.doesNotMatch(code, banned, `${rel} must not use ${banned.source}`);
     }
   }

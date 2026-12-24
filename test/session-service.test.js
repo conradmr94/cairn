@@ -53,9 +53,9 @@ async function start(t, opts = {}) {
   const origin = `http://127.0.0.1:${srv.port}`;
   // The page gets the token from the served HTML, as the real page does.
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token, "the served page carries the token");
-  const auth = { "X-Cairn-Token": token, Origin: origin };
+  const auth = { "X-Undivided-Token": token, Origin: origin };
   return { srv, adapter, port: srv.port, origin, token, auth, cwd: tempRoot(t) };
 }
 
@@ -200,11 +200,11 @@ test("writes need the token and origin", async (t) => {
   ];
   const bad = {
     "no token": { Origin: ctx.origin },
-    "wrong token": { "X-Cairn-Token": "x".repeat(ctx.token.length), Origin: ctx.origin },
-    "no origin": { "X-Cairn-Token": ctx.token },
-    "other origin": { "X-Cairn-Token": ctx.token, Origin: "http://evil.example" },
-    "other port": { "X-Cairn-Token": ctx.token, Origin: `http://127.0.0.1:${ctx.port + 1}` },
-    "null origin": { "X-Cairn-Token": ctx.token, Origin: "null" },
+    "wrong token": { "X-Undivided-Token": "x".repeat(ctx.token.length), Origin: ctx.origin },
+    "no origin": { "X-Undivided-Token": ctx.token },
+    "other origin": { "X-Undivided-Token": ctx.token, Origin: "http://evil.example" },
+    "other port": { "X-Undivided-Token": ctx.token, Origin: `http://127.0.0.1:${ctx.port + 1}` },
+    "null origin": { "X-Undivided-Token": ctx.token, Origin: "null" },
     "nothing": {},
   };
   for (const [what, headers] of Object.entries(bad)) {
@@ -488,7 +488,7 @@ test("a session can be closed; it then leaves the list and its stream ends", asy
   // Closing needs the token and origin like every other write.
   const before = ctx.adapter.calls.length;
   assert.equal((await post(ctx, `/api/sessions/${id}/close`, {}, { Origin: ctx.origin })).status, 403);
-  assert.equal((await post(ctx, `/api/sessions/${id}/close`, {}, { "X-Cairn-Token": ctx.token })).status, 403);
+  assert.equal((await post(ctx, `/api/sessions/${id}/close`, {}, { "X-Undivided-Token": ctx.token })).status, 403);
   assert.equal(ctx.adapter.calls.length, before);
 
   assert.equal((await post(ctx, `/api/sessions/${id}/close`, {})).status, 200);
@@ -776,7 +776,7 @@ test("the new answer fields do not get past the token and origin checks", async 
   const ctx = await start(t);
   const { id, req } = await ask(t, ctx, "run a command nobody has a rule for (suggest)");
   const before = ctx.adapter.calls.length;
-  for (const headers of [{ Origin: ctx.origin }, { "X-Cairn-Token": ctx.token }, { "X-Cairn-Token": ctx.token, Origin: "http://evil.example" }, {}]) {
+  for (const headers of [{ Origin: ctx.origin }, { "X-Undivided-Token": ctx.token }, { "X-Undivided-Token": ctx.token, Origin: "http://evil.example" }, {}]) {
     const r = await post(ctx, `/api/sessions/${id}/answer`, { requestId: req.requestId, answer: { allow: true, choice: 0 } }, headers);
     assert.equal(r.status, 403);
   }
@@ -823,8 +823,8 @@ test("an ended session can still be read", async (t) => {
   const srv = await startSessionServer({ adapter: d.adapter, port: 0, host: "127.0.0.1", maxSessions: 2 });
   t.after(() => srv.close());
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)[1];
-  const c = { port: srv.port, cwd: tempRoot(t), auth: { "X-Cairn-Token": token, Origin: `http://127.0.0.1:${srv.port}` } };
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)[1];
+  const c = { port: srv.port, cwd: tempRoot(t), auth: { "X-Undivided-Token": token, Origin: `http://127.0.0.1:${srv.port}` } };
 
   const a = await createSession(c);
   const b = await createSession(c);
@@ -908,7 +908,7 @@ test("send passes images to the adapter only when there are some, and refuses a 
 // ---- folders, for choosing where a session starts ----------------------------------------------------------------------------
 
 test("GET /api/dirs lists a folder's folders by name, needs the token, and refuses what is not a folder", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cairn-dirs-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "undivided-dirs-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   for (const d of ["beta", "Alpha", ".hidden"]) fs.mkdirSync(path.join(home, d));
   fs.writeFileSync(path.join(home, "a-file.txt"), "not listed");
@@ -932,15 +932,15 @@ test("GET /api/dirs lists a folder's folders by name, needs the token, and refus
   assert.equal((await call(ctx.port, "GET", "/api/dirs", { headers: ctx.auth })).json.truncated, false);
 });
 
-test("POST /api/scratch makes a new empty folder under the home folder's .cairn/scratch and starts nothing", async (t) => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "cairn-scratch-"));
+test("POST /api/scratch makes a new empty folder under the home folder's .undivided/scratch and starts nothing", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "undivided-scratch-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const ctx = await start(t, { home });
   assert.equal((await call(ctx.port, "POST", "/api/scratch", { headers: { Origin: ctx.origin }, json: {} })).status, 403, "needs the token");
   const a = await call(ctx.port, "POST", "/api/scratch", { headers: ctx.auth, json: {} });
   const b = await call(ctx.port, "POST", "/api/scratch", { headers: ctx.auth, json: {} });
   assert.equal(a.status, 200);
-  assert.match(a.json.cwd, /\/\.cairn\/scratch\/scratch-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/);
+  assert.match(a.json.cwd, /\/\.undivided\/scratch\/scratch-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/);
   assert.ok(a.json.cwd.startsWith(home));
   assert.notEqual(a.json.cwd, b.json.cwd, "each one is new");
   assert.deepEqual(fs.readdirSync(a.json.cwd), [], "and empty");

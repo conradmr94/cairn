@@ -32,8 +32,8 @@ export async function listDirs(input, { home = os.homedir(), hidden = false } = 
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch (e) {
     if (e?.code === "ENOENT" || e?.code === "ENOTDIR") throw new DirRefused("There is no folder at that path.", 404);
-    if (e?.code === "EACCES" || e?.code === "EPERM") throw new DirRefused("cairn is not allowed to read that folder.", 403);
-    throw new DirRefused("cairn could not read that folder.", 502);
+    if (e?.code === "EACCES" || e?.code === "EPERM") throw new DirRefused("Undivided is not allowed to read that folder.", 403);
+    throw new DirRefused("Undivided could not read that folder.", 502);
   }
   const names = [];
   for (const entry of entries) {
@@ -49,11 +49,11 @@ export async function listDirs(input, { home = os.homedir(), hidden = false } = 
   return { path: dir, parent: parent === dir ? null : parent, home, dirs: names.slice(0, MAX_DIRS), truncated: names.length > MAX_DIRS };
 }
 
-/** Where cairn keeps the folders it makes for sessions started without one. */
-export const scratchRoot = (home = os.homedir()) => path.join(home, ".cairn", "scratch");
+/** Where Undivided keeps the folders it makes for sessions started without one. */
+export const scratchRoot = (home = os.homedir()) => path.join(home, ".undivided", "scratch");
 
 /**
- * Makes a new, empty folder for a session started without one: <home>/.cairn/scratch/scratch-<date>-<six hex>.
+ * Makes a new, empty folder for a session started without one: <home>/.undivided/scratch/scratch-<date>-<six hex>.
  * @returns {Promise<string>} its path
  */
 export async function makeScratch({ home = os.homedir(), now = new Date() } = {}) {

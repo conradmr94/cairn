@@ -550,7 +550,7 @@ test("a suggestion made inside a subagent belongs to that subagent", async (t) =
   assert.equal(w.events.find((e) => e.kind === "request_closed").agentId, spawn.agentId);
 });
 
-test("only suggestions cairn can describe are offered; bypass never is; indexes follow what is shown", async (t) => {
+test("only suggestions Undivided can describe are offered; bypass never is; indexes follow what is shown", async (t) => {
   const odd = [
     { type: "setMode", mode: "bypassPermissions", destination: "session" },
     { type: "replaceRules", rules: [{ toolName: "Bash" }], behavior: "allow", destination: "session" },
@@ -573,7 +573,7 @@ test("only suggestions cairn can describe are offered; bypass never is; indexes 
   assert.deepEqual(
     req.suggestions.map((s) => [s.kind, s.destination]),
     [["rule", "localSettings"], ["rule", "userSettings"], ["rule", "projectSettings"], ["mode", "session"]],
-    "bypass, an unknown mode, a kind of change cairn cannot describe and junk are left out",
+    "bypass, an unknown mode, a kind of change Undivided cannot describe and junk are left out",
   );
   assert.ok(!JSON.stringify(req).includes("bypass"));
   assert.equal(req.suggestions[1].label, 'Always allow commands starting with "touch"');

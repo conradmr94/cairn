@@ -7,15 +7,15 @@ import { el } from "../kit/dom.js";
 
 export const SETTINGS = Object.freeze([
   Object.freeze({
-    name: "size", legend: "Text size", key: "cairn.mindfulness.size", fallback: "medium",
+    name: "size", legend: "Text size", key: "undivided.size", fallback: "medium",
     choices: Object.freeze([{ id: "small", label: "Small" }, { id: "medium", label: "Medium" }, { id: "large", label: "Large" }, { id: "larger", label: "Larger" }]),
   }),
   Object.freeze({
-    name: "width", legend: "Width", key: "cairn.mindfulness.width", fallback: "medium",
+    name: "width", legend: "Width", key: "undivided.width", fallback: "medium",
     choices: Object.freeze([{ id: "narrow", label: "Narrow" }, { id: "medium", label: "Medium" }, { id: "wide", label: "Wide" }, { id: "full", label: "Full" }]),
   }),
   Object.freeze({
-    name: "density", legend: "Density", key: "cairn.mindfulness.density", fallback: "comfortable",
+    name: "density", legend: "Density", key: "undivided.density", fallback: "comfortable",
     choices: Object.freeze([{ id: "compact", label: "Compact" }, { id: "comfortable", label: "Comfortable" }, { id: "spacious", label: "Spacious" }]),
   }),
 ]);

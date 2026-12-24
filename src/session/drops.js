@@ -5,7 +5,7 @@
 //
 // - When a file of that name with exactly those bytes is in the session's folder, the answer is that file, relative to the
 //   folder (`original: true`): the agent then reads, and edits, the real one.
-// - Otherwise the bytes are kept as a copy under <home>/.cairn/drops/<date>-<six hex>/<name> (only the user can read it) and the
+// - Otherwise the bytes are kept as a copy under <home>/.undivided/drops/<date>-<six hex>/<name> (only the user can read it) and the
 //   answer is the copy's absolute path. Copies older than KEEP_DAYS are removed whenever a new one is made.
 // - The name is used as a name only: no folder part, no control characters.
 import fs from "node:fs/promises";
@@ -25,7 +25,7 @@ export class DropRefused extends Error {
   }
 }
 
-export const dropsRoot = (home = os.homedir()) => path.join(home, ".cairn", "drops");
+export const dropsRoot = (home = os.homedir()) => path.join(home, ".undivided", "drops");
 
 /** The file's own name, safe to use as one: no folder part, no control characters, not empty, not too long. */
 export function dropName(name) {

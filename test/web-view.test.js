@@ -374,8 +374,8 @@ test("a past session can be resumed only if it says which folder it was in, and 
 });
 
 test("a folder is named by its last part, and a missing one in words", () => {
-  assert.equal(folderName("/Users/me/Projects/cairn"), "cairn");
-  assert.equal(folderName("/Users/me/Projects/cairn/"), "cairn");
+  assert.equal(folderName("/Users/me/Projects/undivided"), "undivided");
+  assert.equal(folderName("/Users/me/Projects/undivided/"), "undivided");
   assert.equal(folderName("/"), "/");
   assert.equal(folderName(null), NO_FOLDER);
   assert.equal(folderName(""), NO_FOLDER);
@@ -401,7 +401,7 @@ test("a live session that has a past record is one row, not two; startedIn is ne
   }
 });
 
-test("a past session open in cairn whose live row is not in the list yet is still shown, as live", () => {
+test("a past session open in Undivided whose live row is not in the list yet is still shown, as live", () => {
   const rows = sessionRows({ live: [], past: [past(1, { liveId: "L9" })] });
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].live, rows[0].liveId], [true, "L9"]);
@@ -423,7 +423,7 @@ test("a past session with no folder is a row that reads but does not resume, and
   const [ok] = sessionRows({ live: [], past: [past(1)] });
   assert.equal(ok.resume.ok, true);
   const [open] = sessionRows({ live: [], past: [past(1, { liveId: "L1" })] });
-  assert.equal(open.resume.ok, false, "one that is open in cairn is gone to, not resumed");
+  assert.equal(open.resume.ok, false, "one that is open in Undivided is gone to, not resumed");
 });
 
 test("rowWhen says when a row was last active, and what a live one is doing", () => {
@@ -494,7 +494,7 @@ test("continue the latest in a folder is the newest past session there, whatever
   assert.equal(latestInFolder(rows, "/work/beta").title, "Session 3");
   assert.equal(latestInFolder(rows, "/work/none"), null);
   assert.equal(latestInFolder(rows, null), null, "a session with no folder cannot be continued");
-  // The newest one may be open in cairn already: it is still the newest, and the answer is to go to it.
+  // The newest one may be open in Undivided already: it is still the newest, and the answer is to go to it.
   const live = sessionRows({ live: [liveSummary("L1", { sessionId: past(1).sessionId })], past: [past(1, { liveId: "L1" }), past(5)] });
   const latest = latestInFolder(live, "/work/alpha");
   assert.deepEqual([latest.title, latest.liveId], ["Session 1", "L1"]);
@@ -1778,7 +1778,7 @@ test("the rate-limit line is one line, clamped, prefixed as given; the whole tex
   assert.equal(S.LIMITS_PREFIX, "Usage:");
 });
 
-test("a background task that cairn lost track of says so in words", () => {
+test("a background task that Undivided lost track of says so in words", () => {
   const rows = S.backgroundRows([{ id: "b", kind: "bash", label: "x", running: false, startedAt: null, note: "Claude Code stopped while it ran." }], { live: true });
   assert.equal(rows[0].note, "Claude Code stopped while it ran.");
   assert.equal(S.backgroundRows([{ id: "b", kind: "bash", label: "x", running: false, startedAt: null }], { live: true })[0].note, null);
@@ -2400,16 +2400,16 @@ test("watch: the sessions list carries the held state of a past session through 
   assert.equal(rows.b.heldElsewhere, false);
   assert.ok(!("heldElsewhere" in rows.c) || rows.c.heldElsewhere === null, "absent stays absent: it is not guessed");
   assert.ok(rows.d.heldElsewhere === null);
-  // A past session that cairn itself has open is cairn's: nothing is said of another program.
+  // A past session that Undivided itself has open is Undivided's: nothing is said of another program.
   const merged = sessionRows({ live: [{ id: "L1", sessionId: "a", cwd: "/p", title: "A", phase: "idle" }], past: past.slice(0, 1) });
   assert.equal(merged[0].live, true);
-  assert.ok(!merged[0].heldElsewhere, "a session open in cairn is not described as held elsewhere");
+  assert.ok(!merged[0].heldElsewhere, "a session open in Undivided is not described as held elsewhere");
 });
 
 test("watch: the screen says plainly, all the time, that the session runs elsewhere and cannot be driven", async () => {
   const { watchView, watchPhase, WATCH_FALLBACK } = await watchMod();
   const meta = { reading: "s1", watching: true, watchOver: null };
-  const note = "This session is running in another Claude Code process. cairn is only watching it, so it cannot be driven from here: nothing can be sent to it.";
+  const note = "This session is running in another Claude Code process. Undivided is only watching it, so it cannot be driven from here: nothing can be sent to it.";
   const v = watchView({ watching: true, watchNote: note, heldElsewhere: true, heldStatus: "busy" }, meta);
   assert.equal(v.mode, "following");
   assert.equal(v.words, note, "the server's own words, as sent");
@@ -2492,7 +2492,7 @@ test("watch: the held-resume question is a confirm step: its Yes is ignored at f
   const ok = S.answerStep(ask.pending, yes, { sinceAskMs: S.CONFIRM_ARM_MS, open: false });
   assert.deepEqual(ok.run, { kind: "resume", id: "s1" });
   const open = S.answerStep(ask.pending, yes, { sinceAskMs: 5000, open: true });
-  assert.equal(open.run, null, "cairn opened the session meanwhile: the question is dropped");
+  assert.equal(open.run, null, "Undivided opened the session meanwhile: the question is dropped");
   assert.equal(open.pending, null);
   assert.match(open.why, /open now/i);
   // Yes for something else, or with nothing asked, runs nothing.
@@ -2511,7 +2511,7 @@ test("watch: the store is the only file that calls the server, and the watch str
   for (const url of store.match(/`\/api\/[^`]*`|"\/api\/[^"]*"/g) ?? []) assert.doesNotMatch(url, /token/i, url);
   assert.match(store, /\/api\/past\/\$\{enc\([^)]*\)\}\/stream/);
   assert.match(store, /changes\/file\?path=/);
-  for (const dir of CLIENT_DIRS) for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) assert.doesNotMatch(strippedAt(path.join(dir, f)), /X-Cairn-Token/, `${path.relative(ROOT, path.join(dir, f))} never touches the token`);
+  for (const dir of CLIENT_DIRS) for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".js"))) assert.doesNotMatch(strippedAt(path.join(dir, f)), /X-Undivided-Token/, `${path.relative(ROOT, path.join(dir, f))} never touches the token`);
 });
 
 // ---- the changes view ---------------------------------------------------------------------------------------------

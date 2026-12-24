@@ -657,7 +657,7 @@ export function createSessionView(parts, actions, options = {}) {
       }
       default: {
         const node = el("details", { class: "item unknown" });
-        node.append(el("summary", { text: item.label ?? "A message cairn does not recognise" }));
+        node.append(el("summary", { text: item.label ?? "A message Undivided does not recognise" }));
         node.addEventListener("toggle", () => {
           if (node.open && !node.querySelector(".capped")) node.append(cappedPre(toText(item.raw), { first: RESULT_FIRST }));
         });
@@ -1659,7 +1659,7 @@ export function createSessionView(parts, actions, options = {}) {
     const since = performance.now() - ask.askedAt;
     ask.busy = true;
     drawHeld(null);
-    await actions.refreshSessions(); // a fresh list: has cairn opened that session itself meanwhile?
+    await actions.refreshSessions(); // a fresh list: has Undivided opened that session itself meanwhile?
     if (heldAsk !== ask) return;
     ask.busy = false;
     const open = Boolean(meta?.sessions?.some((x) => x.sessionId === ask.sessionId));

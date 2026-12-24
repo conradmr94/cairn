@@ -1,4 +1,4 @@
-// The store: the seam between cairn's interface and everything else (requirements U5, U7).
+// The store: the seam between Undivided's interface and everything else (requirements U5, U7).
 //
 // It is the ONLY file in web/ that talks to the server. An interface (the plain one, or an atmosphere on
 // top of it) reads one session state and calls one set of commands, and reaches nothing else.
@@ -28,7 +28,7 @@
 //                             answer(requestId, { allow: true, answers?, choice?, mode? } | { allow: false, message? })
 //                             setMode(mode)  setModel(model, effort?)
 //                             resume(sessionId, { confirm? })   opens a past session as a live one (its log starts with the history)
-//                                                 and attaches to it. If cairn already has it open, attaches to that
+//                                                 and attaches to it. If Undivided already has it open, attaches to that
 //                                                 one instead and says so: { ok: true, id, existing: true }. A session another
 //                                                 program seems to hold is not resumed: { ok: false, needsConfirm: true, heldStatus?,
 //                                                 error } (the server's words; not an error banner, a question for the person).
@@ -86,20 +86,20 @@
 //     attach(id) / detach()   which session the store follows
 //     readPast(sessionId)     shows a past session's history as the state, read only: GET routes only, no stream
 //     watch(sessionId)        follows a past session that another program runs (F18): GET /api/past/:id/stream, read with fetch
-//                             because the route wants the launch token in the X-Cairn-Token header, which an EventSource cannot send.
+//                             because the route wants the launch token in the X-Undivided-Token header, which an EventSource cannot send.
 //                             The state is the session's (`watching`, `watchNote`, `heldElsewhere`), `reading` is its id, `handle` stays
 //                             null (nothing can be sent), `watching` is true and `connection` is "watching". When the stream ends
 //                             (an `end` frame, or the server refusing a reconnect) `watching` is false, `watchOver` says why in words,
 //                             `connection` is "past", and what was last read stays. A refusal (409, 429, 404) is { ok: false, error,
 //                             status } in the server's words and is shown in the banner. { ok: true } once the first state arrived;
-//                             { ok: true, id, existing: true } and the live session attached when cairn has the session open itself.
+//                             { ok: true, id, existing: true } and the live session attached when Undivided has the session open itself.
 //                             Resuming the session being watched (commands.resume) ends the watch first: the server refuses to resume what it watches.
 //     loadCapabilities() / refreshSessions() / refreshPast()
 //                             A list that is read again and has not changed is kept as the same array, so nothing is drawn again for it;
 //                             of two reads of the live sessions under way, only the later one is kept.
 //     keepSessionsCurrent(everyMs = 2000)   reads the list of live sessions again every `everyMs` (not while the page is hidden),
 //                             so the list beside the open session says what each other session is doing. A read that fails says
-//                             nothing in the banner (the open session's own connection says when cairn is gone) and the last list
+//                             nothing in the banner (the open session's own connection says when Undivided is gone) and the last list
 //                             stays; one that hangs is given up after 10 s. Returns a function that stops it; store.close() stops it too.
 //     loadCommands()          reads the attached session's slash commands (a project's own included) into
 //                             `sessionCommands`; until then, or if it cannot be read, capabilities.commands is the list
@@ -121,7 +121,7 @@ const LIST_WAIT_MS = 10_000; // how long keepSessionsCurrent waits for one read 
 
 /** The launch token the server put in the page. */
 function tokenFromPage() {
-  return globalThis.document?.querySelector('meta[name="cairn-token"]')?.getAttribute("content") ?? null;
+  return globalThis.document?.querySelector('meta[name="undivided-token"]')?.getAttribute("content") ?? null;
 }
 
 /**
@@ -170,7 +170,7 @@ export function createStore(deps = {}) {
       fn(value);
     } catch (e) {
       // A faulty subscriber must not break the others or the stream.
-      globalThis.console?.error?.("cairn: a subscriber threw", e);
+      globalThis.console?.error?.("Undivided: a subscriber threw", e);
     }
   }
 
@@ -231,7 +231,7 @@ export function createStore(deps = {}) {
 
     es.addEventListener("error", () => {
       if (!current()) return;
-      lost(mine, "The connection to cairn was lost.");
+      lost(mine, "The connection to Undivided was lost.");
     });
   }
 
@@ -248,12 +248,12 @@ export function createStore(deps = {}) {
     timer = setTimer(async () => {
       timer = null;
       if (closed || !meta.handle) return;
-      // Before reconnecting: is the session still there? A restarted cairn has forgotten it.
+      // Before reconnecting: is the session still there? A restarted Undivided has forgotten it.
       const handle = meta.handle;
       const listed = await getJson("/api/sessions").catch(() => null);
       if (closed || meta.handle !== handle) return;
       if (Array.isArray(listed) && !listed.some((s) => s.id === handle)) {
-        return setMeta({ connection: "gone", note: "That session is no longer running here. cairn keeps no sessions across a restart; start a new one." });
+        return setMeta({ connection: "gone", note: "That session is no longer running here. Undivided keeps no sessions across a restart; start a new one." });
       }
       open();
     }, wait);
@@ -339,7 +339,7 @@ export function createStore(deps = {}) {
     const wanted = () => gen === shellGen && !closed;
     for (let attempt = 0; wanted(); attempt++) {
       if (attempt > 0) {
-        if (attempt > 5) return unreadable(gen, "The connection to cairn was lost, so the rest of the output cannot be shown.");
+        if (attempt > 5) return unreadable(gen, "The connection to Undivided was lost, so the rest of the output cannot be shown.");
         await new Promise((r) => setTimer(r, 300 * attempt));
         if (!wanted()) return;
       }
@@ -347,7 +347,7 @@ export function createStore(deps = {}) {
       shellCtl = ctl;
       let ended = false;
       try {
-        const res = await fetchFn(url, { headers: { Accept: "text/event-stream", "X-Cairn-Token": token }, signal: ctl.signal });
+        const res = await fetchFn(url, { headers: { Accept: "text/event-stream", "X-Undivided-Token": token }, signal: ctl.signal });
         if (!wanted()) return;
         if (!res.ok) {
           const body = await res.json().catch(() => null);
@@ -448,9 +448,9 @@ export function createStore(deps = {}) {
   async function openWatch(sessionId, ctx) {
     let res;
     try {
-      res = await fetchFn(`/api/past/${enc(sessionId)}/stream`, { headers: { Accept: "text/event-stream", "X-Cairn-Token": token }, signal: ctx.ctl.signal });
+      res = await fetchFn(`/api/past/${enc(sessionId)}/stream`, { headers: { Accept: "text/event-stream", "X-Undivided-Token": token }, signal: ctx.ctl.signal });
     } catch (e) {
-      return { ok: false, status: 0, error: `Could not reach cairn: ${e?.message ?? e}` };
+      return { ok: false, status: 0, error: `Could not reach Undivided: ${e?.message ?? e}` };
     }
     if (!res.ok) {
       const data = await res.json().catch(() => null);
@@ -523,10 +523,10 @@ export function createStore(deps = {}) {
     try {
       await readFrames(res, onFrame, () => live() && !finished);
     } catch (e) {
-      if (live() && !finished) bad(`The connection to cairn was lost${e?.message ? ` (${e.message})` : ""}.`);
+      if (live() && !finished) bad(`The connection to Undivided was lost${e?.message ? ` (${e.message})` : ""}.`);
       return;
     }
-    if (live() && !finished) bad("The connection to cairn was lost.");
+    if (live() && !finished) bad("The connection to Undivided was lost.");
   }
 
   /** The stream of a watched session dropped, or cannot be trusted: try again after a pause. The state that comes replaces what is shown. */
@@ -573,8 +573,8 @@ export function createStore(deps = {}) {
 
   async function watch(sessionId) {
     if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) return fail("That is not a session id.");
-    if (!token) return fail("This page has no launch token; reload it from cairn's own address.");
-    if (typeof fetchFn !== "function") return fail("This browser cannot reach cairn.");
+    if (!token) return fail("This page has no launch token; reload it from Undivided's own address.");
+    if (typeof fetchFn !== "function") return fail("This browser cannot reach Undivided.");
     // Whatever was on screen is let go of now, not when the first state arrives: until then a previous screen's session must not be
     // reachable (a message, a rename, an answer would go to it while the page is on its way to something else).
     detach();
@@ -588,9 +588,9 @@ export function createStore(deps = {}) {
     }
     if (!opened.ok) {
       if (opened.status === 409 && opened.id) {
-        // cairn has this session open itself: that one is cairn's own, and it is the one to go to.
+        // Undivided has this session open itself: that one is Undivided's own, and it is the one to go to.
         attach(opened.id);
-        setMeta({ notice: "That session is already open in cairn, so this is the one that was open. Nothing is being watched." });
+        setMeta({ notice: "That session is already open in Undivided, so this is the one that was open. Nothing is being watched." });
         return { ok: true, id: opened.id, existing: true };
       }
       setMeta({ watchOpening: null });
@@ -609,7 +609,7 @@ export function createStore(deps = {}) {
   /** One GET that does not throw on an error status: { res, body }. `auth`: send the launch token too (the past-session routes want it). */
   async function getRaw(url, { auth = false } = {}) {
     const headers = { Accept: "application/json" };
-    if (auth && token) headers["X-Cairn-Token"] = token;
+    if (auth && token) headers["X-Undivided-Token"] = token;
     const res = await fetchFn(url, { headers });
     const body = await res.json().catch(() => null);
     return { res, body };
@@ -629,19 +629,19 @@ export function createStore(deps = {}) {
   async function post(url, body, { quiet = false } = {}) {
     const bad = (error, extra) => (quiet ? { ok: false, error, ...extra } : fail(error, extra));
     if (!quiet) setMeta({ error: null });
-    if (!token) return bad("This page has no launch token; reload it from cairn's own address.");
-    if (typeof fetchFn !== "function") return bad("This browser cannot reach cairn.");
+    if (!token) return bad("This page has no launch token; reload it from Undivided's own address.");
+    if (typeof fetchFn !== "function") return bad("This browser cannot reach Undivided.");
     try {
       const res = await fetchFn(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Cairn-Token": token },
+        headers: { "Content-Type": "application/json", "X-Undivided-Token": token },
         body: JSON.stringify(body ?? {}),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) return bad(data?.error ?? `The server answered ${res.status}.`, { status: res.status, id: typeof data?.id === "string" ? data.id : null, data });
       return { ...(data && typeof data === "object" ? data : {}), ok: true };
     } catch (e) {
-      return bad(`Could not reach cairn: ${e?.message ?? e}`);
+      return bad(`Could not reach Undivided: ${e?.message ?? e}`);
     }
   }
   /**
@@ -672,14 +672,14 @@ export function createStore(deps = {}) {
 
   /** One GET with the token that never touches the banner: { ok: true, body } or { ok: false, error, status, reason? } in the server's words. */
   async function lookup(url) {
-    if (!token) return refuse("This page has no launch token; reload it from cairn's own address.");
-    if (typeof fetchFn !== "function") return refuse("This browser cannot reach cairn.");
+    if (!token) return refuse("This page has no launch token; reload it from Undivided's own address.");
+    if (typeof fetchFn !== "function") return refuse("This browser cannot reach Undivided.");
     try {
       const { res, body } = await getRaw(url, { auth: true });
       if (!res.ok) return refuse(typeof body?.error === "string" && body.error ? body.error : `The server answered ${res.status}.`, { status: res.status, ...(typeof body?.reason === "string" ? { reason: body.reason } : {}) });
       return { ok: true, body };
     } catch (e) {
-      return refuse(`Could not reach cairn: ${e?.message ?? e}`, { status: 0 });
+      return refuse(`Could not reach Undivided: ${e?.message ?? e}`, { status: 0 });
     }
   }
 
@@ -722,18 +722,18 @@ export function createStore(deps = {}) {
     /** A new, empty folder for a session started without one: { ok: true, cwd } or { ok: false, error }. Starts nothing. */
     async scratch() {
       const r = await post("/api/scratch", {}, { quiet: true });
-      return r.ok && typeof r.cwd === "string" ? { ok: true, cwd: r.cwd } : { ok: false, error: r.error ?? "cairn could not make a scratch folder" };
+      return r.ok && typeof r.cwd === "string" ? { ok: true, cwd: r.cwd } : { ok: false, error: r.error ?? "Undivided could not make a scratch folder" };
     },
     /** A dropped file that is not an image: { ok: true, path, original } (where Claude Code can read it) or { ok: false, error }. Sends nothing. */
     async drop(name, base64) {
       if (!meta.handle) return { ok: false, error: "There is no session open." };
       const r = await post(`/api/sessions/${enc(meta.handle)}/drop`, { name, base64 }, { quiet: true });
-      return r.ok && typeof r.path === "string" ? { ok: true, path: r.path, original: r.original === true } : { ok: false, error: r.error ?? "cairn could not take the file" };
+      return r.ok && typeof r.path === "string" ? { ok: true, path: r.path, original: r.original === true } : { ok: false, error: r.error ?? "Undivided could not take the file" };
     },
     /** The same two before a session exists (the new-session window): `cwd` is the folder it will start in ("" for none). */
     async dropIn(cwd, name, base64) {
       const r = await post("/api/drop", { ...(cwd ? { cwd } : {}), name, base64 }, { quiet: true });
-      return r.ok && typeof r.path === "string" ? { ok: true, path: r.path, original: r.original === true } : { ok: false, error: r.error ?? "cairn could not take the file" };
+      return r.ok && typeof r.path === "string" ? { ok: true, path: r.path, original: r.original === true } : { ok: false, error: r.error ?? "Undivided could not take the file" };
     },
     async filesIn(cwd, query) {
       if (!cwd) return { ok: true, files: [], truncated: false };
@@ -821,15 +821,15 @@ export function createStore(deps = {}) {
       if (d.image === true) {
         // The bytes come with the token, and go to the page as a data: URL (the page's CSP allows img-src data:, and an <img src> sends no header).
         try {
-          const res = await fetchFn(`${base}/file?path=${enc(path)}&raw=1`, { headers: { "X-Cairn-Token": token } });
+          const res = await fetchFn(`${base}/file?path=${enc(path)}&raw=1`, { headers: { "X-Undivided-Token": token } });
           const type = (res.headers?.get?.("content-type") ?? "").split(";")[0].trim().toLowerCase();
-          if (!res.ok || !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(type)) return refuse("cairn could not read that image.", { status: res.status });
+          if (!res.ok || !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(type)) return refuse("Undivided could not read that image.", { status: res.status });
           const bytes = new Uint8Array(await res.arrayBuffer());
           let binary = "";
           for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
           return { ok: true, path: d.path, size: d.size, image: true, src: `data:${type};base64,${btoa(binary)}` };
         } catch (e) {
-          return refuse(`Could not reach cairn: ${e?.message ?? e}`, { status: 0 });
+          return refuse(`Could not reach Undivided: ${e?.message ?? e}`, { status: 0 });
         }
       }
       if (d.binary === true) return { ok: true, path: d.path, size: d.size, binary: true };
@@ -905,7 +905,7 @@ export function createStore(deps = {}) {
       return onSession("answer", { requestId, answer: body });
     },
     /**
-     * Opens a past session as a live one and follows it; if cairn already has it open, follows that one.
+     * Opens a past session as a live one and follows it; if Undivided already has it open, follows that one.
      * A session another program seems to hold is not resumed at first: the server refuses with `needsConfirm`, and this answers
      * { ok: false, needsConfirm: true, heldStatus? } with no banner, for the page to ask. `confirm: true` goes to the server only when
      * the caller passes exactly `{ confirm: true }`, which the page does after a deliberate press on the question, and never otherwise.
@@ -930,7 +930,7 @@ export function createStore(deps = {}) {
       }
       if (r.status === 409 && r.id) {
         attach(r.id);
-        setMeta({ notice: "That session was already open in cairn, so this is the one that was open. Nothing was resumed." });
+        setMeta({ notice: "That session was already open in Undivided, so this is the one that was open. Nothing was resumed." });
         return { ok: true, id: r.id, existing: true };
       }
       if (r.status === 409 && r.data?.heldElsewhere === true && r.data?.needsConfirm === true) {
@@ -1018,12 +1018,12 @@ export function createStore(deps = {}) {
     async rewindPreview(promptId) {
       if (typeof promptId !== "string" || !promptId) return refuse("There is no prompt to look at.");
       if (!meta.handle) return refuse("There is no session open.");
-      if (!token) return refuse("This page has no launch token; reload it from cairn's own address.");
+      if (!token) return refuse("This page has no launch token; reload it from Undivided's own address.");
       let got;
       try {
         got = await getRaw(`/api/sessions/${enc(meta.handle)}/rewind?to=${enc(promptId)}`, { auth: true });
       } catch (e) {
-        return refuse(`Could not reach cairn: ${e?.message ?? e}`);
+        return refuse(`Could not reach Undivided: ${e?.message ?? e}`);
       }
       const { res, body } = got;
       if (!res.ok) return refuse(body?.error ?? `The server answered ${res.status}.`, typeof body?.conversation === "boolean" ? { conversation: body.conversation } : {});

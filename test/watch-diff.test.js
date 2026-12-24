@@ -70,9 +70,9 @@ async function rigOver(t, adapter, serverOpts = {}, extra = {}) {
   t.after(() => srv.close());
   const origin = `http://127.0.0.1:${srv.port}`;
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token, "the served page carries the token");
-  const auth = { "X-Cairn-Token": token, Origin: origin };
+  const auth = { "X-Undivided-Token": token, Origin: origin };
   return {
     srv,
     port: srv.port,
@@ -284,7 +284,7 @@ test("a watched session follows its transcript", async (t) => {
     assert.equal((await openStream(rig, `/api/past/${randomUUID()}/stream`)).status, 404, "an id nobody lists");
     assert.equal((await openStream(rig, `/api/past/not-an-id/stream`)).status, 400, "an id of the wrong shape");
     assert.equal(rig.service.watched().length, 0, "none of those started a watch");
-    // A session cairn has open is cairn's own: it is not watched.
+    // A session Undivided has open is Undivided's own: it is not watched.
     const opened = await rig.post("/api/sessions", { resume: PAST_B });
     assert.equal(opened.status, 200, opened.body);
     const own = await openStream(rig, `/api/past/${PAST_B}/stream`);
@@ -447,7 +447,7 @@ test("a watched session cannot be driven", async (t) => {
     const promptId = stream.frames[0].data.items.find((i) => i.type === "prompt").promptId;
     const id = PAST_A;
     const attempts = [
-      ["prompt", "POST", `/api/sessions/${id}/prompt`, { text: "hello from cairn" }],
+      ["prompt", "POST", `/api/sessions/${id}/prompt`, { text: "hello from Undivided" }],
       ["answer", "POST", `/api/sessions/${id}/answer`, { requestId: "r1", answer: { allow: true } }],
       ["stop (interrupt)", "POST", `/api/sessions/${id}/interrupt`, {}],
       ["stop a task", "POST", `/api/sessions/${id}/stop-task`, { taskId: "t1" }],
@@ -467,14 +467,14 @@ test("a watched session cannot be driven", async (t) => {
       const r = method === "GET" ? await rig.get(url) : await rig.post(url, body);
       assert.equal(r.status, 409, `${what}: ${r.body}`);
       assert.match(r.json.error, /running elsewhere/i, `${what}: the words say where it is running`);
-      assert.match(r.json.error, /watching|only watch/i, `${what}: and that cairn is only watching`);
+      assert.match(r.json.error, /watching|only watch/i, `${what}: and that Undivided is only watching`);
     }
     const reached = rig.spy.since(mark).filter((n) => !READS.has(n));
     assert.deepEqual(reached, [], "nothing but reads reached the adapter, and nothing was opened, sent, renamed, forked or rewound");
     // The transcript is as it was.
     const history = await rig.inner.history(PAST_A);
     assert.equal(history.filter((e) => e.kind === "prompt").length, 2);
-    assert.equal(rig.service.list().length, 0, "no session was opened in cairn");
+    assert.equal(rig.service.list().length, 0, "no session was opened in Undivided");
     assert.equal((await rig.get("/api/past")).json.find((p) => p.sessionId === PAST_A).title, "Tidy the README", "and it was not renamed");
   });
 
@@ -532,7 +532,7 @@ test("extra: resuming a session another process holds asks first", async (t) => 
 
     const free = await rig.post("/api/sessions", { resume: PAST_C });
     assert.equal(free.status, 200, "a session nobody holds is resumed without being asked");
-    // Cairn's own forks are not "held elsewhere": they were written by cairn a moment ago.
+    // Undivided's own forks are not "held elsewhere": it wrote them a moment ago.
     const fork = await rig.post("/api/sessions", { fork: PAST_C });
     assert.equal(fork.status, 200, fork.body);
   });
@@ -559,13 +559,13 @@ test("extra: resuming a session another process holds asks first", async (t) => 
     assert.equal(state.heldStatus, "busy");
     assert.equal(state.watching, undefined, "reading is not watching");
     assert.equal((await rig.get(`/api/past/${PAST_A}`)).json.heldElsewhere, false);
-    // One that cairn itself has open is not "elsewhere".
+    // One that Undivided itself has open is not "elsewhere".
     rig.inner.release(PAST_B);
     rig.inner.hold(PAST_B, "busy");
     const open = await rig.service.resume({ ...(await rig.service.findPast(PAST_B)) }, { confirm: true });
     const mine = (await rig.get("/api/past")).json.find((p) => p.sessionId === PAST_B);
     assert.equal(mine.liveId, open.id);
-    assert.equal(mine.heldElsewhere, false, "the process holding it is cairn's own");
+    assert.equal(mine.heldElsewhere, false, "the process holding it is Undivided's own");
     // Reading the listing sets nothing in motion: no session was opened by it.
     assert.equal(rig.service.list().length, 1);
   });
@@ -924,7 +924,7 @@ test("a file's diff stays inside the folder", async (t) => {
       t.after(() => srv.close());
       const page = await call(srv.port, "GET", "/");
       const token = /content="([^"]+)"/.exec(page.body)[1];
-      const auth = { "X-Cairn-Token": token, Origin: `http://127.0.0.1:${srv.port}` };
+      const auth = { "X-Undivided-Token": token, Origin: `http://127.0.0.1:${srv.port}` };
       const made = await call(srv.port, "POST", "/api/sessions", { headers: auth, json: { cwd: dir } });
       await call(srv.port, "GET", `/api/sessions/${made.json.id}/changes`, { headers: auth });
       await call(srv.port, "GET", `/api/sessions/${made.json.id}/changes/file?path=untracked.txt`, { headers: auth });
@@ -1049,7 +1049,7 @@ test("a watch that is still being opened", async (t) => {
     const stream = await pending;
     t.after(() => stream.close());
     assert.equal(stream.status, 200);
-    assert.equal(rig.service.list().length, 0, "no session was opened in cairn");
+    assert.equal(rig.service.list().length, 0, "no session was opened in Undivided");
     assert.equal(rig.service.watched().length, 1);
   });
 
@@ -1446,17 +1446,17 @@ test("a registry that could not be looked at whole is not known, unless a holder
 test("the smoke script's hidden holder mode refuses what is not its own parent's scratch folder", async (t) => {
   const { holderRefusal } = await import("../tools/holder-guard.js");
   const tmp = fs.realpathSync(os.tmpdir());
-  const dir = path.join(tmp, "cairn-smoke-abc123");
+  const dir = path.join(tmp, "undivided-smoke-abc123");
   const pipe = { isTTY: false, isFIFO: () => true, isSocket: () => false };
   const socket = { isTTY: false, isFIFO: () => false, isSocket: () => true };
-  const env = { CAIRN_SMOKE_HOLDER: "1" };
+  const env = { UNDIVIDED_SMOKE_HOLDER: "1" };
   assert.equal(holderRefusal({ dir, env, tmp, stdin: pipe }), null, "a pipe from a parent, in its scratch folder");
   assert.equal(holderRefusal({ dir, env, tmp, stdin: socket }), null, "a socket pair is what a spawned child gets");
   assert.match(holderRefusal({ dir, env, tmp, stdin: { isTTY: true, isFIFO: () => false, isSocket: () => false } }), /parent process over a pipe/, "a terminal is refused");
   assert.match(holderRefusal({ dir, env, tmp, stdin: { isTTY: false, isFIFO: () => false, isSocket: () => false, isFile: () => true } }), /pipe/, "a file (or /dev/null) is refused");
   assert.match(holderRefusal({ dir, env: {}, tmp, stdin: pipe }), /started by the smoke script/);
   assert.match(holderRefusal({ dir: path.join(tmp, "elsewhere"), env, tmp, stdin: pipe }), /own scratch folder/);
-  assert.match(holderRefusal({ dir: path.join(tmp, "cairn-smoke-abc", "sub"), env, tmp, stdin: pipe }), /own scratch folder/);
+  assert.match(holderRefusal({ dir: path.join(tmp, "undivided-smoke-abc", "sub"), env, tmp, stdin: pipe }), /own scratch folder/);
   assert.match(holderRefusal({ dir: "/Users", env, tmp, stdin: pipe }), /own scratch folder/);
   // And the watcher has no option that nothing reads.
   assert.ok(!/onWarning/.test(fs.readFileSync(new URL("../src/session/watch.js", import.meta.url), "utf8")), "no unused onWarning in the watcher");

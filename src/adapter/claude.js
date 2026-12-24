@@ -1,5 +1,5 @@
 // The Claude adapter: the only code that talks to the Claude Code SDK (N17). It turns SDK
-// messages into SessionEvents (via claude-map.js) and cairn's commands into SDK calls.
+// messages into SessionEvents (via claude-map.js) and Undivided's commands into SDK calls.
 // Claude Code stays the thing doing the work; this runs no agent loop, tools or prompts of its own.
 //
 //   const adapter = createAdapter({ query?, env?, pathToClaudeCodeExecutable?, capabilitiesRetryMs? });
@@ -36,7 +36,7 @@
 // (5 minutes), a failure `commandsRetryMs` (10 s); at most `commandsMax` (8) folders are kept, the oldest dropped first.
 //
 // Past sessions: the SDK lists and reads sessions itself, uncut,
-// so cairn has no transcript reader. listSessions() and history() call the SDK's
+// so Undivided has no transcript reader. listSessions() and history() call the SDK's
 // listSessions, getSessionMessages, listSubagents and getSubagentMessages (claude-history.js maps them), and
 // nothing else of the SDK's session functions (the acts above are separate, and reached only by their own methods): reading never
 // writes to a transcript. A session id that came
@@ -63,19 +63,19 @@
 // `registryDir`, `now`, `isAlive(pid)`, `heldWindowMs`. With `sessions` injected (a test's SDK) and no `registryDir`, the registry is not read: not known.
 //
 // Session acts: rename, fork and rewind. They are the only calls here that write, and each is a
-// call Claude Code makes; cairn adds no behaviour of its own to them.
+// call Claude Code makes; Undivided adds no behaviour of its own to them.
 //   - Rename: a live session through its own query (Query.renameSession; the SDK writes the title, and says so with a
 //     `system/session_title_changed`, which the mapper turns into a `title` event). A session that is not live through the SDK's
 //     static renameSession. The SDK can throw after it wrote the title, so after a throw the stored title is read back
-//     (getSessionInfo) and that is what is reported. The SDK checks a title thinly, so cairn checks it first (acts.js).
+//     (getSessionInfo) and that is what is reported. The SDK checks a title thinly, so Undivided checks it first (acts.js).
 //   - Fork: forkSession(id, { upToMessageId }) makes a new session; the cut is inclusive, so "before this prompt" is the message
 //     just before it (forkPoint). A fork has no checkpoints for the prompts it inherited, so it cannot rewind those.
 //   - Rewind: Query.rewindFiles(promptId, { dryRun }). The dry run says which files would change; a real restore says nothing
 //     about them, so a caller takes the dry run first. Only a prompt's own id works.
-//   - D2a: `enableFileCheckpointing: true` is passed for EVERY session cairn starts or resumes, because a
+//   - D2a: `enableFileCheckpointing: true` is passed for EVERY session Undivided starts or resumes, because a
 //     session that began without it can never rewind: Claude Code answers "File rewinding is not enabled", and it cannot be turned
 //     on later. Claude Code then keeps a copy of each file it edits (under ~/.claude/file-history) so a rewind can put it back;
-//     that is its own bookkeeping, and cairn reads or writes none of it.
+//     that is its own bookkeeping, and Undivided reads or writes none of it.
 //   A rewind never sends a prompt: a resumed query that is sent nothing still answers rewindFiles.
 //
 // Options:
@@ -88,7 +88,7 @@
 //   query  the SDK's `query` function. Default: the real one, imported on first use, so tests
 //          that pass their own (see replay-query.js) never load the SDK.
 //   env    the environment the Claude Code process gets (default: this process's). ANTHROPIC_API_KEY
-//          and ANTHROPIC_AUTH_TOKEN are removed from it: cairn drives the user's own login.
+//          and ANTHROPIC_AUTH_TOKEN are removed from it: Undivided drives the user's own login.
 //
 // How a session is run:
 // - Options as the CLI would start: the `claude_code` system prompt preset, the default settings
@@ -121,7 +121,7 @@
 //   query that resumes the same session. A `turn_error` ends the turn; no `turn_end` follows it
 //   unless one was already sent.
 // - Mode and model: tracked from the stream (`system/init`, `system/status`, assistant messages) and
-//   from what cairn set. Effort cannot be read back, so it is what cairn last set (or null).
+//   from what Undivided set. Effort cannot be read back, so it is what Undivided last set (or null).
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -143,7 +143,7 @@ const TASK_TOOLS = ["TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]; // the a
 const PROMPT_KIND = { AskUserQuestion: "question", ExitPlanMode: "plan" };
 
 function checkMode(mode) {
-  if (/bypass/i.test(String(mode))) throw new Error("cairn never starts or switches a session into bypass mode");
+  if (/bypass/i.test(String(mode))) throw new Error("Undivided never starts or switches a session into bypass mode");
   if (!MODES.includes(mode)) throw new Error(`unsupported mode: ${mode}`);
 }
 
@@ -158,7 +158,7 @@ function oneLine(text) {
   return s.length <= TITLE_MAX ? s : `${s.slice(0, TITLE_MAX - 1).trimEnd()}…`;
 }
 
-/** The SDK's listing entry as cairn's past-session entry; null for one that is not usable. */
+/** The SDK's listing entry as Undivided's past-session entry; null for one that is not usable. */
 function pastEntry(e) {
   if (!e || !isSessionId(e.sessionId)) return null;
   const ms = typeof e.lastModified === "number" ? e.lastModified : Date.parse(e.lastModified ?? e.createdAt ?? "");
@@ -325,7 +325,7 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
     }
   }
 
-  /** The SDK's listing as cairn's entries, newest first: one page of `limit` from `offset`, or all (paged for). */
+  /** The SDK's listing as Undivided's entries, newest first: one page of `limit` from `offset`, or all (paged for). */
   async function listPast({ limit, offset = 0 } = {}) {
     const readers = await getReaders();
     const time = (e) => (e.updatedAt ? Date.parse(e.updatedAt) : -Infinity);
@@ -500,7 +500,7 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
       return { sessionId: out.sessionId };
     },
 
-    /** Throws what open() would throw for these options (a mode cairn does not allow), without opening anything. */
+    /** Throws what open() would throw for these options (a mode Undivided does not allow), without opening anything. */
     checkOptions({ mode } = {}) {
       if (mode != null) checkMode(mode);
     },

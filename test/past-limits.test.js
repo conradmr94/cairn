@@ -65,16 +65,16 @@ async function serve(t, adapter, opts = {}) {
   const srv = await startSessionServer({ adapter, port: 0, host: "127.0.0.1", ...opts });
   t.after(() => srv.close());
   const page = await call(srv.port, "GET", "/");
-  const token = /<meta name="cairn-token" content="([^"]+)">/.exec(page.body)?.[1];
+  const token = /<meta name="undivided-token" content="([^"]+)">/.exec(page.body)?.[1];
   assert.ok(token);
-  const auth = { "X-Cairn-Token": token, Origin: srv.origin };
+  const auth = { "X-Undivided-Token": token, Origin: srv.origin };
   return {
     srv,
     port: srv.port,
     token,
     auth,
     get: (p, headers = {}) => call(srv.port, "GET", p, { headers }),
-    getWithToken: (p, headers = {}) => call(srv.port, "GET", p, { headers: { "X-Cairn-Token": token, ...headers } }),
+    getWithToken: (p, headers = {}) => call(srv.port, "GET", p, { headers: { "X-Undivided-Token": token, ...headers } }),
     post: (p, json, headers = auth) => call(srv.port, "POST", p, { headers, json }),
   };
 }
@@ -318,17 +318,17 @@ test("GET /api/past and /api/past/:id need the token; the other GET routes do no
     const none = await ctx.get(p);
     assert.equal(none.status, 403, `${p} without a token`);
     assert.ok(none.json?.error);
-    assert.equal((await ctx.get(p, { "X-Cairn-Token": "not-the-token" })).status, 403, `${p} with a wrong token`);
-    assert.equal((await ctx.get(p, { "X-Cairn-Token": "" })).status, 403, `${p} with an empty token`);
-    assert.equal((await ctx.get(p, { "X-Cairn-Token": ctx.token, Origin: "http://evil.example" })).status, 403, `${p} token but another origin`);
-    assert.equal((await ctx.get(p, { "X-Cairn-Token": ctx.token, "Sec-Fetch-Site": "cross-site" })).status, 403, `${p} token but cross-site`);
+    assert.equal((await ctx.get(p, { "X-Undivided-Token": "not-the-token" })).status, 403, `${p} with a wrong token`);
+    assert.equal((await ctx.get(p, { "X-Undivided-Token": "" })).status, 403, `${p} with an empty token`);
+    assert.equal((await ctx.get(p, { "X-Undivided-Token": ctx.token, Origin: "http://evil.example" })).status, 403, `${p} token but another origin`);
+    assert.equal((await ctx.get(p, { "X-Undivided-Token": ctx.token, "Sec-Fetch-Site": "cross-site" })).status, 403, `${p} token but cross-site`);
     assert.equal((await ctx.getWithToken(p)).status, 200, `${p} with the token`);
   }
   // A refused request asks the SDK nothing.
   const asked = sdk.calls.length;
   await ctx.get("/api/past");
   await ctx.get(`/api/past/${id}`);
-  await ctx.get("/api/past", { "X-Cairn-Token": "nope" });
+  await ctx.get("/api/past", { "X-Undivided-Token": "nope" });
   assert.equal(sdk.calls.length, asked);
 
   assert.equal((await ctx.get("/api/capabilities")).status, 200, "the other reads keep to the rules they had");
