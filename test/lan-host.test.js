@@ -60,6 +60,13 @@ async function freePort() {
   return port;
 }
 
+/** Why a test that needs IPv6 cannot run here (a container or a system with it turned off has no ::1 to listen on), or false when it can. */
+const noIPv6 = await new Promise((resolve) => {
+  const s = net.createServer();
+  s.once("error", (e) => resolve(`this machine has no IPv6 (listening on ::1: ${e.code})`));
+  s.listen(0, "::1", () => s.close(() => resolve(false)));
+});
+
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 /** Runs the command with a home and a state folder of its own. `done` resolves with { code, out, err } on exit. */
@@ -341,11 +348,7 @@ test("an address that is not an address is a usage error that says so, not 'some
   }
 });
 
-test("--host :: (IPv6 wildcard) starts, answers on [::1], and prints no wildcard URL", async (t) => {
-  const probe = net.createServer();
-  const v6 = await new Promise((res) => { probe.once("error", () => res(false)); probe.listen(0, "::1", () => res(true)); });
-  await new Promise((r) => probe.close(r));
-  if (!v6) return t.skip("no IPv6 loopback");
+test("--host :: (IPv6 wildcard) starts, answers on [::1], and prints no wildcard URL", { skip: noIPv6 }, async (t) => {
   const dir = tempDir(t);
   const port = await freePort();
   const r = run(t, dir, ["--host", "::", "--no-auth", "--port", String(port)]);
@@ -419,19 +422,21 @@ test("--host with an address that is not this machine's fails and says so, not '
 
 test("every spelling of the wildcard starts, and no wildcard is printed as a URL", async (t) => {
   for (const spelling of ["0.0.0.0", "::", "::0", "0:0:0:0:0:0:0:0", "[::]", "[::0]"]) {
-    const dir = tempDir(t);
-    const port = await freePort();
-    const r = run(t, dir, ["--host", spelling, "--no-auth", "--port", String(port)]);
-    await waitFor(() => r.code !== undefined || r.out.includes("http://"), { timeoutMs: 8000 });
-    assert.equal(r.code, undefined, `--host ${spelling}: ${r.out}${r.err}`);
-    const lan = realLanIp();
-    await waitFor(() => /anyone/i.test(r.err) && (!lan || r.out.includes(lan)), { timeoutMs: 5000 }).catch(() => {});
-    const hosts = urlHosts(r.out + r.err);
-    assert.ok(hosts.length > 0, `it prints a URL: ${r.out}`);
-    assert.deepEqual(hosts.filter(isWildcard), [], `--host ${spelling} prints no wildcard URL, in any spelling: ${r.out}`);
-    assert.doesNotMatch(r.out + r.err, /\[::0|\[0:0/, `nor an uncanonical one: ${r.out}`);
-    r.child.kill("SIGKILL");
-    await r.done;
+    await t.test(`--host ${spelling}`, { skip: spelling.includes(":") && noIPv6 }, async (t) => {
+      const dir = tempDir(t);
+      const port = await freePort();
+      const r = run(t, dir, ["--host", spelling, "--no-auth", "--port", String(port)]);
+      await waitFor(() => r.code !== undefined || r.out.includes("http://"), { timeoutMs: 8000 });
+      assert.equal(r.code, undefined, `--host ${spelling}: ${r.out}${r.err}`);
+      const lan = realLanIp();
+      await waitFor(() => /anyone/i.test(r.err) && (!lan || r.out.includes(lan)), { timeoutMs: 5000 }).catch(() => {});
+      const hosts = urlHosts(r.out + r.err);
+      assert.ok(hosts.length > 0, `it prints a URL: ${r.out}`);
+      assert.deepEqual(hosts.filter(isWildcard), [], `--host ${spelling} prints no wildcard URL, in any spelling: ${r.out}`);
+      assert.doesNotMatch(r.out + r.err, /\[::0|\[0:0/, `nor an uncanonical one: ${r.out}`);
+      r.child.kill("SIGKILL");
+      await r.done;
+    });
   }
 });
 

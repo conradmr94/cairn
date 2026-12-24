@@ -138,6 +138,8 @@
  * @property {{ costUsd: number, turns: number } | null} usage
  *           The SDK's cost estimate so far (cumulative; restarts at /clear) and the model turns it covers. null until a turn ends.
  * @property {{ plan: string } | null} account   The plan name (the account's subscription type) and nothing else about the account.
+ * @property {{ name: string, words: string, differs: string | null, perUse: boolean } | null} connection   What the session runs on: the name of
+ *           the connection it was started with, what Claude Code reports, in words, a sentence when the two differ, and whether it is billed by use.
  * @property {{ text: string } | null} limits    A rate-limit status that is not the normal one, in plain text; null otherwise.
  * @property {true} [watching]            Only on a past session Undivided is watching: another program runs it, Undivided only reads it,
  *           and nothing can be sent to it from here.
@@ -182,6 +184,7 @@ export function initialState(info = {}) {
     context: null,
     usage: null,
     account: null,
+    connection: null,
     limits: null,
   };
 }
@@ -568,6 +571,11 @@ function apply(state, e) {
       if (!Number.isFinite(e.used)) return state;
       const context = { used: e.used, max: Number.isFinite(e.max) ? e.max : null, ...(Number.isFinite(e.percent) ? { percent: e.percent } : {}) };
       return { ...state, context };
+    }
+
+    case "connection": {
+      if (typeof e.name !== "string" || typeof e.words !== "string") return state;
+      return { ...state, connection: { name: e.name, words: e.words, differs: typeof e.differs === "string" && e.differs ? e.differs : null, perUse: e.perUse === true } };
     }
 
     case "limits":

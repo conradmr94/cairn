@@ -349,7 +349,7 @@ test("commands come from the SDK: a slash command shows as what was typed, with 
   t.after(() => session.close());
   const w = watch(session);
 
-  const kinds = (events, deltas = true) => events.map((e) => e.kind).filter((k) => k !== "session" && (deltas || k !== "text_delta")); // a model turn streams deltas; a local command's output does not
+  const kinds = (events, deltas = true) => events.map((e) => e.kind).filter((k) => k !== "session" && k !== "connection" && (deltas || k !== "text_delta")); // a model turn streams deltas; a local command's output does not
   const run = async (text) => {
     const from = w.events.length;
     session.send(text);
@@ -747,7 +747,7 @@ test("a dropped file: the one in the session's folder is named, anything else is
   assert.ok(copy.path.startsWith(dropsRoot(home) + path.sep));
   assert.equal(path.basename(copy.path), "notes.md");
   assert.equal(fs.readFileSync(copy.path, "utf8"), "different words");
-  assert.equal(fs.statSync(copy.path).mode & 0o077, 0, "only the user can read it");
+  if (process.platform !== "win32") assert.equal(fs.statSync(copy.path).mode & 0o077, 0, "only the user can read it");
 
   // The name is a name only.
   const sly = await placeDrop(cwd, "../../etc/passwd", Buffer.from("x"), { home });

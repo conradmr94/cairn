@@ -47,9 +47,12 @@ function exists(file) {
 export function movePassword({ from = oldAuthPath(), to = authPath(), keepOld = false } = {}) {
   let tmp = null;
   try {
+    if (!exists(from)) {
+      try { clearMoving(to); } catch { /* the new folder cannot be used: whoever needs it says so */ }
+      return { moved: false, problem: null };
+    }
     clearMoving(to);
     if (exists(to)) return { moved: false, problem: keepOld ? null : dropOldPassword({ from, to }) };
-    if (!exists(from)) return { moved: false, problem: null };
     if (!fs.statSync(from).isFile()) throw new Error("it is not a file");
     const record = fs.readFileSync(from);
     if (!recordFrom(record.toString("utf8"))) return { moved: false, problem: `the older version's password file ${from} does not hold a password that Undivided can read, so none was brought over` };

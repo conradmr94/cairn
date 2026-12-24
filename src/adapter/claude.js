@@ -2,20 +2,23 @@
 // messages into SessionEvents (via claude-map.js) and Undivided's commands into SDK calls.
 // Claude Code stays the thing doing the work; this runs no agent loop, tools or prompts of its own.
 //
-//   const adapter = createAdapter({ query?, env?, pathToClaudeCodeExecutable?, capabilitiesRetryMs? });
-//   adapter.capabilities() -> Promise<{ modes: string[], models: { id, label, efforts }[], commands: { name, description, argumentHint? }[] }>
+//   const adapter = createAdapter({ query?, env?, connections?, pathToClaudeCodeExecutable?, capabilitiesRetryMs? });
+//        `connections` is the store of src/connections.js; without one, every session runs on the Claude login.
+//   adapter.capabilities({ connection? }?) -> Promise<{ modes: string[], models: { id, label, efforts }[], commands: { name, description, argumentHint? }[] }>
 //        `commands` is the SDK's supportedCommands(), less the commands that stay in the Claude Code CLI (commands.js).
 //   adapter.commandsIn(cwd) -> Promise<{ name, description, argumentHint? }[]>   what `/` offers in a session started in that folder, before any
 //        session exists (the new-session window): see "A folder's commands" below. Never throws; with no folder, or when Claude Code cannot
 //        say, it is capabilities().commands.
-//   adapter.open({ cwd, resume?, mode?, model?, effort? }) -> Session
+//   adapter.open({ cwd, resume?, mode?, model?, effort?, connection? }) -> Session
+//        `connection` is the name of one (default: the one in use). It is fixed for the session. Throws ConnectionRefused, in words, when
+//        it cannot be used.
 //   adapter.inspect({ cwd }) -> Promise<{ ... }>   Claude-only: what is in effect, before any prompt
 //   adapter.listSessions({ limit?, offset? }?) -> Promise<[{ sessionId, cwd, title, updatedAt, startedIn }]>   past sessions of
 //        every project, newest first: all of them (paged for, up to MAX_PAST), or the `limit` from `offset`
 //   adapter.history(sessionId) -> Promise<SessionEvent[]>   a past session, as the events the live mapper would have sent
 //   adapter.renameSession(sessionId, title) -> Promise<string>   a session that is not live: the SDK's static function; the title as stored
 //   adapter.forkPoint(sessionId, promptId) -> Promise<{ messageId }>   the message just before that prompt (the SDK's cut is inclusive)
-//   adapter.checkOptions({ mode? })   throws what open() would throw for them (nothing is opened)
+//   adapter.checkOptions({ mode?, connection? })   throws what open() would throw for them (nothing is opened)
 //   adapter.heldElsewhere([{ sessionId, updatedAt? }]) -> Promise<Map<sessionId, { held: true | false | null, status? }>>   whether another
 //        process has the session open (E3, below)
 //   adapter.forkSession(sessionId, { upToMessageId?, title? }) -> Promise<{ sessionId }>   a new session; the original is untouched
@@ -30,7 +33,7 @@
 // A folder's commands: capabilities() asks with no settings sources, so its `commands` are the built-in ones only; the skills, the custom
 // commands and the plugins a folder brings are known to a session started there (Session.commands()). commandsIn(cwd) asks for the same
 // before there is a session: a query started as a session in `cwd` is (the same options as open()'s for the folder, the default settings
-// sources, the same environment and executable; `persistSession: false`), sent no prompt, asked supportedCommands() and closed. The list is
+// sources, the same environment and executable; `persistSession: false`, no hooks and no MCP servers), sent no prompt, asked supportedCommands() and closed. The list is
 // offeredCommands() of it, less what the SDK says is terminal-only (its initialization result), as Session.commands() gives it. Each
 // query starts a Claude Code process, so: one query at a time per folder, whatever the number of callers; a list is kept `commandsTtlMs`
 // (5 minutes), a failure `commandsRetryMs` (10 s); at most `commandsMax` (8) folders are kept, the oldest dropped first.
@@ -100,8 +103,12 @@
 //   the tools or the permissions is set. The list the agent keeps reaches the state through claude-map.js.
 // - Status: at the end of each turn (never on a timer) getContextUsage({ detail: "summary" }) is asked once and its
 //   totalTokens, maxTokens and percentage are carried as a `context` event; a failure leaves what was known. When a query
-//   starts, accountInfo() is asked once and only its subscriptionType (the plan name) is carried; the account's email and
-//   organisation are never read into anything.
+//   starts, and once more after its first turn, accountInfo() is asked: its subscriptionType (the plan name) is carried, and a `connection` event
+//   { name, words, differs, perUse } says in words what the session runs on (describeReport of src/connections.js). The account's
+//   email and organisation are never read into anything.
+// - Connections: Claude Code's environment and the settings pinned above every settings file come from src/connections.js, which says
+//   what that holds against and what not. The settings go over stdin (`settingsDelivery`), never as an argument of the process.
+//   They are worked out again for each Claude Code process. Every saved key is taken out of every event before it leaves this adapter.
 // - /compact and /clear go through send() as the slash commands they are. /compact keeps the session id and is marked;
 //   /clear starts a new session id, which the mapper announces, and the next query resumes that one.
 // - Never a bypass mode (N4): `bypassPermissions` is refused in open() and setMode(), and
@@ -134,11 +141,12 @@ import { assertSessionId, isSessionId } from "./session-id.js";
 import { checkImages, describeImages, imageBlocks } from "./images.js";
 import { checkCommand, cliOnlyNames, offeredCommands, slashName, terminalCommandsOf } from "./commands.js";
 import { ActRefused, checkTitle, rewindAnswer } from "./acts.js";
+import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, pinnedSettings, readUserSettings, redact } from "../connections.js";
 
 // Every mode Claude Code has but the bypass one (N4): `auto` lets its classifier decide and still asks when unsure; `dontAsk` denies
 // what is not already allowed.
 const MODES = ["default", "acceptEdits", "plan", "auto", "dontAsk"];
-export const STRIPPED_ENV = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"];
+const LOGIN_ONLY = { name: "Claude login", kind: "login" };
 const TASK_TOOLS = ["TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]; // the agent's own task list; see "How a session is run"
 const PROMPT_KIND = { AskUserQuestion: "question", ExitPlanMode: "plan" };
 
@@ -188,7 +196,7 @@ function pidAlive(pid) {
   }
 }
 
-export function createAdapter({ query, sessions, env = process.env, pathToClaudeCodeExecutable, capabilitiesRetryMs = 30_000, commandsTtlMs = 5 * 60_000, commandsRetryMs = 10_000, commandsMax = 8, registryDir, now = Date.now, isAlive = pidAlive, heldWindowMs = HELD_WINDOW_MS } = {}) {
+export function createAdapter({ query, sessions, env = process.env, connections = null, pathToClaudeCodeExecutable, capabilitiesRetryMs = 30_000, commandsTtlMs = 5 * 60_000, commandsRetryMs = 10_000, commandsMax = 8, registryDir, now = Date.now, isAlive = pidAlive, heldWindowMs = HELD_WINDOW_MS } = {}) {
   let sdk = null;
   const loadSdk = () => (sdk ??= import("@anthropic-ai/claude-agent-sdk"));
   const getQuery = async () => query ?? (await loadSdk()).query;
@@ -265,23 +273,32 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
     return { known: complete && (names.length === 0 || recognised > 0), byId };
   }
 
-  function childEnv() {
-    const out = { ...env };
-    for (const k of STRIPPED_ENV) delete out[k];
-    return out;
+  /**
+   * What a query on a connection starts with: { connection, user, env, options }. `options` are the environment and the pinned settings.
+   * Throws ConnectionRefused when the connection cannot be used, or when a credential would go where it does not belong.
+   */
+  const connect = (name) => connectTo(connections ? connections.resolve(name) : LOGIN_ONLY);
+
+  /** The same for a connection that is already known, on the person's settings as they are now. */
+  function connectTo(connection) {
+    const user = readUserSettings(env);
+    const no = connectionRefusal(env, connection, user);
+    if (no) throw new ConnectionRefused(no, "login");
+    const child = childEnv(env, connection, { variables: connections?.variables() ?? [], user });
+    return { connection, user, env: child, options: { env: child, settings: pinnedSettings(env, connection, user), settingsDelivery: "initialize" } };
   }
 
-  // One query at a time answers every caller; a success is kept, a failure is kept for a short time
+  // One query at a time answers every caller of a connection; a success is kept, a failure is kept for a short time
   // (a page can ask for this at will, and each fresh query starts a Claude Code process).
-  let capsCache = null; // { value, until } (until: Infinity for a success)
-  let capsInFlight = null;
+  const caps = new Map(); // the connection's name -> { of, cache: { value, until } | null, asking: Promise | null } (until: Infinity for a success)
+  const CAPS_MAX = 20;
 
-  async function askCapabilities() {
+  async function askCapabilities(connected) {
     try {
       const fn = await getQuery();
       const input = createChannel();
       // Isolation (no settings sources, nothing saved): this only asks the SDK what it supports.
-      const q = fn({ prompt: input, options: { env: childEnv(), settingSources: [], persistSession: false, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
+      const q = fn({ prompt: input, options: { env: connected.env, settingSources: [], persistSession: false, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
       try {
         const list = await q.supportedModels();
         const models = list.map((m) => ({ id: m.value, label: m.displayName ?? m.value, efforts: m.supportedEffortLevels ?? [] }));
@@ -300,8 +317,8 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
   // The options a session's query starts with, as far as they are about the folder and not about a turn: the folder, the system
   // prompt, the task tools, the environment and the executable. The settings sources are left to the SDK's default (the user's and
   // the project's), which is what makes a project's own skills and commands known. open() adds what is for a turn to these.
-  function startOptions(cwd) {
-    const o = { cwd, systemPrompt: { type: "preset", preset: "claude_code" }, allowedTools: [...TASK_TOOLS], env: childEnv() };
+  function startOptions(cwd, connected) {
+    const o = { cwd, systemPrompt: { type: "preset", preset: "claude_code" }, allowedTools: [...TASK_TOOLS], ...connected.options };
     if (pathToClaudeCodeExecutable) o.pathToClaudeCodeExecutable = pathToClaudeCodeExecutable;
     return o;
   }
@@ -311,9 +328,12 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
   const folderInFlight = new Map(); // cwd -> Promise<{ value, until }>
 
   async function askFolder(cwd) {
+    const connected = connect();
     const fn = await getQuery();
     const input = createChannel(); // nothing is ever sent to it: no prompt, so no model is asked and nothing is saved
-    const q = fn({ prompt: input, options: { ...startOptions(cwd), persistSession: false } });
+    // Nobody has started a session in this folder: its hooks are not run and its MCP servers are not connected to, only its commands are read.
+    const settings = { ...connected.options.settings, disableAllHooks: true };
+    const q = fn({ prompt: input, options: { ...startOptions(cwd, connected), settings, strictMcpConfig: true, persistSession: false } });
     try {
       if (typeof q.supportedCommands !== "function") throw new Error("Claude Code did not answer");
       const rows = await q.supportedCommands();
@@ -350,12 +370,26 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
     return newestFirst(list);
   }
 
-  async function capabilities() {
-    if (capsCache && capsCache.until > Date.now()) return capsCache.value;
-    capsInFlight ??= askCapabilities()
-      .then((r) => (capsCache = r))
-      .finally(() => (capsInFlight = null));
-    return (await capsInFlight).value;
+  async function capabilities({ connection } = {}) {
+    let connected;
+    try {
+      connected = connect(connection);
+    } catch (e) {
+      if (!(e instanceof ConnectionRefused)) throw e;
+      return { modes: [...MODES], models: [], commands: [] }; // a session on it is refused in words; there is nothing to ask here
+    }
+    const of = JSON.stringify(connected.connection); // the same name with another key or address is another connection
+    let entry = caps.get(connected.connection.name);
+    if (entry?.of !== of) {
+      entry = { of, cache: null, asking: null };
+      caps.set(connected.connection.name, entry);
+      while (caps.size > CAPS_MAX) caps.delete(caps.keys().next().value);
+    }
+    if (entry.cache && entry.cache.until > Date.now()) return entry.cache.value;
+    entry.asking ??= askCapabilities(connected)
+      .then((r) => (entry.cache = r))
+      .finally(() => (entry.asking = null));
+    return (await entry.asking).value;
   }
 
   return {
@@ -414,7 +448,7 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
       const mod = query ? null : await loadSdk();
       const fn = query ?? mod.query;
       const input = createChannel();
-      const q = fn({ prompt: input, options: { cwd, env: childEnv(), systemPrompt: { type: "preset", preset: "claude_code" }, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
+      const q = fn({ prompt: input, options: { cwd, ...connect().options, systemPrompt: { type: "preset", preset: "claude_code" }, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
       try {
         const init = await q.initializationResult();
         const account = (await q.accountInfo?.()) ?? init.account ?? {};
@@ -450,7 +484,8 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
     /** One past session as SessionEvents (what the live mapper would have sent for it). Reads only. */
     async history(sessionId) {
       assertSessionId(sessionId);
-      return historyEvents({ sessionId, sdk: await getReaders() });
+      const list = await historyEvents({ sessionId, sdk: await getReaders() });
+      return connections ? connections.redact(list) : list;
     },
 
     /**
@@ -501,8 +536,9 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
     },
 
     /** Throws what open() would throw for these options (a mode Undivided does not allow), without opening anything. */
-    checkOptions({ mode } = {}) {
+    checkOptions({ mode, connection } = {}) {
       if (mode != null) checkMode(mode);
+      connect(connection);
     },
 
     open(opts = {}) {
@@ -510,8 +546,12 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
       if (!cwd) throw new Error("open() needs a cwd");
       if (resume !== null) assertSessionId(resume);
       if (opts.mode != null) checkMode(opts.mode); // no mode given: the user's own default applies
+      let connected = connect(opts.connection); // the session keeps this connection, whatever is chosen, changed or removed later; see ensure() for the rest
+      const secrets = [connected.connection.key];
+      const without = (e) => redact(connections ? connections.redact(e) : e, secrets);
 
-      const events = createChannel();
+      const channel = createChannel();
+      const events = { push: (e) => channel.push(without(e)), end: () => channel.end() };
       const initialId = resume ?? randomUUID();
       const mapper = createMapper({ sessionId: initialId, cwd, tasks: opts.tasks });
       mapper.state.mode = opts.mode ?? null;
@@ -527,6 +567,8 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
       let queueSeq = 0;
       let sendSeq = 0;
       const pending = new Map(); // requestId -> { input, resolve }
+      let saidPlan = null; // the plan and the connection's words, as last said
+      let saidReport = null;
       let cur = null; // { input, q, ready }: the running SDK query, if any
       let rowsSeen = []; // the SDK's last list of commands, for the aliases of the blocked ones
       let terminalOnly = []; // what the SDK's init says is terminal-only (`terminal_slash_commands`)
@@ -534,10 +576,11 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
       let blocked = cliOnlyNames(); // the names that stay in the CLI: the list, the aliases the SDK reported, and its terminal-only commands
 
       push(mapper.note({}));
+      if (connections) push([mapper.event("connection", describeChosen(connected.connection))]);
 
       function buildOptions() {
         const o = {
-          ...startOptions(cwd),
+          ...startOptions(cwd, connected),
           includePartialMessages: true,
           extraArgs: { "replay-user-messages": null },
           canUseTool,
@@ -628,7 +671,11 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
           }
         }
         events.push(e);
-        if (e.kind === "turn_end" && c) refreshContext(c);
+        if (e.kind === "turn_end" && c) {
+          refreshContext(c);
+          if (!c.asked) learnAccount(c); // once more: the first answer can come before a helper of the person's settings gave its key
+          c.asked = true;
+        }
       }
 
       /** How full the context is, as the SDK says, after a turn: asked once per turn, never on a timer. A failure keeps what was known. */
@@ -641,13 +688,18 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
         } catch { /* the numbers are not available now; the last ones stay */ }
       }
 
-      /** The plan name, once per query: the account's subscription type and nothing else of what accountInfo() says. */
-      async function learnPlan(c) {
+      /** What the session runs on, as Claude Code reports it, in words, and the plan's name. Said again only when it is not what was said last. */
+      async function learnAccount(c) {
         try {
           const info = await c.q?.accountInfo?.();
-          const plan = typeof info?.subscriptionType === "string" && info.subscriptionType ? info.subscriptionType : null;
-          if (plan && !closed) push(mapper.note({ plan }));
-        } catch { /* no plan name: none is shown */ }
+          if (!info || closed) return;
+          const plan = typeof info.subscriptionType === "string" && info.subscriptionType ? info.subscriptionType : null;
+          const report = { name: connected.connection.name, ...describeReport(connected.connection, info, connected.user) };
+          if (plan && plan !== saidPlan) push(mapper.note({ plan: (saidPlan = plan) }));
+          const text = JSON.stringify(report);
+          if (text !== saidReport) push([mapper.event("connection", report)]);
+          saidReport = text;
+        } catch { /* it cannot say now: what was said stays */ }
       }
 
       /** Messages that were queued and will not be read: say so, so nothing stays queued for ever. */
@@ -692,9 +744,12 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
         cur = c;
         c.ready = (async () => {
           const fn = await getQuery();
+          // The person's settings may have changed since the session was opened, or since its last process ended: what is pinned above them, and
+          // whether the session may run at all, is worked out again for each process.
+          connected = connectTo(connected.connection);
           c.q = fn({ prompt: c.input, options: buildOptions() });
           pump(c);
-          learnPlan(c);
+          learnAccount(c);
           return c.q;
         })().catch((err) => {
           endRun(c, err);
@@ -704,7 +759,7 @@ export function createAdapter({ query, sessions, env = process.env, pathToClaude
       }
 
       return {
-        events,
+        events: channel,
         get sessionId() {
           return mapper.state.sessionId;
         },

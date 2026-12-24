@@ -117,6 +117,23 @@ export function markerWords(item) {
   };
 }
 
+// ---- what the session runs on ------------------------------------------------------------------------------------------
+
+/**
+ * What the session runs on, as Claude Code reported it (the server's words, src/connections.js): { words, differs, cost }, or null when
+ * it is not known (a past session does not say). `differs` is the warning when that is not what was chosen. `cost` is only for a
+ * connection billed by use: under a subscription a cost at list prices says little.
+ */
+export function runsOn(state) {
+  const c = state?.connection;
+  if (typeof c?.words !== "string" || !c.words) return null;
+  const usd = state.usage?.costUsd;
+  const cost = !c.perUse ? null
+    : Number.isFinite(usd) ? `About $${usd > 0 && usd < 0.01 ? "0.01" : usd.toFixed(2)} so far. This is an estimate: Claude Code counts it at Anthropic's prices.`
+      : "An estimate of the cost shows here after the first turn.";
+  return { words: shownLine(c.words), differs: typeof c.differs === "string" && c.differs ? shownLine(c.differs) : null, cost };
+}
+
 // ---- F27: plan, rate limits -------------------------------------------------------------------------------------------
 
 /** The plan's name, and nothing else about the account. */

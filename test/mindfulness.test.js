@@ -19,6 +19,8 @@ import vm from "node:vm";
 import { loadPage, FakeElement } from "./fake-dom.js";
 import { initialState } from "../src/session/state.js";
 import { createAdapter } from "../src/adapter/fake.js";
+import { createConnections } from "../src/connections.js";
+import { tempRoot } from "./helpers.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const THEME = path.join(ROOT, "web", "mindfulness");
@@ -49,8 +51,9 @@ const item = (id, type, text) => ({ id, type, agentId: null, text, promptId: typ
 /**
  * The page and the stand-in server around it. `sessions` and `past` are what the server's lists say, and can be changed;
  * `states` is the state each session's stream sends (by live id or past id). Everything POSTed is recorded.
+ * `connections` is a real store of connections (src/connections.js); the stand-in answers its routes from it as the server does.
  */
-async function mindful(t, { search = "", sessions = [], past = [], states = {}, reduceMotion = false, storage = null } = {}) {
+async function mindful(t, { search = "", sessions = [], past = [], states = {}, reduceMotion = false, storage = null, connections = null, canChange = true, fakeAgent = false } = {}) {
   t.mock.timers.reset();
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: T0 });
   const html = fs.readFileSync(path.join(THEME, "index.html"), "utf8");
@@ -60,6 +63,11 @@ async function mindful(t, { search = "", sessions = [], past = [], states = {}, 
   meta.setAttribute("name", "undivided-token");
   meta.setAttribute("content", TOKEN);
   doc.head.append(meta);
+  if (fakeAgent) {
+    const mark = doc.createElement("meta");
+    mark.setAttribute("name", "undivided-fake");
+    doc.head.append(mark);
+  }
   page.install();
   page.setNarrow(false);
   if (reduceMotion) {
@@ -70,7 +78,7 @@ async function mindful(t, { search = "", sessions = [], past = [], states = {}, 
     });
   }
 
-  const fake = createAdapter();
+  const fake = createAdapter({ connections });
   const caps = await fake.capabilities();
   const posts = [];
   const commandAsks = []; // the folders GET /api/commands was asked about
@@ -82,9 +90,22 @@ async function mindful(t, { search = "", sessions = [], past = [], states = {}, 
   const fetchFn = async (url, init = {}) => {
     const u = String(url);
     if (init.method === "POST") {
-      posts.push({ url: u, body: init.body === undefined ? null : JSON.parse(init.body) });
-      return json(200, {});
+      const body = init.body === undefined ? null : JSON.parse(init.body);
+      posts.push({ url: u, body });
+      const act = connections && /^\/api\/connections(?:\/(use|remove))?$/.exec(u);
+      if (act) {
+        try {
+          return json(200, { ...(await (act[1] ? connections[act[1]](body.name) : connections.add(body))), canChange });
+        } catch (e) {
+          return json(400, { error: e.message, reason: e.code });
+        }
+      }
+      return json(200, answers.post?.(u, body) ?? {});
     }
+    if (connections && u === "/api/connections") return json(200, { ...connections.list(), canChange });
+    const capsOf = /^\/api\/capabilities\?connection=(.*)$/.exec(u);
+    if (capsOf) return json(200, await fake.capabilities({ connection: decodeURIComponent(capsOf[1]) }));
+    if (u.startsWith("/api/ready") && answers.ready) return json(200, answers.ready(u));
     if (u === "/api/sessions") return json(200, lists.sessions);
     const pastOne = /^\/api\/past\/([^/?]+)/.exec(u);
     if (pastOne) return json(200, stateFor(decodeURIComponent(pastOne[1])));
@@ -1141,4 +1162,528 @@ test("the new-session window: another folder is another list, a typed path is lo
   select.dispatchEvent({ type: "change", bubbles: true });
   await w.clock(600);
   assert.equal(w.commandAsks.length, asks + 1, "no folder: nothing asked");
+});
+
+// ---- connections: what sessions run on -------------------------------------------------------------------------------------------
+
+const MADE_UP = "made-up-key-0123456789";
+const storeOf = (t, env = {}) => createConnections({ file: path.join(tempRoot(t), "own", "connections.json"), env });
+const words = (w, id) => w.$(id).textContent;
+const pick = (w, id, value) => {
+  w.$(id).value = value;
+  w.$(id).dispatchEvent({ type: "change", bubbles: true });
+};
+const buttonIn = (node, text) => node.querySelectorAll("button").find((b) => b.textContent === text) ?? null;
+/** Waits for a store that writes a real file (the page's clock is a stand-in, the disk is not). */
+async function until(ok) {
+  for (let i = 0; i < 400 && !ok(); i++) await settle();
+  assert.ok(ok(), String(ok));
+}
+async function save(w) {
+  w.$("conns-form").dispatchEvent({ type: "submit", bubbles: true });
+  await settle();
+}
+
+test("the connections: from the settings, one is added, chosen, and removed after a second press, by keyboard focus all the way", async (t) => {
+  const store = storeOf(t);
+  const w = await mindful(t, { connections: store });
+  w.$("ov-menu").click();
+  w.$("open-connections").click();
+  await settle();
+  assert.equal(w.$("ov-foot").hidden, true, "the settings close");
+  assert.equal(w.$("conns").hidden, false);
+  assert.equal(w.doc.activeElement, w.$("conns-title"));
+  assert.match(words(w, "conns-list"), /Claude login.*New sessions use this/);
+
+  w.$("conns-add").click();
+  assert.equal(w.doc.activeElement, w.$("conns-kind"));
+  assert.equal(w.$("conns-key").type, "password", "what is typed does not show");
+  pick(w, "conns-kind", "openrouter");
+  w.$("conns-key").value = MADE_UP;
+  assert.equal(w.$("conns-use").checked, true, "one that is added is meant to be used");
+  w.$("conns-use").checked = false;
+  await save(w);
+  await until(() => w.$("conns-list").children.length === 2);
+  assert.deepEqual([w.$("conns-key").value, w.$("conns-form").hidden], ["", true], "the key does not stay on the page");
+  assert.match(words(w, "conns-say"), /do not use it until you choose it/);
+  assert.equal(store.list().inUse, "Claude login");
+
+  buttonIn(w.$("conns-list").children[1], "Use for new sessions").click();
+  await until(() => /now use OpenRouter/.test(words(w, "conns-say")));
+  assert.equal(store.list().inUse, "OpenRouter");
+  assert.equal(w.doc.activeElement, w.$("conns-title"), "the button pressed is gone, and the cursor is still on the page");
+
+  buttonIn(w.$("conns-list"), "Remove").click();
+  assert.equal(w.doc.activeElement.textContent, "Keep it", "it asks, with the cursor on the answer that changes nothing");
+  assert.equal(store.list().connections.length, 2);
+  assert.match(words(w, "conns-list"), /New sessions will then use Claude login\./, "it is the one in use: what follows is said first");
+  await w.press("Escape");
+  assert.equal(w.$("conns").hidden, false, "Esc keeps it, and the page stays");
+  assert.equal(w.doc.activeElement?.getAttribute("aria-label"), "Remove: OpenRouter (asks first)");
+  buttonIn(w.$("conns-list"), "Remove").click();
+  buttonIn(w.$("conns-list"), "Yes, remove it").click();
+  await until(() => w.$("conns-list").children.length === 1);
+  assert.equal(words(w, "conns-say"), "OpenRouter was removed. New sessions now use Claude login.");
+  assert.equal(store.list().inUse, "Claude login");
+  assert.ok(!w.doc.body.textContent.includes(MADE_UP));
+
+  await w.press("Escape");
+  assert.equal(w.$("conns").hidden, true);
+  assert.equal(w.doc.activeElement, w.$("ov-menu"), "Esc goes back to where it was opened from");
+});
+
+test("the connections: a key from the shell is offered and saved only on Save, and plain http has to be accepted", async (t) => {
+  const store = storeOf(t, { OPENROUTER_API_KEY: MADE_UP });
+  const w = await mindful(t, { connections: store });
+  w.$("open-connections").click();
+  await settle();
+  assert.match(words(w, "conns-offers"), /OPENROUTER_API_KEY.*not used/);
+  buttonIn(w.$("conns-offers"), "Add it").click();
+  assert.deepEqual([w.$("conns-kind").value, w.$("conns-variable").value, w.$("conns-form").hidden], ["openrouter", "OPENROUTER_API_KEY", false]);
+  assert.equal(w.posts.length, 0, "nothing is sent by that press");
+  await save(w);
+  await until(() => w.$("conns-list").children.length === 2);
+  assert.equal(w.posts[0].body.keyFrom, "OPENROUTER_API_KEY");
+  assert.equal(w.posts[0].body.key, undefined);
+
+  w.$("conns-add").click();
+  pick(w, "conns-kind", "gateway");
+  w.$("conns-address").value = "http://192.168.1.9:4000";
+  w.$("conns-key").value = MADE_UP;
+  await save(w);
+  await until(() => words(w, "conns-form-problem"));
+  assert.match(words(w, "conns-form-problem"), /http, not https/);
+  assert.equal(w.doc.activeElement, w.$("conns-plain"), "the cursor is on what has to be accepted");
+  assert.equal(w.$("conns-plain").getAttribute("aria-describedby"), "conns-form-problem", "and why is read with it");
+  const parts = [...w.$("conns-form").children];
+  assert.ok(parts.indexOf(w.$("conns-form-problem")) < parts.findIndex((n) => n.contains(w.$("conns-plain"))), "the reason comes first");
+  w.$("conns-plain").checked = true;
+  await save(w);
+  await until(() => w.$("conns-list").children.length === 3);
+  assert.match(words(w, "conns-list"), /Not encrypted/);
+  // The key's box is empty again however the page is left.
+  w.$("conns-add").click();
+  w.$("conns-key").value = MADE_UP;
+  await w.press("Escape");
+  assert.equal(w.$("conns-key").value, "");
+});
+
+test("the connections: over the network they can be chosen, and not added or removed", async (t) => {
+  const store = storeOf(t, { OPENROUTER_API_KEY: MADE_UP });
+  await store.add({ kind: "anthropic", key: MADE_UP });
+  const w = await mindful(t, { connections: store, canChange: false });
+  w.$("open-connections").click();
+  await settle();
+  assert.deepEqual([w.$("conns-add").hidden, w.$("conns-form").hidden, w.$("conns-offers").hidden], [true, true, true]);
+  assert.equal(buttonIn(w.$("conns-list"), "Remove"), null);
+  assert.match(words(w, "conns"), /on the computer Undivided runs on, with: undivided connect/);
+  buttonIn(w.$("conns-list").children[1], "Use for new sessions").click();
+  await until(() => store.list().inUse === "Anthropic API key");
+});
+
+test("the new-session window: the connection is chosen, its models are listed, one can be typed, and the connections are a step away", async (t) => {
+  const store = storeOf(t);
+  await store.add({ kind: "gateway", address: "https://g.example", key: MADE_UP, use: true });
+  const w = await mindful(t, { connections: store, sessions: [live("LA", "/work/alpha")] });
+  await w.clock(2500);
+  w.$("new-session").click();
+  await settle();
+  const models = () => w.$("fresh-model").children.map((o) => o.textContent);
+  assert.equal(w.$("fresh-runs").value, "g.example", "the one in use is chosen");
+  assert.match(words(w, "fresh-runs-say"), /Billed by use/);
+  const through = models();
+  assert.ok(!through.some((m) => /Opus/.test(m)));
+  pick(w, "fresh-runs", "Claude login");
+  await settle();
+  assert.ok(models().some((m) => /Opus/.test(m)), "another connection, another list");
+  pick(w, "fresh-runs", "g.example");
+  await settle();
+  assert.deepEqual(models(), through);
+
+  w.$("fresh-text").value = "a first message";
+  w.$("fresh-connections").click();
+  await settle();
+  assert.deepEqual([w.$("fresh").hidden, w.$("conns").hidden], [true, false]);
+  await w.press("Escape");
+  assert.deepEqual([w.$("fresh").hidden, w.$("conns").hidden, w.$("fresh-text").value, w.$("fresh-runs").value], [false, true, "a first message", "g.example"], "back in the window as it was");
+  assert.equal(w.doc.activeElement, w.$("fresh-connections"));
+
+  pick(w, "fresh-model", "another model");
+  assert.equal(w.doc.activeElement, w.$("fresh-model-id"));
+  assert.match(words(w, "fresh"), /Claude Code does not support models other than Claude through a gateway/);
+  const start = async () => {
+    w.$("fresh").querySelector("form").dispatchEvent({ type: "submit", bubbles: true });
+    await settle();
+  };
+  await start();
+  assert.ok(!w.posts.some((p) => p.url === "/api/sessions"), "no id: nothing starts");
+  w.$("fresh-model-id").value = " maker/some-model ";
+  await start();
+  const made = w.posts.find((p) => p.url === "/api/sessions").body;
+  assert.deepEqual([made.connection, made.model], ["g.example", "maker/some-model"]);
+});
+
+test("a session says in its controls what it runs on and what it cost, and warns over the message box when that is not what was chosen", async (t) => {
+  const store = storeOf(t);
+  await store.add({ kind: "gateway", address: "https://g.example", key: MADE_UP });
+  const base = { ...initialState({ id: "LA", cwd: "/work/alpha", mode: "default", model: "haiku" }), phase: "finished" };
+  const good = { ...base, connection: { name: "g.example", words: "Running through OpenRouter with your key, billed by use.", differs: null, perUse: true } };
+  const w = await mindful(t, { connections: store, search: "?s=LA", sessions: [live("LA", "/work/alpha")], states: { LA: good } });
+  await w.clock(200);
+  assert.equal(words(w, "runs-words"), "Running through OpenRouter with your key, billed by use.");
+  assert.match(words(w, "runs-cost"), /after the first turn/);
+  assert.equal(w.$("runs-warn").hidden, true);
+  assert.ok(!w.$("model").children.some((o) => /Opus/.test(o.textContent)), "its list of models is that of its connection");
+  await w.send({ ...good, usage: { costUsd: 0.1234, turns: 2 } });
+  await w.clock(200);
+  assert.equal(words(w, "runs-cost"), "About $0.12 so far. This is an estimate: Claude Code counts it at Anthropic's prices.");
+
+  const wrong = { ...base, connection: { name: "g.example", words: "Running on your Claude login.", differs: "This is not what was chosen, which was OpenRouter.", perUse: false } };
+  await w.send(wrong);
+  await w.clock(200);
+  assert.equal(w.$("runs-warn").hidden, false);
+  assert.equal(words(w, "runs-warn-words"), "Running on your Claude login. This is not what was chosen, which was OpenRouter.");
+  assert.equal(w.$("runs-cost").hidden, true, "no cost under a subscription");
+  w.$("runs-warn-hide").click();
+  assert.equal(w.$("runs-warn").hidden, true);
+  assert.equal(w.$("runs-differs").hidden, false, "put away over the message box, it stays in the controls");
+});
+
+// ---- the leaving note (R5) and the welcome ------------------------------------------------------------------------------------------
+
+const REPLY = "## Done\n\nI made the **tide chart** readable, see [the page](https://example.com/very/long/address).\n\n```js\nconst secret = 1;\n```\n\n- one `size` for all\n- no table";
+const noteOn = (w) => !w.$("left-note").hidden;
+/** Leaves with Ctrl+Shift+S, which lands on all projects. */
+async function stepOut(w) {
+  await w.press("S", { ctrlKey: true, shiftKey: true });
+  await w.clock(1000);
+}
+
+test("leaving: a note says where the project stands, what you asked and what it said, in words, without taking the cursor", async (t) => {
+  const w = await mindful(t, {
+    search: "?s=LA",
+    sessions: [live("LA", "/work/alpha", { phase: "working" }), live("LB", "/work/beta", { phase: "idle" })],
+    states: { LA: stateOf("LA", "/work/alpha", { items: [item("i1", "prompt", `please ${"make the chart readable ".repeat(12)}`), item("i2", "reply", REPLY)] }) },
+  });
+  await w.clock(2500);
+  assert.equal(noteOn(w), false, "nothing was left yet");
+  await stepOut(w);
+  assert.equal(w.screen(), "overview");
+  assert.ok(noteOn(w));
+  const said = words(w, "left-note");
+  assert.match(said, /You left alpha\. It is still working\./);
+  assert.match(said, /As you left, it had saidDone: I made the tide chart readable, see the page\. one size for all\. no table/);
+  assert.doesNotMatch(said, /[*#`]|https:|secret/, "no marks, no addresses, no code");
+  const asked = w.$("left-note").querySelectorAll("dd")[0].textContent;
+  assert.ok(asked.length <= 121 && /(make|the|chart|readable)…$/.test(asked), `cut on a word: ${asked}`);
+  assert.ok(!w.$("left-note").contains(w.doc.activeElement), "the cursor is not in it");
+  const told = w.$("left-say").textContent;
+  assert.match(told, /^You left alpha\. It is still working\. You last asked: /, "said once to a screen reader");
+  assert.equal(w.$("left-say").getAttribute("role"), "status");
+  assert.deepEqual(w.changes(), [], "and nothing was sent");
+
+  // The session goes on: the state follows the list; what was said stays worded as of leaving; it is not read out again.
+  w.lists.sessions = [live("LA", "/work/alpha", { phase: "waiting", waiting: 1, waitingFor: "Write chart.js" }), live("LB", "/work/beta", { phase: "idle" })];
+  await w.clock(2100);
+  assert.match(words(w, "left-note"), /It is waiting on you: Write chart\.js\..*As you left, it had said/);
+  w.lists.sessions = [live("LA", "/work/alpha", { phase: "finished", turnOk: true }), live("LB", "/work/beta", { phase: "idle" })];
+  await w.clock(2100);
+  assert.match(words(w, "left-note"), /It has finished\..*As you left, it had said/, "it may have said more since");
+  w.lists.sessions = [live("LB", "/work/beta", { phase: "idle" })];
+  await w.clock(2100);
+  assert.match(words(w, "left-note"), /The session is closed\./);
+  assert.equal(w.$("left-say").textContent, told);
+});
+
+test("leaving: the note goes when it is put away, by button or Esc, and when you go back in", async (t) => {
+  const w = await mindful(t, {
+    search: "?s=LA",
+    sessions: [live("LA", "/work/alpha", { phase: "finished", turnOk: false })],
+    states: { LA: stateOf("LA", "/work/alpha", { phase: "finished", turnOk: false, items: [item("i1", "prompt", "go"), item("i2", "reply", "Half way.")] }) },
+  });
+  await w.clock(2500);
+  for (const away of [() => w.$("left-dismiss").click(), () => (w.$("left-dismiss").focus(), w.press("Escape"))]) {
+    await stepOut(w);
+    assert.match(words(w, "left-note"), /It was stopped\.You last askedgoIt last saidHalf way\./);
+    await away();
+    await w.clock(2100);
+    assert.equal(noteOn(w), false);
+    assert.equal(w.$("left-say").textContent, "");
+    assert.equal(w.doc.activeElement, w.project("/work/alpha").querySelector("a.go"), "the cursor is on its project");
+    await w.press("S", { ctrlKey: true, shiftKey: true });
+    await w.clock(1000);
+    assert.equal(w.loc.search, "?s=LA", "the way back in is still there");
+  }
+  await stepOut(w);
+  w.$("left-back").click();
+  await w.clock(1000);
+  assert.equal(w.loc.search, "?s=LA");
+  assert.equal(noteOn(w), false, "back in: it is gone");
+  assert.deepEqual(w.changes(), []);
+});
+
+test("leaving: the note is on the project's own page too, and not on another project's", async (t) => {
+  const w = await mindful(t, {
+    search: "?s=LA",
+    sessions: [live("LA", "/work/alpha", { phase: "idle" }), live("LB", "/work/beta", { phase: "idle" })],
+    states: { LA: stateOf("LA", "/work/alpha", { phase: "idle" }) },
+  });
+  await w.clock(2500);
+  w.$("to-overview").click();
+  await w.clock(1000);
+  assert.ok(w.$("projpane").contains(w.$("left-note")) && noteOn(w), "on the project's page");
+  assert.match(words(w, "left-note"), /You left alpha\. Nothing has been asked there yet\./);
+  w.$("projpane").querySelector("button").click(); // back to all projects
+  await w.clock(1000);
+  assert.ok(w.$("ov-col").contains(w.$("left-note")) && noteOn(w), "and still there on all projects");
+});
+
+test("leaving: a state that could not be read again is the one you saw, and a stopped turn is not called working", async (t) => {
+  await mindful(t); // the words of a reply are read off the elements its Markdown makes
+  const { leftOff, leftWords } = await import(pathToFileURL(path.join(THEME, "words.js")).href);
+  const { standing } = await import(pathToFileURL(path.join(THEME, "..", "kit", "portfolio.js")).href);
+  const off = (extra) => leftOff({ which: "LA", past: false, cwd: "/work/alpha", standing: standing(stateOf("LA", "/work/alpha", extra)) });
+  const asked = [item("i1", "prompt", "go")];
+  assert.equal(leftWords(off({ items: asked })).now, "It is still working.", "no list since: as you saw it");
+  assert.deepEqual(leftWords(off({ items: asked })).lines.at(-1), { label: "As you left", text: "It had not said anything yet." });
+  const row = (extra) => leftWords(off({ items: asked }), { live: [live("LA", "/work/alpha", extra)] }).now;
+  assert.equal(row({ phase: "failed", turnOk: false }), "It was stopped by an error.");
+  assert.equal(row({ phase: "failed", turnOk: null }), "It is still working.");
+  assert.equal(row({ phase: "waiting", waiting: 1, waitingFor: "Which fruit?" }), "It is waiting on you: Which fruit?");
+  assert.equal(row({ phase: "finished", ended: true }), "The session has ended.");
+  // A reply still being written is what it was saying, with no half word and no open mark.
+  const mid = off({ items: asked, live: { text: "I will **change the ti", thinking: "" } });
+  assert.equal(mid.said, "I will change the…");
+  assert.equal(leftWords(leftOff({ which: "P", past: true, cwd: "/work/alpha", standing: null }), { past: [], live: [] }).now, "You were reading a past session. Nothing runs in it here.");
+});
+
+test("the welcome: with no sessions there is one line on what this is and one way to begin, with the cursor on it", async (t) => {
+  const w = await mindful(t, {});
+  await w.clock(2500);
+  assert.equal(w.$("welcome").hidden, false);
+  assert.match(words(w, "welcome"), /Undivided is a quiet place to work with Claude Code/);
+  assert.equal(w.doc.activeElement, w.$("welcome-begin"));
+  assert.equal(w.$("new-session").closest(".ov-new").hidden, true, "no second way beside it");
+  assert.equal(w.$("welcome-connect").closest(".welcome-need").hidden, true, "nothing is said of a login that is there, or cannot be told");
+  w.$("welcome-begin").click();
+  await w.clock(1000);
+  assert.equal(w.doc.activeElement, w.$("fresh-path"), "a folder is asked for");
+  assert.equal(w.$("ov-col").hidden, true);
+  await w.press("Escape");
+  await w.clock(1000);
+  assert.equal(w.doc.activeElement, w.$("welcome-begin"), "and out again to where it was");
+  // The first session: the page is what it always is.
+  w.lists.sessions = [live("LA", "/work/alpha", { phase: "idle" })];
+  await w.clock(2100);
+  assert.equal(w.$("welcome").hidden, true);
+  assert.equal(w.$("new-session").closest(".ov-new").hidden, false);
+});
+
+test("the welcome: nobody signed in is said, with what to do, and is gone once you come back signed in", async (t) => {
+  const w = await mindful(t, { past: [] });
+  let state = { state: "signed_out", words: "Claude Code is not signed in. Do this first." };
+  w.answers.ready = () => state;
+  for (const fn of w.win._l.focus) fn({});
+  await w.clock(2500);
+  assert.equal(w.$("welcome-first").textContent, "Claude Code is not signed in. Do this first.");
+  assert.equal(w.$("welcome-connect").closest(".welcome-need").hidden, false);
+  w.$("welcome-connect").click();
+  await w.clock(500);
+  assert.equal(w.$("ov-col").hidden, true, "the connections are a page of their own");
+  await w.press("Escape");
+  await w.clock(500);
+  state = { state: "ready", words: null };
+  for (const fn of w.win._l.focus) fn({}); // back from the terminal
+  await w.clock(500);
+  assert.equal(w.$("welcome-connect").closest(".welcome-need").hidden, true);
+  assert.deepEqual(w.changes(), [], "looking sent nothing");
+});
+
+test("the new-session window: a login that is not there is said before anything is sent", async (t) => {
+  const store = storeOf(t);
+  const w = await mindful(t, { connections: store, sessions: [live("LA", "/work/alpha")] });
+  let state = { state: "signed_out", words: "Claude Code is not signed in. Do this first." };
+  const asked = [];
+  w.answers.ready = (u) => (asked.push(u), state);
+  await w.clock(2500);
+  assert.deepEqual(asked, [], "not asked until it is wanted");
+  w.$("new-session").click();
+  await settle();
+  assert.equal(w.$("fresh-runs-need").textContent, "Claude Code is not signed in. Do this first.");
+  state = { state: "ready", words: null };
+  for (const fn of w.win._l.focus) fn({});
+  await settle();
+  assert.equal(w.$("fresh-runs-need").textContent, "");
+});
+
+test("leaving: a session closed since is gone back into as the past session it is now, or not at all when nothing was kept of it", async (t) => {
+  const w = await mindful(t, {
+    search: "?s=LA",
+    sessions: [live("LA", "/work/alpha", { phase: "finished", turnOk: true, sessionId: PAST_GAMMA })],
+    past: [{ ...pastRow(PAST_GAMMA, "/work/alpha", "the tide chart", 0), liveId: "LA" }],
+    states: { LA: { ...stateOf("LA", "/work/alpha", { phase: "finished", turnOk: true, items: [item("i1", "prompt", "go"), item("i2", "reply", "Done.")] }), id: PAST_GAMMA } },
+  });
+  await w.clock(2500);
+  await stepOut(w);
+  w.lists.sessions = [];
+  w.lists.past = [pastRow(PAST_GAMMA, "/work/alpha", "the tide chart", 0)];
+  for (const fn of w.win._l.focus) fn({});
+  await w.clock(2100);
+  assert.match(words(w, "left-note"), /The session is closed\./);
+  assert.equal(w.$("left-back").hidden, false);
+  w.$("left-back").click();
+  await w.clock(1000);
+  assert.equal(w.loc.search, `?p=${PAST_GAMMA}`, "its past session, to read or resume");
+  await stepOut(w);
+  await w.press("S", { ctrlKey: true, shiftKey: true });
+  await w.clock(1000);
+  assert.equal(w.loc.search, `?p=${PAST_GAMMA}`);
+
+  // Closed from its own screen: the list the page holds as you land has already lost it.
+  const c = await mindful(t, {
+    search: "?s=LA",
+    sessions: [live("LA", "/work/alpha", { phase: "idle", sessionId: PAST_GAMMA })],
+    past: [{ ...pastRow(PAST_GAMMA, "/work/alpha", "the tide chart", 0), liveId: "LA" }],
+    states: { LA: { ...stateOf("LA", "/work/alpha", { phase: "idle" }), id: PAST_GAMMA } },
+  });
+  await c.clock(2500);
+  c.lists.sessions = [];
+  c.lists.past = [pastRow(PAST_GAMMA, "/work/alpha", "the tide chart", 0)];
+  c.$("close").click();
+  await settle();
+  await c.clock(2100);
+  assert.equal(c.screen(), "overview");
+  c.$("left-back").click();
+  await c.clock(1000);
+  assert.equal(c.loc.search, `?p=${PAST_GAMMA}`);
+
+  // One in which nothing was said leaves nothing behind.
+  const n = await mindful(t, { search: "?s=LB", sessions: [live("LB", "/work/beta", { phase: "idle" }), live("LC", "/work/gamma")], states: { LB: stateOf("LB", "/work/beta", { phase: "idle" }) } });
+  await n.clock(2500);
+  await stepOut(n);
+  assert.equal(n.$("left-back").hidden, false);
+  n.$("left-back").focus();
+  n.lists.sessions = [live("LC", "/work/gamma")];
+  await n.clock(2100);
+  assert.equal(n.$("left-back").hidden, true);
+  assert.equal(n.doc.activeElement, n.$("left-dismiss"), "the cursor does not fall to the page");
+  await n.press("S", { ctrlKey: true, shiftKey: true });
+  await n.clock(500);
+  assert.equal(n.screen(), "overview", "there is nothing to go back into");
+});
+
+test("a session that is not open any more: it is not called new, no restart is blamed for sure, and the cursor is on the conversation", async (t) => {
+  const w = await mindful(t, { search: "?s=LA", sessions: [live("LA", "/work/alpha", { phase: "idle" })], states: { LA: stateOf("LA", "/work/alpha", { phase: "idle" }) } });
+  await w.clock(2500);
+  w.$("prompt").focus();
+  w.lists.sessions = [];
+  w.sources.filter((s) => !s.closed).at(-1).emit("error", {});
+  for (let i = 0; i < 4; i++) await w.clock(2000);
+  assert.equal(w.$("prompt").disabled, true);
+  assert.equal(w.$("empty").hidden, true, "not: Nothing has been said yet. Type a message below.");
+  assert.match(words(w, "now-words"), /is no longer running here: it was closed, or Undivided was started again\./);
+  assert.match(w.doc.title, /^Not running - alpha/);
+  assert.equal(w.doc.activeElement, w.$("log"));
+});
+
+test("leaving: Esc puts the note away first, wherever the cursor is on the page, and the next Esc is the page's", async (t) => {
+  const w = await mindful(t, { search: "?s=LA", sessions: [live("LA", "/work/alpha", { phase: "idle" })], states: { LA: stateOf("LA", "/work/alpha", { phase: "idle" }) } });
+  await w.clock(2500);
+  w.$("to-overview").click();
+  await w.clock(1000);
+  assert.ok(noteOn(w) && !w.$("projpane").hidden);
+  const at = w.doc.activeElement;
+  assert.ok(!w.$("left-note").contains(at));
+  await w.press("Escape");
+  assert.deepEqual([noteOn(w), w.$("projpane").hidden, w.doc.activeElement === at], [false, false, true], "the note only, and the cursor stays");
+  await w.press("Escape");
+  assert.equal(w.$("projpane").hidden, true);
+  await w.press("S", { ctrlKey: true, shiftKey: true });
+  await w.clock(1000);
+  await stepOut(w);
+  // What is typed to find a project is cleared by its own Esc first.
+  w.$("filter").value = "al";
+  w.$("filter").focus();
+  await w.press("Escape");
+  assert.deepEqual([w.$("filter").value, noteOn(w)], ["", true]);
+  await w.press("Escape");
+  assert.equal(noteOn(w), false);
+});
+
+test("the welcome: a connection that is saved and not in use is named, and the way back from the connections is the button they were opened from", async (t) => {
+  const store = storeOf(t);
+  await store.add({ kind: "openrouter", key: MADE_UP });
+  const w = await mindful(t, { connections: store });
+  w.answers.ready = () => ({ state: "signed_out", words: "Claude Code is not signed in." });
+  for (const fn of w.win._l.focus) fn({});
+  await w.clock(2500);
+  assert.match(w.$("welcome-first").textContent, /^Claude Code is not signed in\. Or use OpenRouter, which is saved but not in use: choose it under Connections\.$/);
+  w.$("welcome-connect").click();
+  await settle();
+  await w.press("Escape");
+  await w.clock(200);
+  assert.equal(w.doc.activeElement, w.$("welcome-connect"));
+  w.$("welcome-connect").click();
+  await settle();
+  w.answers.ready = () => ({ state: "ready", words: null });
+  await w.press("Escape");
+  await w.clock(200);
+  assert.equal(w.$("welcome-connect").closest(".welcome-need").hidden, true);
+  assert.equal(w.doc.activeElement, w.$("welcome-begin"), "nothing is missing now, so that button is gone: the cursor is on the next one");
+});
+
+test("the settings: the keys are the last thing in the document as they are on the page, so Tab follows the eye", async (t) => {
+  const w = await mindful(t);
+  assert.ok(w.$("ov-foot").children.at(-1).classList.contains("ov-keys"));
+  assert.doesNotMatch(fs.readFileSync(CSS_FILE, "utf8"), /\.ov-keys \{[^}]*order:/);
+});
+
+test("a fake agent is named on both screens, and only when it is one", async (t) => {
+  const marks = (w) => w.doc.querySelectorAll(".fake-mark");
+  assert.equal(marks(await mindful(t)).length, 0);
+  const w = await mindful(t, { fakeAgent: true });
+  assert.deepEqual(marks(w).map((n) => n.textContent), Array(2).fill("A fake agent answers here. Nothing is sent to Claude."));
+  assert.ok(w.$("ov-col").contains(marks(w)[0]) && w.$("foot").contains(marks(w)[1]));
+});
+
+test("on a phone the state of the project left can be read whole, and a notice does not lie over the header's buttons", () => {
+  const css = fs.readFileSync(CSS_FILE, "utf8");
+  const phone = /@media \(max-width: 40rem\) \{([^]*?)\n\}/.exec(css)[1];
+  assert.match(phone, /\.left-now \{[^}]*white-space: normal;[^}]*min-height: 3\.2em;/);
+  assert.match(phone, /\.banners \{ top: var\(--head\);/);
+});
+
+test("words in a script that runs from the right are laid out from the right: every place that shows a person's or an agent's words", async (t) => {
+  const auto = (n) => n?.getAttribute("dir") === "auto";
+  const w = await mindful(t, {
+    search: "?s=LA",
+    sessions: [live("LA", "/work/alpha", { phase: "idle", title: "\u05e9\u05dc\u05d5\u05dd" })],
+    states: { LA: stateOf("LA", "/work/alpha", { phase: "idle", title: "\u05e9\u05dc\u05d5\u05dd", items: [item("i1", "prompt", "\u05e9\u05dc\u05d5\u05dd"), item("i2", "reply", "# \u05e9\u05dc\u05d5\u05dd\n\n\u05e9\u05dc\u05d5\u05dd\n\n- \u05e9\u05dc\u05d5\u05dd\n\n  \u05e9\u05dc\u05d5\u05dd\n\n> \u05e9\u05dc\u05d5\u05dd\n\n| \u05e9 |\n|---|\n| \u05dc |\n\n```\ncode\n```")] }) },
+  });
+  await w.clock(2500);
+  for (const id of ["prompt", "here-title", "fresh-text", "name-input"]) assert.ok(auto(w.$(id)), id);
+  const items = w.$("items");
+  assert.ok(auto(items.querySelector("pre.prose")), "what you asked");
+  for (const tag of ["h3", "p", "ul", "blockquote", "th", "td"]) assert.ok(auto(items.querySelector(".md").querySelector(tag)), tag);
+  for (const tag of ["ul", "blockquote"]) assert.equal(items.querySelector(".md").querySelector(tag).querySelector("p").getAttribute("dir"), null, `a paragraph in a ${tag} goes the way of the whole`);
+  assert.equal(items.querySelector("pre.md-code").getAttribute("dir"), null, "code keeps its own");
+  w.$("to-overview").click();
+  await w.clock(1000);
+  assert.ok(auto(w.$("projpane").querySelector(".proj-name")));
+  assert.ok(w.$("left-note").querySelectorAll("dd").length && w.$("left-note").querySelectorAll("dd").every(auto));
+  assert.ok(auto(w.$("left-note").querySelector(".left-now")));
+});
+
+test("a folder on Windows: its name, the way to it, and a folder inside it", async () => {
+  const { folderName, folderSteps, folderInside, isWholePath } = await import(pathToFileURL(path.join(THEME, "..", "kit", "portfolio.js")).href);
+  const { rootOf, isAside } = await import(pathToFileURL(path.join(THEME, "words.js")).href);
+  assert.deepEqual(["C:\\Users\\me\\tide", "C:/Users/me/tide/", "\\\\server\\share\\tide", "/work/tide/", "/work/a\\b", "C:\\", "/", ""].map(folderName), ["tide", "tide", "tide", "tide", "a\\b", "C:\\", "/", "No folder recorded"]);
+  assert.deepEqual(folderSteps("C:\\Users\\me").map((s) => s.path), ["C:\\", "C:\\Users", "C:\\Users\\me"]);
+  assert.deepEqual(folderSteps("\\\\server\\share\\tide").map((s) => s.path), ["\\\\server\\share\\", "\\\\server\\share\\tide"]);
+  assert.deepEqual(folderSteps("/a/b").map((s) => s.path), ["/", "/a", "/a/b"]);
+  assert.deepEqual([folderInside("C:\\", "x"), folderInside("C:\\a", "x"), folderInside("/", "x"), folderInside("/a", "x")], ["C:\\x", "C:\\a\\x", "/x", "/a/x"]);
+  assert.deepEqual(["/a", "C:\\a", "a/b", "~/a", ""].map(isWholePath), [true, true, false, false, false]);
+  assert.equal(rootOf("C:\\work\\tide\\.claude\\worktrees\\one"), "C:\\work\\tide");
+  assert.equal(isAside("C:\\Users\\me\\.undivided\\scratch\\scratch-1"), true);
+  assert.equal(isAside("C:\\work\\scratch"), false);
 });

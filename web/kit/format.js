@@ -41,6 +41,20 @@ export function firstLine(text, max = 120) {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
+/**
+ * Words on one line, cut to about `max` characters between two words, with "…" where something was left out. `more`: it is known to go on
+ * (a reply still being written), so the last word, which may be half of one, is dropped too. A single run of text with no space
+ * near the end is cut where it has to be, never inside a character.
+ */
+export function cutWords(text, max = 160, { more = false } = {}) {
+  const s = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (!more && s.length <= max) return s;
+  const at = s.length > max ? s.lastIndexOf(" ", max - 1) : s.lastIndexOf(" ");
+  const kept = at >= Math.min(max, s.length) / 2 ? s.slice(0, at) : s.slice(0, max - 1).replace(/[\ud800-\udbff]$/, "");
+  const tidy = kept.replace(/[\s,;:.(\u2026-]+$/, "");
+  return tidy ? `${tidy}…` : "";
+}
+
 /** A queue entry or title shortened for one line. */
 export function oneLine(text, max = 200) {
   const s = String(text ?? "").replace(/\s+/g, " ").trim();

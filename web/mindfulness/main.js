@@ -37,7 +37,7 @@ const actions = {
     if (starting) return { ok: false, error: "A session is already being started." };
     starting = true;
     $("startbutton").disabled = true;
-    const r = await store.commands.start({ cwd, mode: opts.mode, model: opts.model, effort: opts.effort });
+    const r = await store.commands.start({ cwd, mode: opts.mode, model: opts.model, effort: opts.effort, connection: opts.connection });
     starting = false;
     $("startbutton").disabled = false;
     if (r.ok) {
@@ -52,6 +52,12 @@ const actions = {
   },
   dirs: (path, o) => store.commands.dirs(path, o),
   scratch: () => store.commands.scratch(),
+  connections: () => store.commands.connections(),
+  addConnection: (entry) => store.commands.addConnection(entry),
+  useConnection: (name) => store.commands.useConnection(name),
+  removeConnection: (name) => store.commands.removeConnection(name),
+  ready: (name) => store.commands.ready(name),
+  capabilitiesOf: (name) => store.commands.capabilitiesOf(name),
   loadCapabilities: () => (store.meta.get().capabilities ? null : store.meta.loadCapabilities()),
   files: (query) => store.commands.files(query),
   drop: (name, base64) => store.commands.drop(name, base64),
@@ -79,6 +85,7 @@ const actions = {
   },
   dismissError: () => store.meta.clearError(),
   dismissNotice: () => store.meta.clearNotice(),
+  readSessions: () => store.meta.refreshSessions({ quiet: true }),
   refreshSessions() {
     return Promise.all([store.meta.refreshSessions(), store.meta.refreshPast()]);
   },
@@ -174,7 +181,10 @@ function route() {
   }
 }
 window.addEventListener("popstate", route);
-window.addEventListener("focus", () => actions.refreshSessions());
+window.addEventListener("focus", () => {
+  actions.refreshSessions();
+  view.returned();
+});
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) store.meta.refreshSessions();
 });

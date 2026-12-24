@@ -18,12 +18,16 @@ import { watchView } from "../kit/watch.js";
 import { createFilesPart } from "../kit/files.js";
 import { createTerminalPart } from "../kit/terminal.js";
 import { el, put } from "../kit/dom.js";
-import { targetOf, hrefOf, projectWords, shortWords, matches, orbWords, waitingEntry, isAside, gather, rootOf, NEAR, SHOWN } from "./words.js";
+import { targetOf, hrefOf, projectWords, shortWords, matches, orbWords, waitingEntry, isAside, gather, rootOf, leftOff, leftWords, NEAR, SHOWN } from "./words.js";
 import { drawArt, grainLayer, hueOf, askedInkOf } from "./art.js";
 import { faceControl } from "./typeface.js";
 import { SETTINGS, settingControl } from "./size.js";
+import { runsOn } from "../kit/status.js";
+import { createConnectionsPane } from "./connections.js";
 import { createFresh } from "./fresh.js";
 import { createProjectPane } from "./project.js";
+import { createLeftNote } from "./left.js";
+import { createWelcome } from "./welcome.js";
 import { wireGrip } from "./grip.js";
 
 const PICK_MS = 10_000; // a session chosen here takes the cursor to its message box when it arrives within this long
@@ -47,7 +51,8 @@ function pageStorage() {
 /**
  * @param {object} actions the theme's own (main.js); the session's are the kit's, added by `kit.sessionView`
  * @param {{ sessionView: Function }} kit the kit's entry (start.js)
- * @param {{ nowline: HTMLElement, nowPhase: HTMLElement, nowWords: HTMLElement, nowHint: HTMLElement }} own what place.js made
+ * @param {{ nowline: HTMLElement, nowPhase: HTMLElement, nowWords: HTMLElement, nowHint: HTMLElement, runsWarn: HTMLElement,
+ *   runsWarnWords: HTMLElement, runsWarnHide: HTMLElement }} own what place.js made
  */
 export function createView(actions, kit, own) {
   const $ = (id) => document.getElementById(id);
@@ -91,7 +96,17 @@ export function createView(actions, kit, own) {
   const storage = pageStorage();
   // Changing one changes how tall a line is, so the message box is measured again.
   const sized = () => requestAnimationFrame(() => sizeBox());
+  const connsButton = el("button", { id: "open-connections", type: "button", class: "pill", text: "Connections", title: "What sessions run on: your Claude login, an API key, or a gateway" });
+  connsButton.addEventListener("click", () => openConnections());
+  nodes.ovFoot.append(el("p", { class: "ov-conns" }, connsButton));
   nodes.ovFoot.append(put(el("div", { class: "settings" }), faceControl(document, storage), ...SETTINGS.map((s) => settingControl(document, storage, s, sized))));
+  nodes.ovFoot.append(nodes.ovFoot.querySelector(".ov-keys")); // the keys last, to the eye and to Tab
+  // Started with --fake: said on both screens, so nobody takes what the fake agent says for Claude's.
+  if (document.querySelector('meta[name="undivided-fake"]')) {
+    const mark = () => el("p", { class: "fake-mark", text: "A fake agent answers here. Nothing is sent to Claude." });
+    nodes.ovStatus.parentNode.insertBefore(mark(), nodes.ovStatus);
+    nodes.foot.prepend(mark());
+  }
   nodes.trayFace.append(faceControl(document, storage));
   for (const s of SETTINGS) $(`tray-${s.name}`)?.append(settingControl(document, storage, s, sized));
 
@@ -110,6 +125,10 @@ export function createView(actions, kit, own) {
     files: (cwd, query) => actions.filesIn(cwd, query),
     commandsIn: (cwd) => actions.commandsIn(cwd),
     capabilities: () => meta?.capabilities ?? null,
+    connections: () => actions.connections(),
+    capabilitiesOf: (name) => actions.capabilitiesOf(name),
+    ready: (name) => actions.ready(name),
+    openConnections: () => openConnections(true),
     projects: () => allProjects.filter((p) => p.cwd && !isAside(p.cwd)).map((p) => ({ name: p.name, cwd: p.cwd })),
     close: () => {
       const p = freshFrom !== null ? allProjects.find((x) => keyOf(x) === freshFrom) : null;
@@ -130,8 +149,35 @@ export function createView(actions, kit, own) {
     fresh: (cwd) => openFresh(cwd),
     close: () => closePane(true),
   });
-  nodes.panes.append(fresh.node, projPane.node);
-  const paneOpen = () => fresh.isOpen || projPane.isOpen;
+  let connsFrom = null; // where the cursor goes back to from the connections: the welcome's button, or that of the settings (which have closed)
+  let connsFromFresh = false; // the connections were opened from the new-session window: Back returns to it, with what was written there
+  const conns = createConnectionsPane(document, {
+    list: () => actions.connections(),
+    add: (entry) => actions.addConnection(entry),
+    use: (name) => actions.useConnection(name),
+    remove: (name) => actions.removeConnection(name),
+    close: () => closeConnections(),
+  });
+  nodes.panes.append(fresh.node, projPane.node, conns.node);
+  const paneOpen = () => fresh.isOpen || projPane.isOpen || conns.isOpen;
+
+  function openConnections(fromFresh = false, from = menu) {
+    connsFrom = from;
+    closeMenu(false);
+    connsFromFresh = fromFresh;
+    if (fromFresh) fresh.pause();
+    nodes.ovCol.hidden = true;
+    conns.open(fromFresh ? "Back to the new session (Esc)" : "Back to projects (Esc)");
+  }
+  function closeConnections() {
+    if (!connsFromFresh) {
+      closePane(false);
+      return void connsFrom.focus();
+    }
+    connsFromFresh = false;
+    conns.close();
+    fresh.resume();
+  }
 
   function openFresh(cwd = null, as = "session") {
     closeMenu(false);
@@ -154,18 +200,23 @@ export function createView(actions, kit, own) {
     // the project's page is already in its room: its colour rises behind its sessions
     body.dataset.pane = "project";
     room(p.cwd);
+    renderLeft();
   }
   /** Back to the page of projects. `back`: the cursor goes to the project the page was opened from, else to New session. */
   function closePane(back) {
     if (!paneOpen()) return;
     fresh.close();
     projPane.close();
+    conns.close();
     if (body.dataset.pane) {
       delete body.dataset.pane;
       if (body.dataset.screen !== "session") room(null);
     }
     nodes.ovCol.hidden = false;
+    renderLeft();
+    if (welcome.isShown) askReady(); // a connection may have been added, or chosen
     if (!back) return;
+    if (welcome.isShown) return void welcome.focus();
     const li = paneFrom !== null ? [...nodes.projects.querySelectorAll("li.project")].find((x) => x.dataset.key === paneFrom) : null;
     const link = li?.querySelector("a.go");
     if (link) {
@@ -181,6 +232,43 @@ export function createView(actions, kit, own) {
     paneFrom = null;
     openFresh(null, "project");
   });
+
+  // ---- the welcome, while there is no project ------------------------------------------------------------------------------------
+
+  const welcome = createWelcome(document, {
+    begin: () => {
+      paneFrom = null;
+      openFresh(null, "project");
+    },
+    connect: (button) => openConnections(false, button),
+  });
+  nodes.projects.parentNode.insertBefore(welcome.node, nodes.projects);
+  let readySeq = 0;
+  let readyState = null;
+  /** Whether a session could start at all: asked while the welcome shows, so what has to be done first is said before anything is tried. */
+  async function askReady() {
+    const mine = ++readySeq;
+    const r = await actions.ready();
+    if (mine !== readySeq) return;
+    readyState = r.ok ? r.state : null;
+    // Nobody is signed in, but a connection that would do is saved and only not chosen: that is said too.
+    const saved = readyState === "signed_out" || readyState === "refused" ? await actions.connections() : null;
+    if (mine !== readySeq) return;
+    welcome.ready(r, saved?.ok ? (saved.connections.find((c) => !c.inUse && !c.builtIn && !c.problem)?.name ?? null) : null);
+  }
+  function showWelcome(on) {
+    if (on === welcome.isShown) return;
+    const held = document.activeElement;
+    welcome.node.hidden = !on;
+    // With no project there is nothing to find, and one way to begin: the welcome's own.
+    for (const n of [nodes.filter.closest(".find"), nodes.newSession.closest(".ov-new")]) if (n) n.hidden = on;
+    if (!on) {
+      if (welcome.node.contains(held)) nodes.newSession.focus();
+      return;
+    }
+    if (held === nodes.filter || held === nodes.newSession) welcome.focus();
+    askReady();
+  }
 
   // ---- the settings, behind the button by the search ------------------------------------------------------------------------
   const menu = $("ov-menu");
@@ -309,7 +397,7 @@ export function createView(actions, kit, own) {
 
   function title() {
     if (!meta?.handle && !meta?.reading) return void (document.title = "Undivided");
-    const word = meta.reading ? (watchView(state, meta) ? "Watching" : "Past session") : phaseWords(state).word;
+    const word = meta.reading ? (watchView(state, meta) ? "Watching" : "Past session") : meta.connection === "gone" ? "Not running" : phaseWords(state).word;
     document.title = `${word} - ${shownTitle(folderName(state.cwd ?? lastSeen?.cwd ?? goingTo), 40)} - Undivided`;
   }
 
@@ -326,10 +414,11 @@ export function createView(actions, kit, own) {
   const pickDone = (r) => {
     if (!r?.ok) pickedAt = null;
   };
-  // { which, cwd, standing, href } of the session shown, as last drawn: which session it is, always, even before its first state
+  // { which, past, cwd, standing, href } of the session shown, as last drawn: which session it is, always, even before its first state
   // has come (then it says only where it is, if the lists know). The project just left is this, as it was when you left.
   let lastSeen = null;
-  let left = null; // what the overview says of the project just left (R5), for as long as the page is open
+  let left = null; // the session just left, for the way back in, for as long as the page is open; `read`: the list has been read again since
+  let note = null; // the note about it (R5), until you go in somewhere or put it away: { off, cwd, href, then, fresh, went, tell }
   let backTo = null; // the project (its key) whose page coming out of a session opens, once the overview is drawn
   let firstDraw = true;
 
@@ -341,19 +430,22 @@ export function createView(actions, kit, own) {
     const arrived = which !== null && which !== shownWhich;
     const changed = session.screen(inSession, reading);
     if ((arrived || !inSession) && sideOpen) closeSide(false);
-    if (changed && !inSession && lastSeen) left = lastSeen;
+    if (changed && !inSession && lastSeen) leave(lastSeen);
+    if (inSession) note = null;
     shownWhich = which;
     const picked = arrived && pickedAt !== null && performance.now() - pickedAt < PICK_MS;
     if (arrived) pickedAt = null;
     if (arrived) {
-      lastSeen = { which, cwd: knownCwd(which), standing: null, href: hereHref() };
+      lastSeen = { which, past: reading, cwd: knownCwd(which), standing: null, href: hereHref(), sessionId: null };
       goingTo = null; // said once, for the arrival; from here the session and the lists say where it is
     }
 
     setScreen(inSession ? "session" : "overview", arrived && !changed);
     nodes.sessionScreen.classList.toggle("past", reading); // a past or watched session: nothing that sends is shown
     if (inSession) {
+      const typingHere = document.activeElement === sn.prompt;
       session.applyPromptState(); // a box that is still shut cannot take the focus
+      if (typingHere && sn.prompt.disabled) sn.log.focus(); // and one that shuts gives it to the conversation, not to nothing
       if (!sn.prompt.disabled && !sn.prompt.placeholder) sn.prompt.placeholder = "Say something";
     }
     if (changed && inSession) closePane(false); // a page over the overview does not wait there for the way back
@@ -373,7 +465,7 @@ export function createView(actions, kit, own) {
       renderTray();
       syncSide();
       // Only the session's own state says where it stands; until it has come (cwd still null), what the lists know stands.
-      if (state.cwd) lastSeen = { which, cwd: state.cwd, standing: standing(state), href: hereHref() };
+      if (state.cwd) lastSeen = { which, past: reading, cwd: state.cwd, standing: standing(state), href: hereHref(), sessionId: state.id };
       room(state.cwd ?? lastSeen?.cwd ?? goingTo);
     } else if (changed) {
       closeTray(false);
@@ -387,11 +479,72 @@ export function createView(actions, kit, own) {
       backTo = null;
       if (p) openProject(p);
     }
+    renderLeft();
     if (firstDraw) {
       firstDraw = false;
       // Transitions only once the first screen is drawn: a page opened on a session does not fade into it.
       requestAnimationFrame(() => setTimeout(() => (body.dataset.ready = ""), 0));
     }
+  }
+
+  // ---- the project just left (R5; left.js) -------------------------------------------------------------------------------------------
+
+  const leftNote = createLeftNote(document, {
+    back: () => note && wayBack() && goIn(wayBack(), note.cwd, note.kind === "waiting"),
+    dismiss: () => putAway(),
+  });
+  nodes.projects.parentNode.insertBefore(leftNote.node, nodes.projects);
+  nodes.overview.append(leftNote.say);
+
+  function leave(seen) {
+    const out = (left = { ...seen, then: meta.sessions, read: false });
+    const mine = (note = { off: leftOff(seen), cwd: seen.cwd, then: meta.sessions, fresh: false, went: false, tell: true });
+    // The list on the page may be older than what you saw as you left: until it has been read again, the note says what you saw.
+    (async () => {
+      // A read that another one overtakes is dropped by the store, and one can fail: a few tries, then what you saw stands.
+      for (let i = 0; i < 3 && !mine.fresh && mine === note; i++) mine.fresh = (await actions.readSessions?.()) === true;
+    })().then(() => {
+      if (mine.fresh) out.read = true;
+      if (mine !== note) return;
+      renderLeft();
+      // Said once, when it is known what it waits for: from here on, a change is only shown.
+      if (mine.tell) leftNote.tell(mine.off.name, leftNow());
+      mine.tell = false;
+    });
+  }
+
+  /** The address of the session just left. One closed since is its past session, to read or resume; null when nothing of it was kept. */
+  function wayBack() {
+    if (!left) return null;
+    if (left.past || meta.sessions === null || (!left.read && meta.sessions === left.then) || meta.sessions.some((s) => s.id === left.which)) return left.href;
+    const kept = (meta.past ?? []).find((p) => p.sessionId === left.sessionId);
+    return kept ? `/?p=${encodeURIComponent(kept.sessionId)}` : null;
+  }
+
+  const leftNow = () => leftWords(note.off, { live: note.fresh ? meta.sessions : null, past: meta.past, went: note.went });
+
+  /** The note, on whichever of its two pages is shown: its own project's, or all projects. */
+  function renderLeft() {
+    if (!note) return leftNote.hide();
+    const there = projPane.isOpen ? projPane.key === (rootOf(note.cwd ?? null) ?? "") : true;
+    if (!there) return void (leftNote.node.hidden = true);
+    if (meta.sessions !== note.then) note.fresh = true;
+    const words = leftNow();
+    note.went = words.went;
+    note.kind = words.kind;
+    if (projPane.isOpen) projPane.top(leftNote.node);
+    else if (leftNote.node.parentNode !== nodes.ovCol) nodes.ovCol.insertBefore(leftNote.node, nodes.projects);
+    leftNote.show(note.off.name, words, wayBack() !== null);
+  }
+
+  /** The note goes. The cursor stays where it is, unless it was in the note. */
+  function putAway() {
+    const had = leftNote.node.contains(document.activeElement);
+    note = null;
+    leftNote.hide();
+    if (!had) return;
+    if (projPane.isOpen) projPane.focus();
+    else overviewFocus();
   }
 
   /** Where a session is, as the lists say, before its own state has come. */
@@ -445,10 +598,22 @@ export function createView(actions, kit, own) {
   // ---- inside: what the agent is doing now, and where you are -------------------------------------------------------------
 
   /** R1: the kit's phase and its detail, said above the message box (the kit's own words, from its bar in the sheet), in full. */
+  let warnHidden = null; // the warning put away, with the session it was about
+  own.runsWarnHide.addEventListener("click", () => {
+    warnHidden = `${shownWhich} ${runsOn(state)?.differs}`;
+    renderNow();
+    (sn.prompt.disabled ? sn.log : sn.prompt).focus();
+  });
+
   function renderNow() {
     setTextIfChanged(nodes.nowPhase, sn.phase.textContent);
     const detail = sn.now.textContent;
     const conn = sn.conn.hidden || meta.reading ? "" : sn.conn.textContent; // a past session says so once, in its own bar
+    const runs = runsOn(state);
+    const differs = runs?.differs ?? null;
+    const key = differs && `${shownWhich} ${differs}`;
+    own.runsWarn.hidden = !differs || key === warnHidden; // what a session runs on, when it is not what was chosen
+    setTextIfChanged(own.runsWarnWords, own.runsWarn.hidden ? "" : `${runs.words} ${differs}`);
     setTextIfChanged(nodes.nowWords, [detail, conn].filter(Boolean).join(" "));
     setTextIfChanged(nodes.nowHint, session.turnActive() ? "Esc stops the turn" : "");
     const phase = sn.phase.dataset.phase ?? "";
@@ -521,7 +686,7 @@ export function createView(actions, kit, own) {
     for (const r of shown) {
       const href = hrefOf(r);
       const current = (r.live && r.liveId === meta.handle) || (!r.live && r.sessionId === meta.reading);
-      const a = el("a", { href, text: shownTitle(r.title, 80) });
+      const a = el("a", { href, dir: "auto", text: shownTitle(r.title, 80) });
       if (current) a.setAttribute("aria-current", "page");
       a.addEventListener("click", (e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -678,7 +843,8 @@ export function createView(actions, kit, own) {
     else if (meta.pastLoading && meta.past === null) words.push("Reading your past sessions.");
     if (meta.pastError) words.push(meta.pastError);
     if (q.trim() && !found.length) words.push("No project matches. Clear the box to see them all.");
-    else if (!allProjects.length && meta.past !== null) words.push("No sessions yet. Start one in a folder below.");
+    // Both lists have been read and there is nothing to show: a newcomer, or someone whose only sessions are in scratch folders.
+    showWelcome(!q.trim() && !found.length && meta.sessions !== null && meta.past !== null && !meta.pastError);
     setTextIfChanged(nodes.ovStatus, words.join(" "));
   }
 
@@ -741,7 +907,8 @@ export function createView(actions, kit, own) {
     if (link) {
       setActive(key);
       link.focus();
-    } else nodes.filter.focus();
+    } else if (welcome.isShown) welcome.focus();
+    else nodes.filter.focus();
   }
 
   // ---- passages: in and out are the user's own moves, and change nothing (T12) -------------------------------------------------
@@ -787,7 +954,8 @@ export function createView(actions, kit, own) {
   /** Ctrl+Shift+S: out, or from the overview back in to the session just left (none left: nothing). */
   function toggleOut() {
     if (body.dataset.screen === "session") return comeOut();
-    if (left?.href) goIn(left.href, left.cwd);
+    const to = wayBack();
+    if (to) goIn(to, left.cwd);
   }
 
   // ---- keys: the theme's own, before the kit's (web/kit/keys.js asks these first) -------------------------------------------
@@ -973,8 +1141,15 @@ export function createView(actions, kit, own) {
       if (t === nodes.orb) nodes.orb.focus();
       return true;
     }
+    // The note about the project just left goes first, wherever the cursor is on its page; the next Esc is the page's.
+    if (nodes.overview.contains(t) && !leftNote.node.hidden && !fresh.isOpen && !conns.isOpen) {
+      putAway();
+      return true;
+    }
     if (nodes.overview.contains(t) && paneOpen()) {
-      closePane(true);
+      if (conns.isOpen && conns.keep()) return true; // a question about removing one: Esc keeps it
+      if (conns.isOpen) closeConnections();
+      else closePane(true);
       return true;
     }
     return nodes.overview.contains(t);
@@ -997,9 +1172,16 @@ export function createView(actions, kit, own) {
     return taken;
   }
 
+  /** The person is back in this window, perhaps from signing in in a terminal: what was missing is asked for again. */
+  function returned() {
+    if (welcome.isShown && !nodes.ovCol.hidden && readyState !== "ready") askReady();
+    fresh.returned();
+  }
+
   const view = {
     ...session,
     update,
+    returned,
     listKey,
     sidebarEscape,
     sidebarKey,

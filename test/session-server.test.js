@@ -56,7 +56,7 @@ function scripted() {
   return out;
 }
 
-const ROW_KEYS = ["cwd", "effort", "ended", "id", "mode", "model", "phase", "sessionId", "title", "waiting", "waitingFor"];
+const ROW_KEYS = ["cwd", "effort", "ended", "id", "mode", "model", "phase", "sessionId", "title", "turnOk", "waiting", "waitingFor"];
 const SECRET = "sk-live-0123456789-do-not-show";
 
 test("the list says what a session waits for", async (t) => {

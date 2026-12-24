@@ -1,13 +1,15 @@
 // The session service: owns the live sessions of one adapter (no HTTP in here).
 //
 //   const service = createSessionService({ adapter });
-//   service.capabilities()          -> Promise<{ modes, models }>        (the adapter's)
+//   service.capabilities({ connection? }?) -> Promise<{ modes, models }>        (the adapter's; the models are those of the connection)
 //   service.commandsIn(cwd)         -> Promise<{ name, description, argumentHint? }[]>   what `/` offers in a session started in that
 //                                      folder, before one exists: the adapter's commandsIn(cwd), else its capabilities' commands. Sends
 //                                      no prompt. The caller has checked that `cwd` is a folder.
-//   service.create({ cwd, mode?, model?, effort? }) -> LiveSession        throws if the adapter refuses
+//   service.create({ cwd, mode?, model?, effort?, connection? }) -> LiveSession        throws if the adapter refuses. `connection` is the
+//                                      name of one (src/connections.js); without it the adapter takes the one in use. A session keeps the
+//                                      one it started on. `resume` takes the one in use; a fork or a rewind of an open session keeps its own.
 //   service.get(id)                 -> LiveSession | undefined
-//   service.list()                  -> SessionSummary[]   { id, sessionId, title, cwd, phase, mode, model, effort, waiting, waitingFor, ended }.
+//   service.list()                  -> SessionSummary[]   { id, sessionId, title, cwd, phase, turnOk, mode, model, effort, waiting, waitingFor, ended }.
 //                                      `waitingFor` is null (nothing waits, or the session has ended), or the first waiting request in words (see waitingWords): one line, at most
 //                                      120 characters, and nothing of the request but the tool and its subject, a question's first line,
 //                                      or "a plan to approve". Never its input, content, options or suggestions.
@@ -279,10 +281,10 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
   }
 
   /** What opening a session with these options would refuse (a mode Undivided does not allow), said before anything is written. */
-  function checkOpenOptions({ mode, model, effort }) {
+  function checkOpenOptions({ mode, model, effort, connection }) {
     if (typeof adapter.checkOptions !== "function") return;
     try {
-      adapter.checkOptions({ mode, model, effort });
+      adapter.checkOptions({ mode, model, effort, ...(connection !== undefined ? { connection } : {}) });
     } catch (err) {
       throw new ActRefused(String(err?.message ?? err), "bad_options");
     }
@@ -294,11 +296,11 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
    * Everything that can refuse the fork (options, a free place) is decided before the fork is written; `slot` is a place the caller
    * already holds (and releases through here).
    */
-  async function forkInto(sessionId, { at, upToMessageId, cwd, mode, model, effort, slot } = {}) {
+  async function forkInto(sessionId, { at, upToMessageId, cwd, mode, model, effort, connection, slot } = {}) {
     let release = slot;
     try {
       if (typeof adapter.forkPoint !== "function" || typeof adapter.forkSession !== "function") throw new NotSupported("this adapter cannot fork a session");
-      checkOpenOptions({ mode, model, effort });
+      checkOpenOptions({ mode, model, effort, connection });
       release ??= reserve();
       let cut = upToMessageId;
       if (at !== undefined && cut === undefined) {
@@ -317,7 +319,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
       try {
         const past = await findPast(made.sessionId);
         release(); // the place is given up in the same step that resume() claims it
-        return await resumeSession({ ...past, cwd: cwd ?? past.cwd }, { mode, model, effort, forkedFrom: { sessionId, at: at ?? null } });
+        return await resumeSession({ ...past, cwd: cwd ?? past.cwd }, { mode, model, effort, connection, forkedFrom: { sessionId, at: at ?? null } });
       } catch (err) {
         if (err instanceof TooManySessions) throw err;
         throw new ActFailed(`The fork was made (session ${made.sessionId}) but could not be opened: ${String(err?.message ?? err)}`);
@@ -557,6 +559,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
             if (conversation) {
               // Everything that can refuse the conversation part is asked before a file is touched, and its place is held.
               if (typeof adapter.forkPoint !== "function" || typeof adapter.forkSession !== "function") throw new NotSupported("this adapter cannot fork a session");
+              checkOpenOptions({ connection: state.connection?.name });
               slot = reserve();
               try {
                 upToMessageId = (await adapter.forkPoint(sessionId, to)).messageId;
@@ -576,7 +579,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
             }
             if (!conversation) return { id, ...result };
             try {
-              const forked = await forkInto(sessionId, { at: to, upToMessageId, cwd: info.cwd, slot });
+              const forked = await forkInto(sessionId, { at: to, upToMessageId, cwd: info.cwd, slot, connection: state.connection?.name });
               return { id: forked.id, ...result };
             } catch (err) {
               const why = err instanceof Error ? err.message : String(err);
@@ -705,7 +708,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
     return resumeSession(past, options);
   }
 
-  async function resumeSession(past, { mode, model, effort, forkedFrom } = {}) {
+  async function resumeSession(past, { mode, model, effort, connection, forkedFrom } = {}) {
     if (stopped) throw new Error("the service is shutting down");
     const sessionId = past?.sessionId;
     if (!isSessionId(sessionId)) throw new BadSessionId();
@@ -725,6 +728,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
       if (mode !== undefined) opts.mode = mode;
       if (model !== undefined) opts.model = model;
       if (effort !== undefined) opts.effort = effort;
+      if (connection !== undefined) opts.connection = connection;
       const session = adapter.open(opts);
       let id = session.sessionId;
       if (!id || sessions.has(id)) id = `s-${sessions.size + 1}-${Date.now().toString(36)}`;
@@ -738,20 +742,21 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
   }
 
   return {
-    capabilities: () => adapter.capabilities(),
+    capabilities: (options) => (options ? adapter.capabilities(options) : adapter.capabilities()),
 
     async commandsIn(cwd) {
       if (typeof adapter.commandsIn === "function") return adapter.commandsIn(cwd);
       return (await adapter.capabilities())?.commands ?? [];
     },
 
-    create({ cwd, mode, model, effort } = {}) {
+    create({ cwd, mode, model, effort, connection } = {}) {
       if (stopped) throw new Error("the service is shutting down");
       if (runningCount() >= maxSessions) throw new TooManySessions(maxSessions);
       const opts = { cwd };
       if (mode !== undefined) opts.mode = mode;
       if (model !== undefined) opts.model = model;
       if (effort !== undefined) opts.effort = effort;
+      if (connection !== undefined) opts.connection = connection;
       const session = adapter.open(opts);
       let id = session.sessionId;
       if (!id || sessions.has(id)) id = `s-${sessions.size + 1}-${Date.now().toString(36)}`;
@@ -834,7 +839,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
       return typeof stored === "string" && stored ? stored : clean;
     },
 
-    async fork(sessionId, { at, cwd, mode, model, effort } = {}) {
+    async fork(sessionId, { at, cwd, mode, model, effort, connection } = {}) {
       if (stopped) throw new Error("the service is shutting down");
       if (!isSessionId(sessionId)) throw new BadSessionId();
       if (isWatching(sessionId)) throw new RunningElsewhere();
@@ -842,10 +847,10 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
       if (open) {
         // An open session is checked from its own state first: nothing reaches the adapter for a prompt it does not have.
         if (at !== undefined && findPrompt(open.state, at).first) throw new ActRefused(FIRST_PROMPT, "first_prompt");
-        return open.act("fork", () => forkInto(sessionId, { at, cwd: cwd ?? open.cwd, mode, model, effort }));
+        return open.act("fork", () => forkInto(sessionId, { at, cwd: cwd ?? open.cwd, mode, model, effort, connection: connection ?? open.state.connection?.name }));
       }
       const past = await findPast(sessionId);
-      return forkInto(sessionId, { at, cwd: cwd ?? past.cwd, mode, model, effort });
+      return forkInto(sessionId, { at, cwd: cwd ?? past.cwd, mode, model, effort, connection });
     },
 
     list() {
@@ -855,6 +860,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
         title: s.state.title,
         cwd: s.state.cwd,
         phase: s.state.phase,
+        turnOk: s.state.turnOk,
         mode: s.state.mode,
         model: s.state.model,
         effort: s.state.effort,

@@ -4,6 +4,8 @@
 //   const adapter = createAdapter({ delayMs: 25 });   // delayMs: the pause between streamed chunks
 //   const adapter = createAdapter({ writeRules: true }); // see "suggest" below
 //   const adapter = createAdapter({ backgroundMs: 5000 }); // how long a `background` task runs (default 320 x delayMs)
+//   const adapter = createAdapter({ signedIn: false }); // nobody is signed in: inspect() says so, and a session on the Claude login ends its turn
+//        with Claude Code's words for it. adapter.signIn(true | false) changes it, as a person does in a terminal.
 //   const adapter = createAdapter({ writeFiles: true }); // the `write` word really writes (and a rewind restores) files, see "Session acts"
 //
 // The prompt's words choose what the turn does (whole words, any case). They can be combined; the
@@ -41,9 +43,14 @@
 //             no turn after it. Timers are unref'd and cleared when the session closes.
 //   status    the turn's end carries the cost so far (`usage`, cumulative, $0.0123 a turn) and the turns, a
 //             `context` event follows with the numbers, and the session announces a plan name ("Fake plan")
+//   mismatch  the session then reports that it runs on something else than the connection chosen, as the Claude adapter would say it
 //   limit     a `limits` event with a rate-limit text that is not the normal one, in plain words
 //   error     ends the turn with `turn_error` (no `turn_end`), like an SDK stream error
 //   (none)    a short reply that quotes the prompt
+//
+// Connections: with createAdapter({ connections }) (the store of src/connections.js) a session takes one by name, or the one in use, as
+// the Claude adapter does, and refuses one that cannot be used. It says at once what was chosen and, in its first turn, what it "runs on"
+// (a `connection` event). No key is used or sent anywhere. The models offered are those of the connection: Opus is not there on a gateway.
 //
 // Images and commands (E2):
 // - send(text, { images: [{ mediaType, base64 }] }) takes images as the Claude adapter does, and refuses what it refuses
@@ -122,6 +129,7 @@ import { assertSessionId } from "./session-id.js";
 import { checkImages, describeImages } from "./images.js";
 import { checkCommand, offeredCommands, slashName } from "./commands.js";
 import { ActRefused, checkTitle } from "./acts.js";
+import { describeChosen, describeReport } from "../connections.js";
 
 const MODES = ["default", "acceptEdits", "plan"];
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -258,7 +266,7 @@ const NO_CHECKPOINT = "No file checkpoint found for this message.";
 const DURABLE = new Set(["session", "prompt", "thinking", "text", "tool", "tool_result", "spawn", "agent_end", "turn_end"]);
 const lineCount = (text) => (text == null || text === "" ? 0 : text.split("\n").length);
 
-export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null } = {}) {
+export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true } = {}) {
   const stepMs = delayMs * 20;
   const slowMs = delayMs * 8;
 
@@ -455,8 +463,21 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       return out;
     },
 
-    async capabilities() {
-      return { modes: [...MODES], models: MODELS.map((m) => ({ ...m, efforts: [...m.efforts] })), commands: offeredCommands(FAKE_COMMANDS) };
+    signIn(on = true) {
+      signedIn = on;
+    },
+
+    /** The part of the Claude adapter's inspect() that the check before a start reads: whose login it is, as accountInfo() says it. */
+    async inspect() {
+      return { account: signedIn ? { apiProvider: "firstParty", subscriptionType: "Fake plan" } : { apiProvider: "firstParty", tokenSource: "none" } };
+    },
+
+    async capabilities({ connection } = {}) {
+      let kind = "login";
+      try {
+        kind = connections?.resolve(connection).kind ?? "login";
+      } catch { /* it cannot be used: a session on it is refused */ }
+      return { modes: [...MODES], models: MODELS.filter((m) => kind !== "gateway" || m.id !== "opus").map((m) => ({ ...m, efforts: [...m.efforts] })), commands: offeredCommands(FAKE_COMMANDS) };
     },
 
     /** What `/` offers in a session started in `cwd`: the commands of capabilities() and one that names the folder (see the header). */
@@ -520,6 +541,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       if (resume !== null) assertSessionId(resume);
       const mode0 = opts.mode ?? "default";
       checkMode(mode0);
+      const connection = connections ? connections.resolve(opts.connection) : null;
       let id = resume ?? randomUUID(); // /clear starts a new one
       const info = { cwd, mode: mode0, model: opts.model ?? "haiku" };
       if (opts.effort) info.effort = opts.effort;
@@ -552,6 +574,21 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       let turnPrompt = null; // the promptId of the turn that is running: what its file changes belong to
       const announce = () => emit("session", { ...info });
       announce();
+      let saidConnection = "";
+      const sayConnection = (report) => {
+        if (JSON.stringify(report) !== saidConnection) emit("connection", report);
+        saidConnection = JSON.stringify(report);
+      };
+      if (connection) sayConnection(describeChosen(connection));
+      /** What the session "runs on": what Claude Code's accountInfo() would say for the connection, or for another one. */
+      const reportConnection = (differs) => {
+        const key = { apiKeySource: "ANTHROPIC_API_KEY" };
+        const token = { tokenSource: "ANTHROPIC_AUTH_TOKEN" };
+        const { kind, header, provider } = connection;
+        const right = kind === "login" ? { subscriptionType: "Fake plan" } : kind === "cloud" ? { apiProvider: provider } : kind === "anthropic" || header === "x-api-key" ? key : token;
+        sayConnection({ name: connection.name, ...describeReport(connection, differs ? (kind === "login" ? key : { subscriptionType: "Fake plan" }) : right) });
+      };
+      let differs = false;
 
       const wait = (ms) =>
         new Promise((resolve, reject) => {
@@ -745,6 +782,8 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
           emit("background", { taskId, taskKind: "bash", label, running: true, startedAt: new Date().toISOString() });
           reply = "started";
         }
+        if (has("mismatch")) differs = true;
+        if (connection) reportConnection(differs);
         if (has("status")) {
           turnStatus = true;
           if (!info.plan) {
@@ -841,6 +880,11 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
             const arg = text.trim().split(/\s+/).slice(1).join(" ");
             emit("text", { text: LOCAL_NAMES[name] ? LOCAL_OUTPUT[LOCAL_NAMES[name]] : `Hello, ${arg || "world"}! (the fake's custom command)` });
             emit("turn_end", { ok: true });
+            return;
+          }
+          if (!signedIn && (connection?.kind ?? "login") === "login") {
+            emit("text", { text: "Not logged in · Please run /login" });
+            emit("turn_end", { ok: false });
             return;
           }
           const ended = await script(text);

@@ -144,8 +144,9 @@ test("raw HTML is text: no element comes from what a reply says", () => {
   for (const text of hostile) {
     const node = renderMarkdown(text);
     for (const kid of all(node, "*")) {
+      assert.ok([undefined, "auto"].includes(kid._attrs.get("dir")), "a direction is never the text's to set");
       assert.ok(ALLOWED.has(kid.localName), `${JSON.stringify(text)} made a <${kid.localName}>`);
-      for (const name of kid._attrs.keys()) assert.match(name, /^(class|start|target|rel|href)$/, `${JSON.stringify(text)} set ${name}`);
+      for (const name of kid._attrs.keys()) assert.match(name, /^(class|start|target|rel|href|dir)$/, `${JSON.stringify(text)} set ${name}`);
     }
     for (const tag of ["script", "img", "iframe", "style", "svg", "form", "input", "b", "i"]) assert.equal(all(node, tag).length, 0);
     const letters = (s) => s.replace(/[^a-z<>]/gi, "");
@@ -179,4 +180,25 @@ test("a reply of every kind keeps all its words", () => {
   const node = renderMarkdown(text);
   assert.deepEqual(node.children.map((k) => k.localName), ["h3", "p", "ol", "blockquote", "div", "p"]);
   assert.equal(node.textContent.replace(/\s+/g, " "), "PlanFirst, read the config:Open itChange:npm testnotekvabSee docs (https://example.com).");
+});
+
+test("as words: one line of sentences, without marks, addresses, code or tables", async () => {
+  const { markdownWords } = await import("../web/kit/markdown.js");
+  const page = loadPage("<!doctype html><html><head></head><body></body></html>").install();
+  try {
+    const cases = [
+      ["", ""],
+      ["plain words", "plain words"],
+      ["# Title\n\nFirst *thing*.\n\nSecond `a_b`", "Title: First thing. Second a_b"],
+      ["- one\n- two:\n  - three\n\nend", "one. two: three. end"],
+      ["see [here](https://a.example/x) or https://b.example", "see here or https://b.example"],
+      ["before\n\n```\ncode\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nafter", "before. after"],
+      ["```\nonly code\n```", "(code)"],
+      ["a<br>b <details><summary>more</summary>", "a b more"],
+      ["if a < b then List<T>", "if a < b then List<T>"],
+    ];
+    for (const [md, out] of cases) assert.equal(markdownWords(md), out, JSON.stringify(md));
+  } finally {
+    page.uninstall();
+  }
 });

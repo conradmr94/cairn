@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import { PRIVATE_WORDS } from "./private-files.js";
 
 export const MAX_QUERY = 200;
 const LIMIT = 50;
@@ -175,9 +176,10 @@ export async function listFiles(dir, q = "", { limit = LIMIT, maxScan = MAX_SCAN
 // The files panel: read-only, inside the session's folder.
 //
 //   listTree(dir, rel?)  -> Promise<{ path, entries: [{ name, kind: "dir" | "file", size?, ignored? }], truncated }>
-//   readFile(dir, rel)   -> Promise<{ path, size, text, truncated } | { path, size, binary: true } | { path, size, image: true }>
-//   readImage(dir, rel)  -> Promise<{ path, type, bytes }>
-//   All three throw TreePathRefused { status } (400: not a plain path, or a folder where a file is wanted and the reverse; 404: not there,
+//   readFile(dir, rel, { isPrivate? }?)   -> Promise<{ path, size, text, truncated } | { path, size, binary: true } | { path, size, image: true }>
+//   readImage(dir, rel, { isPrivate? }?)  -> Promise<{ path, type, bytes }>
+//   All three throw TreePathRefused { status } (400: not a plain path, or a folder where a file is wanted and the reverse; 403: one of
+//   Undivided's own files that hold a key or a password, as `isPrivate` says (private-files.js); 404: not there,
 //   or not inside the folder; 413: an image over the bound; 415: not an image) or the file system's own error when `dir` is gone.
 //
 // - `rel` is a path relative to `dir` with forward slashes ("" is the folder itself; "." segments and a trailing slash are dropped, and
@@ -340,7 +342,7 @@ function imageType(head) {
 }
 
 /** Opens the file at `plain` for reading, never through a link: { handle, size, real } (the caller closes it). */
-async function openFile(dir, rel) {
+async function openFile(dir, rel, isPrivate = () => false) {
   const plain = cleanPath(rel);
   if (!plain) throw new TreePathRefused("path must be the name of a file");
   const { root, real } = await resolveInside(dir, plain);
@@ -359,6 +361,7 @@ async function openFile(dir, rel) {
     if (now !== real || inside === "" || leadsOut(inside) || hasGit(inside)) throw new TreePathRefused("not found in the session's folder", 404);
     const same = await fs.promises.stat(now);
     if (same.dev !== again.dev || same.ino !== again.ino) throw new TreePathRefused("not found in the session's folder", 404);
+    if (isPrivate(now, again)) throw new TreePathRefused(PRIVATE_WORDS, 403);
     return { handle, size: again.size, plain };
   } catch (e) {
     await handle?.close().catch(() => {});
@@ -367,8 +370,8 @@ async function openFile(dir, rel) {
   }
 }
 
-export async function readFile(dir, rel) {
-  const { handle, size, plain } = await openFile(dir, rel);
+export async function readFile(dir, rel, { isPrivate } = {}) {
+  const { handle, size, plain } = await openFile(dir, rel, isPrivate);
   try {
     const want = Math.min(size, MAX_TEXT + 4); // a few bytes over, so a character cut at the bound is whole or dropped, not half
     const buf = Buffer.alloc(want);
@@ -394,8 +397,8 @@ export async function readFile(dir, rel) {
   }
 }
 
-export async function readImage(dir, rel) {
-  const { handle, size, plain } = await openFile(dir, rel);
+export async function readImage(dir, rel, { isPrivate } = {}) {
+  const { handle, size, plain } = await openFile(dir, rel, isPrivate);
   try {
     const head = Buffer.alloc(Math.min(size, 16));
     await handle.read(head, 0, head.length, 0);

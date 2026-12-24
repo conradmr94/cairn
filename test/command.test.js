@@ -160,7 +160,7 @@ test("package.json: Undivided is this command", () => {
   assert.equal(pkg.scripts.start, "node undivided.js");
   assert.deepEqual(Object.keys(pkg.bin), ["undivided"]);
   assert.match(fs.readFileSync(BIN, "utf8"), /^#!\/usr\/bin\/env node/, "the bin is runnable");
-  assert.ok(fs.statSync(BIN).mode & 0o111, "and executable");
+  if (process.platform !== "win32") assert.ok(fs.statSync(BIN).mode & 0o111, "and executable"); // Windows has no such bit
 });
 
 /** A stand-in that says this hello. */
@@ -229,6 +229,49 @@ test("a second Undivided finds the one in the background", async (t) => {
   assert.equal(second.code, 0);
   assert.match(second.out, /already running/);
   assert.ok(alive(bg.pid) && bg.note().pid === bg.pid, "the first is untouched");
+});
+
+test("the fake agent and the real one are not taken for each other", async (t) => {
+  const bg = await startBackground(t);
+  assert.match(bg.started.out, /with the fake agent/);
+  assert.match((await get(bg.port, "/")).body, /name="undivided-fake"/, "the page is told too");
+  const at = ["--port", String(bg.port)];
+  assert.match((await runBg(t, bg.dir, ["status", ...at]).done).out, /with the fake agent \(--fake\): nothing in it reaches Claude Code/);
+  const real = await runBg(t, bg.dir, ["--no-open", ...at]).done;
+  assert.equal(real.code, 1, "a real start does not settle for the fake one");
+  assert.equal(real.out, "");
+  assert.match(real.err, new RegExp(`with the fake agent.*has to be stopped first: undivided stop --port ${bg.port}\\n`));
+  // The other way round: a note that says the one there is real (a real one is never started here).
+  const file = path.join(bg.dir, `undivided-${bg.port}.json`);
+  fs.writeFileSync(file, JSON.stringify({ ...bg.note(), fake: false }));
+  const fake = await runBg(t, bg.dir, ["--fake", "--no-open", ...at]).done;
+  assert.equal(fake.code, 1, "and --fake does not open the real one");
+  assert.match(fake.err, /The real Undivided is running/);
+  assert.ok(alive(bg.pid));
+});
+
+test("what is saved with the fake agent stays out of the real connections", async (t) => {
+  const home = folder(t);
+  const real = path.join(home, ".undivided", "connections.json");
+  fs.mkdirSync(path.dirname(real));
+  const before = JSON.stringify({ version: 1, inUse: null, saved: [{ name: "Real", kind: "anthropic", key: "made-up-real-key-1" }] });
+  fs.writeFileSync(real, before);
+  const child = spawn(process.execPath, [BIN, "--fake", "--no-open", "--foreground", "--port", "0"], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, HOME: home, USERPROFILE: home, UNDIVIDED_STATE_DIR: path.join(home, "run") } });
+  t.after(() => child.kill("SIGKILL"));
+  const port = await new Promise((resolve) => child.stdout.on("data", (d) => /127\.0\.0\.1:(\d+)/.test(String(d)) && resolve(Number(RegExp.$1))));
+  const token = /name="undivided-token" content="([^"]+)"/.exec((await get(port, "/")).body)[1];
+  const added = await fetch(`http://127.0.0.1:${port}/api/connections`, { method: "POST", headers: { "content-type": "application/json", origin: `http://127.0.0.1:${port}`, "x-undivided-token": token }, body: JSON.stringify({ kind: "openrouter", key: "made-up-pretend-key", use: true }) });
+  const { connections } = await added.json();
+  assert.deepEqual(connections.map((c) => c.name), ["Claude login", "OpenRouter"], "it does not list the real ones");
+  assert.equal(fs.readFileSync(real, "utf8"), before, "nor change them");
+});
+
+test("undivided --version and undivided help answer", async (t) => {
+  const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  assert.deepEqual(await plain(t, [BIN, "--version"]), { out: `undivided ${version}\n`, err: "", code: 0 });
+  const help = await plain(t, [BIN, "help"]);
+  assert.equal(help.code, 0);
+  assert.match(help.out, /^usage: undivided/);
 });
 
 test("undivided status says whether Undivided is running, and where", async (t) => {
@@ -303,4 +346,87 @@ test("a background start that fails says why", async (t) => {
   assert.equal(r.code, 1);
   assert.match(r.err, /could not start in the background/);
   assert.match(r.err, /--foreground/);
+});
+
+// ---- what a first start can trip over ------------------------------------------------------------------------------------------------
+
+/** Runs `node ...argv` with a home of its own, in `cwd`. Resolves with { code, out, err }. */
+function plain(t, argv, { cwd = ROOT, env = {} } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, argv, { cwd, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...HOME, UNDIVIDED_STATE_DIR: STATE_DIR, ...env } });
+    const r = { out: "", err: "" };
+    child.stdout.setEncoding("utf8").on("data", (d) => (r.out += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (r.err += d));
+    child.on("close", (code) => resolve({ ...r, code }));
+    t.after(() => child.exitCode === null && child.kill("SIGKILL"));
+  });
+}
+const folder = (t) => {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "undivided-test-first-")));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+test("first start: a Node that is too old is told so in one sentence, before any module is loaded", async (t) => {
+  const dir = folder(t);
+  // The check has to come before Undivided's own modules, which an old Node cannot read: here they are not even there.
+  fs.copyFileSync(BIN, path.join(dir, "undivided.mjs"));
+  fs.writeFileSync(path.join(dir, "old.cjs"), 'Object.defineProperty(process, "versions", { value: { ...process.versions, node: "18.20.8" } });');
+  const r = await plain(t, ["--require", path.join(dir, "old.cjs"), path.join(dir, "undivided.mjs")]);
+  assert.equal(r.code, 1);
+  assert.equal(r.err, "Undivided needs Node 20 or newer, and this is Node 18.20.8. Install a newer one from https://nodejs.org, then run undivided again.\n");
+  const { engines } = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
+  assert.match(engines.node, /^>=20\b/, "what is asked for is what package.json asks for");
+});
+
+test("first start: a folder given as an argument is answered with where to choose it", async (t) => {
+  for (const arg of [".", "/some/where", "src"]) {
+    const r = await plain(t, [BIN, arg]);
+    assert.equal(r.code, 2);
+    assert.match(r.err, /takes no folder here.*choose the folder there\.\n$/, arg);
+  }
+  assert.match((await plain(t, [BIN, "strat"])).err, /unknown argument: strat\nusage:/, "another word is still an unknown one");
+});
+
+test("first start: parts that were not installed are named, and nothing is started", async (t) => {
+  const dir = folder(t);
+  fs.cpSync(path.join(ROOT, "src"), path.join(dir, "src"), { recursive: true });
+  for (const f of ["undivided.js", "package.json"]) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
+  const start = () => plain(t, [path.join(dir, "undivided.js"), "--no-open", "--port", "0"]);
+  const no = await start();
+  assert.equal(no.code, 1);
+  assert.match(no.err, /the Claude Agent SDK is missing\. Run npm install in /);
+  const sdk = path.join(dir, "node_modules", "@anthropic-ai", "claude-agent-sdk");
+  fs.mkdirSync(sdk, { recursive: true });
+  fs.writeFileSync(path.join(sdk, "package.json"), "{}");
+  const half = await start();
+  assert.equal(half.code, 1);
+  assert.match(half.err, /Claude Code for this computer \(.+\) is missing\. Run npm install in /);
+  assert.equal(no.out + half.out, "");
+});
+
+test("first start: from a folder that has been deleted it starts all the same", { skip: process.platform === "win32" }, async (t) => {
+  const dir = folder(t);
+  const gone = path.join(dir, "gone");
+  fs.mkdirSync(gone);
+  const sh = await new Promise((resolve) => {
+    const child = spawn("sh", ["-c", `rmdir "${gone}" && exec "${process.execPath}" "${BIN}" status --port 1`], { cwd: gone, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...HOME, UNDIVIDED_STATE_DIR: STATE_DIR } });
+    let all = "";
+    for (const s of [child.stdout, child.stderr]) s.on("data", (d) => (all += d));
+    child.on("close", () => resolve(all));
+  });
+  assert.equal(sh, "Undivided is not running on port 1\n");
+});
+
+test("first start: a taken port names another to try, and a home that cannot be written to is named", async (t) => {
+  const server = net.createServer((s) => s.destroy());
+  const port = await listen(server);
+  t.after(() => server.close());
+  const busy = await plain(t, [BIN, "--fake", "--no-open", "--port", String(port)]);
+  assert.equal(busy.code, 1);
+  assert.match(busy.err, new RegExp(`using port ${port}, .*undivided --port ${port < 65535 ? port + 1 : 4379}\\n$`));
+  const file = path.join(folder(t), "a-file");
+  fs.writeFileSync(file, "");
+  const r = await plain(t, [BIN, "--fake", "--no-open", "--port", "0"], { env: { UNDIVIDED_STATE_DIR: path.join(file, "run") } });
+  assert.match(r.err, /keeps its notes in .*a-file.*folders you can write to/);
 });

@@ -22,6 +22,10 @@ import { tempRoot, waitFor, sleep } from "./helpers.js";
 const PAST = "f1000000-0000-4000-8000-000000000001";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// Undivided runs a command with a shell given as a / path, else /bin/sh (src/session/shell.js). Windows has neither, so there the panel's
+// own tests run and those that need a real command do not.
+const NEEDS_SH = { skip: process.platform === "win32" && "the terminal panel needs /bin/sh, which Windows does not have" };
+
 // ---- small helpers ------------------------------------------------------------------------------------------
 
 function call(port, method, urlPath, { headers = {}, body } = {}) {
@@ -177,7 +181,7 @@ const pidIn = (text, name) => Number(new RegExp(`${name}=(\\d+)`).exec(text)?.[1
 
 // ---- T6 -----------------------------------------------------------------------------------------------------
 
-test("a command runs in the session folder and its output and exit code arrive", async (t) => {
+test("a command runs in the session folder and its output and exit code arrive", NEEDS_SH, async (t) => {
   await t.test("the folder, both streams and the exit code", async (t) => {
     const dir = folder(t);
     const rig = await rigIn(t, dir);
@@ -248,7 +252,7 @@ test("a command runs in the session folder and its output and exit code arrive",
 
 // ---- T7 -----------------------------------------------------------------------------------------------------
 
-test("stopping a run ends it and what it started", async (t) => {
+test("stopping a run ends it and what it started", NEEDS_SH, async (t) => {
   await t.test("the shell and the sleep it started are both gone within 5 s", async (t) => {
     const rig = await rigIn(t, folder(t));
     const runId = await rig.start("echo shell=$$; sleep 60 & echo child=$!; wait");
@@ -321,7 +325,7 @@ test("stopping a run ends it and what it started", async (t) => {
 
 // ---- a command that leaves a process behind -----------------------------------------------------------------
 
-test("what a command leaves running is ended with its session and with the server", async (t) => {
+test("what a command leaves running is ended with its session and with the server", NEEDS_SH, async (t) => {
   await t.test("closing the session kills it", async (t) => {
     const rig = await rigIn(t, folder(t), { shell: { idleMs: 150 } });
     const s = rig.stream(await rig.start("sleep 8123 & echo bg=$!"));
@@ -379,7 +383,7 @@ test("what a command leaves running is ended with its session and with the serve
 
 // ---- T8 -----------------------------------------------------------------------------------------------------
 
-test("one run at a time per session", async (t) => {
+test("one run at a time per session", NEEDS_SH, async (t) => {
   const rig = await rigIn(t, folder(t));
   const first = await rig.start("echo one; sleep 30");
   const s = rig.stream(first);
@@ -398,7 +402,7 @@ test("one run at a time per session", async (t) => {
 
 // ---- T9 -----------------------------------------------------------------------------------------------------
 
-test("the shell routes are guarded and bounded", async (t) => {
+test("the shell routes are guarded and bounded", NEEDS_SH, async (t) => {
   const dir = folder(t);
   const rig = await rigIn(t, dir);
   const marker = path.join(dir, "ran.txt");
@@ -464,7 +468,7 @@ test("the shell routes are guarded and bounded", async (t) => {
   assert.equal(fs.existsSync(marker), false, "nothing that was refused ran");
 });
 
-test("a session that has ended, or is only watched, has no terminal; one dropped from the list takes its run with it", async (t) => {
+test("a session that has ended, or is only watched, has no terminal; one dropped from the list takes its run with it", NEEDS_SH, async (t) => {
   await t.test("an ended session is 409 in words", async (t) => {
     const e = endable();
     const rig = await rigIn(t, folder(t), { adapter: e.adapter });
@@ -510,7 +514,7 @@ test("a session that has ended, or is only watched, has no terminal; one dropped
 
 const THREE_MIB = "head -c 3145728 /dev/zero | tr '\\000' x";
 
-test("output is bounded", async (t) => {
+test("output is bounded", NEEDS_SH, async (t) => {
   await t.test("the kept output, the stream and the exit say so", async (t) => {
     const rig = await rigIn(t, folder(t));
     const runId = await rig.start(THREE_MIB);
@@ -583,7 +587,7 @@ async function storeFor(t, rig) {
   return store;
 }
 
-test("the store runs a command, shows its output as it comes, stops it, and finds it again after a reload", async (t) => {
+test("the store runs a command, shows its output as it comes, stops it, and finds it again after a reload", NEEDS_SH, async (t) => {
   const rig = await rigIn(t, folder(t));
   const store = await storeFor(t, rig);
   assert.equal(store.meta.get().shell, null, "nothing has run");
@@ -692,7 +696,7 @@ test("output is text, never HTML", async (t) => {
     assert.ok(part.node.textContent.includes(NASTY));
   });
 
-  await t.test("end to end: a real run whose output is markup arrives in the store raw and reaches the page as text", async (t) => {
+  await t.test("end to end: a real run whose output is markup arrives in the store raw and reaches the page as text", NEEDS_SH, async (t) => {
     const rig = await rigIn(t, folder(t));
     const store = await storeFor(t, rig);
     const page = loadPage("<html><body></body></html>");
@@ -826,4 +830,12 @@ test("output is text, never HTML", async (t) => {
     await settle();
     assert.match(part.node.querySelector("#terminal-status").textContent, /A command is already running\./);
   });
+});
+
+test("on Windows, where there is no shell to ask yet, a command is refused in words and nothing is started", async (t) => {
+  const { createShells } = await import("../src/session/shell.js");
+  const shells = createShells({ platform: "win32" });
+  t.after(() => shells.closeAll());
+  assert.throws(() => shells.start("s", process.cwd(), "echo hello"), (e) => e.status === 409 && /does not work on Windows yet/.test(e.message));
+  assert.equal(shells.current("s"), null);
 });

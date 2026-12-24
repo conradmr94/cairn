@@ -15,6 +15,10 @@
 // for COMMANDS_DELAY_MS, so a Claude Code process is not started for every key or every folder passed. No folder asks nothing. An answer for a
 // folder that is no longer the one chosen is dropped.
 //
+// What it runs on: the connection is chosen here (the one in use, unless another is picked) and the session keeps it. The lists of models
+// and efforts are those of the connection chosen (GET /api/capabilities?connection=); a model that is not listed can be typed in by its id.
+// "Connections" opens the page where they are added and removed, and coming back finds this window as it was.
+//
 // Everything is built with createElement and textContent.
 import { el, put } from "../kit/dom.js";
 import { modeLabel, modelName } from "../kit/format.js";
@@ -23,7 +27,8 @@ import { modeLabel, modelName } from "../kit/format.js";
 const MODE_WORDS = { default: "Ask permissions", acceptEdits: "Accept edits", plan: "Plan mode", auto: "Auto mode", dontAsk: "Don't ask" };
 const modeWords = (m) => MODE_WORDS[m] ?? modeLabel(m);
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-import { displayName } from "../kit/composer.js";
+import { displayName, setTextIfChanged } from "../kit/composer.js";
+import { folderInside, folderSteps, isWholePath } from "../kit/portfolio.js";
 import { createComposer } from "../kit/composer-ui.js";
 
 const COMMANDS_DELAY_MS = 500; // how long a typed or browsed-to folder must be still before its commands are asked for
@@ -57,7 +62,9 @@ export function backButton(document, label) {
  *   drop: (cwd: string, name: string, base64: string) => Promise<object>, files: (cwd: string, query: string) => Promise<object>,
  *   capabilities: () => ({ modes?: string[], models?: Array<{ id: string, efforts?: string[] }> } | null), close: () => void,
  *   commandsIn?: (cwd: string) => Promise<{ ok: boolean, commands?: Array<{ name: string, description?: string, argumentHint?: string }>, error?: string }>,
- *   projects?: () => Array<{ name: string, cwd: string }> }} actions
+ *   projects?: () => Array<{ name: string, cwd: string }>, connections?: () => Promise<object>,
+ *   ready?: (name: string) => Promise<{ ok: boolean, state?: string, words?: string | null }>,
+ *   capabilitiesOf?: (name: string) => Promise<{ ok: boolean, capabilities?: object, error?: string }>, openConnections?: () => void }} actions
  */
 export function createFresh(document, actions) {
   const back = backButton(document, "Back to projects (Esc)");
@@ -86,9 +93,22 @@ export function createFresh(document, actions) {
   model.setAttribute("aria-label", "Model");
   mode.setAttribute("aria-label", "Mode");
   effort.setAttribute("aria-label", "Effort");
+  const runs = el("select", { id: "fresh-runs" });
+  runs.setAttribute("aria-label", "Runs on");
+  runs.setAttribute("aria-describedby", "fresh-runs-say");
+  const runsMore = el("button", { id: "fresh-connections", type: "button", class: "pill quiet", text: "Connections", title: "Add, choose or remove what sessions run on" });
+  const runsSay = el("p", { id: "fresh-runs-say", class: "hint", role: "status" });
+  // Said before Start is pressed: nobody is signed in, or the connection cannot be used (GET /api/ready). Start stays: only the person knows.
+  const runsNeed = el("p", { id: "fresh-runs-need", class: "problem", role: "status" });
+  const runsPart = el("div", { class: "fresh-where", hidden: true }, el("h2", { text: "Runs on" }), el("div", { class: "row" }, runs, runsMore), runsSay, runsNeed);
+  const modelId = el("input", { id: "fresh-model-id", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false, placeholder: "The model's id" });
+  modelId.setAttribute("aria-label", "The model's id");
+  modelId.setAttribute("aria-describedby", "fresh-model-say");
+  const modelPart = el("div", { class: "fresh-where", hidden: true }, el("div", { class: "row" }, modelId),
+    el("p", { id: "fresh-model-say", class: "hint", text: "The id as the connection knows it. Claude Code does not support models other than Claude through a gateway: they may fail or behave oddly." }));
   const opts = el("div", { class: "fresh-opts" }, el("label", {}, el("span", { text: "Model" }), model), el("label", {}, el("span", { text: "Mode" }), mode), el("label", {}, el("span", { text: "Effort" }), effort));
 
-  const text = el("textarea", { id: "fresh-text", rows: 3, placeholder: "Say something (or leave empty and start)" });
+  const text = el("textarea", { id: "fresh-text", rows: 3, dir: "auto", placeholder: "Say something (or leave empty and start)" });
   text.setAttribute("aria-label", "First message");
   text.setAttribute("aria-controls", "fresh-picker-list");
   text.setAttribute("aria-autocomplete", "list");
@@ -106,7 +126,7 @@ export function createFresh(document, actions) {
     el("header", { class: "pane-head" }, back, title),
     el("div", { class: "pane-col" },
       el("div", { class: "fresh-where" }, whereHead, project, pathRow, whereSay, browser),
-      opts, form));
+      runsPart, opts, modelPart, form));
   node.setAttribute("aria-labelledby", "fresh-title");
 
   let folderCommands = null; // the commands of `commandsFor`, once they have come
@@ -114,6 +134,13 @@ export function createFresh(document, actions) {
   let commandsSeq = 0;
   let commandsTimer = null;
 
+  let connection = null; // the connection chosen, once the list of them has come
+  let conns = null; // that list: [{ name, words, inUse, problem }]
+  let connCaps = null; // what a session on `connection` offers, once it has come: until then the page's own list shows
+  let connSeq = 0;
+  const caps = () => connCaps ?? actions.capabilities();
+
+  const OTHER_MODEL = "another model"; // no model's id: an id has no space
   const NONE = "none"; // values no folder's path can be (a path is absolute)
   const OTHER = "other";
   let kind = "session"; // "session": a project is picked from the list. "project": a folder is browsed to.
@@ -129,7 +156,7 @@ export function createFresh(document, actions) {
       loadCommands() {},
     },
     // `sessionCommands` is the list a folder's own commands come in (null until they do: the built-in list, capabilities', shows then).
-    meta: () => ({ capabilities: actions.capabilities(), sessionCommands: folderCommands, handle: null }),
+    meta: () => ({ capabilities: caps(), sessionCommands: folderCommands, handle: null }),
   });
   const say = (words) => composer.showProblem(words);
 
@@ -147,7 +174,7 @@ export function createFresh(document, actions) {
       folderCommands = null;
       composer.redraw();
     }
-    if (!cwd.startsWith("/") || typeof actions.commandsIn !== "function") return;
+    if (!isWholePath(cwd) || typeof actions.commandsIn !== "function") return;
     const mine = commandsSeq;
     const ask = async () => {
       const r = await actions.commandsIn(cwd);
@@ -201,18 +228,20 @@ export function createFresh(document, actions) {
     browserSay.textContent = r.dirs.length ? (r.truncated ? "Only the first 500 folders are listed." : "") : "No folders inside this one.";
     crumbs.textContent = "";
     // The way here, each part a step back up.
-    const parts = r.path.split("/").filter(Boolean);
+    const steps = folderSteps(r.path);
     const step = (label, target) => {
       const b = el("button", { type: "button", class: "crumb", text: label });
       b.addEventListener("click", () => go(target, true));
       return b;
     };
-    crumbs.append(step("/", "/"));
-    parts.forEach((part, i) => crumbs.append(step(displayName(part), `/${parts.slice(0, i + 1).join("/")}`), i < parts.length - 1 ? " / " : ""));
+    steps.forEach((s, i) => {
+      if (i > 1) crumbs.append(" / ");
+      crumbs.append(step(displayName(s.name), s.path));
+    });
     list.textContent = "";
     if (r.home && r.path !== r.home) list.append(el("li", {}, dirButton("Home", r.home, "up")));
     if (r.parent) list.append(el("li", {}, dirButton("Up one folder", r.parent, "up")));
-    for (const name of r.dirs) list.append(el("li", {}, dirButton(displayName(name), `${r.path === "/" ? "" : r.path}/${name}`)));
+    for (const name of r.dirs) list.append(el("li", {}, dirButton(displayName(name), folderInside(r.path, name))));
   }
 
   function dirButton(label, target, kind = "") {
@@ -224,10 +253,59 @@ export function createFresh(document, actions) {
   /** A choice to pass on: nothing for the blank entry or Claude Code's own "default". */
   const given = (v) => (v && v !== "default" ? v : undefined);
 
+  /** Reads what sessions can run on. `keep`: the connection that was chosen stays chosen, if it is still there. */
+  async function wantConnections(keep = false) {
+    if (typeof actions.connections !== "function") return;
+    const mine = ++connSeq;
+    const before = keep ? connection : null;
+    const r = await actions.connections();
+    if (mine !== connSeq) return;
+    conns = r.ok ? r.connections : null;
+    runsPart.hidden = false;
+    if (!conns) {
+      // The session then takes the one in use, whichever it is, and says so.
+      connection = null;
+      runs.hidden = true;
+      return void (runsSay.textContent = r.error);
+    }
+    runs.hidden = false;
+    runs.textContent = "";
+    for (const c of conns) runs.append(el("option", { value: c.name, text: displayName(c.name) }));
+    chooseConnection(conns.find((c) => c.name === before)?.name ?? r.inUse, r.problem);
+  }
+
+  let readySeq = 0;
+  async function wantReady() {
+    const mine = ++readySeq;
+    const which = connection;
+    const has = conns?.find((x) => x.name === which);
+    if (!has || has.problem || typeof actions.ready !== "function") return void setTextIfChanged(runsNeed, ""); // its problem is said already
+    const r = await actions.ready(which);
+    if (mine !== readySeq) return;
+    setTextIfChanged(runsNeed, r.ok && (r.state === "signed_out" || r.state === "refused") ? displayName(r.words ?? "") : "");
+  }
+
+  async function chooseConnection(name, problem = null) {
+    const mine = ++connSeq;
+    const c = conns.find((x) => x.name === name);
+    connection = c?.name ?? null;
+    runs.value = connection ?? "";
+    runsSay.textContent = displayName(problem ?? c?.problem ?? c?.words ?? "");
+    connCaps = null;
+    wantReady();
+    if (!connection || c.problem || typeof actions.capabilitiesOf !== "function") return fillOptions();
+    const r = await actions.capabilitiesOf(connection);
+    if (mine !== connSeq) return;
+    if (r.ok) connCaps = r.capabilities;
+    else runsSay.textContent = displayName(r.error);
+    fillOptions();
+    composer.redraw();
+  }
+
   function fillOptions() {
-    const caps = actions.capabilities();
-    const models = caps?.models ?? [];
-    const modes = caps?.modes ?? [];
+    const has = caps();
+    const models = has?.models ?? [];
+    const modes = has?.modes ?? [];
     const keepModel = model.value;
     const keepMode = mode.value;
     model.textContent = "";
@@ -236,7 +314,8 @@ export function createFresh(document, actions) {
     const ownMode = modes.includes("default");
     if (!ownModel) model.append(el("option", { value: "", text: "Default model" }));
     for (const m of models) model.append(el("option", { value: m.id, text: modelName(m.id, models) ?? m.id }));
-    model.value = models.some((m) => m.id === keepModel) ? keepModel : ownModel ? "default" : "";
+    model.append(el("option", { value: OTHER_MODEL, text: "Another model, by its id…" }));
+    model.value = keepModel === OTHER_MODEL || models.some((m) => m.id === keepModel) ? keepModel : ownModel ? "default" : "";
     mode.textContent = "";
     if (!ownMode) mode.append(el("option", { value: "", text: "Default mode" }));
     for (const m of modes) mode.append(el("option", { value: m, text: modeWords(m) }));
@@ -245,8 +324,8 @@ export function createFresh(document, actions) {
   }
 
   function fillEffort() {
-    const caps = actions.capabilities();
-    const efforts = (caps?.models ?? []).find((m) => m.id === model.value)?.efforts ?? [];
+    modelPart.hidden = model.value !== OTHER_MODEL;
+    const efforts = (caps()?.models ?? []).find((m) => m.id === model.value)?.efforts ?? [];
     const keep = effort.value;
     effort.textContent = "";
     effort.append(el("option", { value: "", text: "Default effort" }));
@@ -275,7 +354,18 @@ export function createFresh(document, actions) {
     text.focus();
   });
   path.addEventListener("input", () => wantCommands(COMMANDS_DELAY_MS));
-  model.addEventListener("change", fillEffort);
+  model.addEventListener("change", () => {
+    fillEffort();
+    if (!modelPart.hidden) modelId.focus();
+  });
+  // Enter in the box for the model's id goes on to the message; it never starts the session.
+  modelId.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    text.focus();
+  });
+  runs.addEventListener("change", () => chooseConnection(runs.value));
+  runsMore.addEventListener("click", () => actions.openConnections?.());
   back.addEventListener("click", () => actions.close());
   // Enter in the folder box looks the folder up when the browser is open; it never starts the session.
   path.addEventListener("keydown", (e) => {
@@ -309,6 +399,11 @@ export function createFresh(document, actions) {
       say("Choose a folder.");
       return void path.focus();
     }
+    const otherModel = model.value === OTHER_MODEL;
+    if (otherModel && !modelId.value.trim()) {
+      say("Type the model's id, or choose a model from the list.");
+      return void modelId.focus();
+    }
     busy = true;
     send.disabled = true;
     try {
@@ -323,7 +418,7 @@ export function createFresh(document, actions) {
         if (!s.ok) return void say(s.error);
         cwd = s.cwd;
       }
-      const r = await actions.start(cwd, { model: given(model.value), mode: given(mode.value), effort: effort.value || undefined, text: text.value, images: taken.images });
+      const r = await actions.start(cwd, { connection: connection ?? undefined, model: otherModel ? modelId.value.trim() : given(model.value), mode: given(mode.value), effort: effort.value || undefined, text: text.value, images: taken.images });
       if (!r.ok) return void say(r.error ?? "The session could not be started.");
       text.value = "";
       composer.reset();
@@ -348,7 +443,9 @@ export function createFresh(document, actions) {
       if (kind === "session") fillProjects(cwd);
       showBrowser(false);
       where();
+      connCaps = null;
       fillOptions();
+      wantConnections();
       commandsFor = null; // a window that was open before asks again: its list may have changed, and the built-in one shows meanwhile
       wantCommands();
       node.hidden = false;
@@ -358,11 +455,26 @@ export function createFresh(document, actions) {
         path.focus();
       } else (project.value === NONE && !cwd ? project : text).focus();
     },
+    /** Out of sight while the connections are looked at, with everything as it was; `resume` is the way back. */
+    pause() {
+      node.hidden = true;
+    },
+    resume() {
+      node.hidden = false;
+      wantConnections(true);
+      runsMore.focus();
+    },
     close() {
       seq++;
+      connSeq++;
+      readySeq++;
       commandsSeq++;
       clearTimeout(commandsTimer);
       node.hidden = true;
+    },
+    /** Back in this window, perhaps from signing in in a terminal: what was missing is asked for again. */
+    returned() {
+      if (!node.hidden && runsNeed.textContent) wantReady();
     },
     /** The lists of models and modes have come (or changed). */
     refresh() {

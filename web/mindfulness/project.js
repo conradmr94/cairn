@@ -28,9 +28,10 @@ export function createProjectPane(document, actions) {
   const fresh = el("button", { type: "button", class: "pill go", text: "New session" });
   const art = el("span", { class: "art proj-art", "aria-hidden": "true" });
   const list = el("ul", { class: "proj-sessions" });
+  const col = el("div", { class: "pane-col" }, list);
   const node = el("section", { id: "projpane", class: "pane proj", hidden: true },
     el("header", { class: "pane-head" }, back, art, el("div", { class: "pane-names" }, title, where), fresh),
-    el("div", { class: "pane-col" }, list));
+    col);
   node.setAttribute("aria-labelledby", "proj-title");
   let shown = null;
 
@@ -51,7 +52,7 @@ export function createProjectPane(document, actions) {
     for (const r of project.sessions) {
       const href = hrefOf(r);
       const w = sessionWords(r, now);
-      const a = el("a", { class: "proj-go", href }, el("span", { class: "proj-name", text: shownTitle(r.title, 140) }));
+      const a = el("a", { class: "proj-go", href }, el("span", { class: "proj-name", dir: "auto", text: shownTitle(r.title, 140) }));
       a.addEventListener("click", (e) => {
         if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
@@ -70,7 +71,7 @@ export function createProjectPane(document, actions) {
     open(project, now) {
       render(project, now);
       node.hidden = false;
-      (list.querySelector("a") ?? title).focus();
+      this.focus();
     },
     /** The lists have changed while the page is open. Null: the project is gone, and so is the page. */
     update(project, now) {
@@ -78,6 +79,11 @@ export function createProjectPane(document, actions) {
       if (!project) return actions.close();
       render(project, now);
     },
+    /** Puts the note about the project just left over its sessions. */
+    top(note) {
+      if (note.parentNode !== col) col.insertBefore(note, list);
+    },
+    focus: () => (list.querySelector("a") ?? title).focus(),
     close() {
       node.hidden = true;
       shown = null;

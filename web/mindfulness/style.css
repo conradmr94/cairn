@@ -181,7 +181,7 @@ button.go:hover { background: var(--go-raised); color: var(--go-ink); }
 .panel-btn[aria-expanded="true"] .panel-count { display: none; }
 
 /* fields: a pill with an edge you can see (3:1) */
-input[type="text"], input[type="search"], select, textarea {
+input[type="text"], input[type="password"], input[type="search"], select, textarea {
   background: color-mix(in srgb, var(--page-raised) 70%, transparent);
   color: var(--page-ink);
   border: 1px solid var(--edge);
@@ -380,7 +380,34 @@ body[data-ready] .project .newhere { transition: opacity 300ms, background 300ms
 .overview.is-current .project:focus-within .newhere, .overview.is-current .project:hover .newhere { visibility: visible; opacity: 1; }
 .card .about { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* where the project just left stands (R5) */
+/* where the project just left stands (R5): words on the page, with no box round them. Its state is one line, whatever it comes to say (two are
+   kept for it in a narrow window, where it wraps), so a change moves nothing below it */
+.left { display: flex; flex-direction: column; gap: 0.9rem; }
+.left-title { font-size: calc(0.9375rem * var(--text)); font-weight: 400; line-height: 1.5; letter-spacing: 0; }
+.left-name { display: block; color: var(--page-ink-quiet); overflow-wrap: anywhere; }
+.left-now { display: block; font-size: calc(1.125rem * var(--text)); font-weight: 560; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.left-now[data-kind="waiting"] { color: var(--page-ink-wait); }
+.left-now[data-kind="working"] { color: var(--page-ink-now); }
+.left-lines { margin: 0; display: grid; gap: 0.45rem; max-width: 46rem; }
+.left-lines > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0 1rem; font-size: calc(0.9375rem * var(--text)); line-height: 1.55; }
+.left-lines dt { color: var(--page-ink-quiet); }
+.left-lines dd { margin: 0; color: var(--page-ink-said); overflow-wrap: anywhere; }
+.left-do { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.left-do { margin-top: 0.3rem; }
+.ov-col > .left { max-width: 46rem; margin: 1.25rem 0 1.75rem; }
+.pane-col > .left { margin-bottom: 1rem; }
+@media (min-width: 70rem) { .ov-col > .left { margin-top: -2.6rem; } } /* beside the two buttons, whose row is empty on this side */
+
+/* the page of projects while there is none: a picture, a line on what this is, and one way to begin */
+.welcome { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 30rem); gap: 3.5rem; align-items: center; margin-top: clamp(1rem, 9vh, 6rem); }
+.welcome-art { aspect-ratio: 1 / 0.86; }
+.welcome-words { display: flex; flex-direction: column; align-items: flex-start; gap: 1.1rem; }
+.welcome-words h2 { font-size: calc(1.5rem * var(--text)); }
+.welcome-lead { font-size: calc(1.0625rem * var(--text)); line-height: 1.65; color: var(--page-ink-said); }
+.welcome-how { color: var(--page-ink-quiet); }
+.welcome-need { display: flex; flex-direction: column; align-items: flex-start; gap: 0.8rem; padding: 0.2rem 0 0.2rem 1.1rem; border-left: 2px solid var(--line-2); }
+.welcome-first { color: var(--page-ink-wait); }
+.fake-mark { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-wait); }
 
 .ov-more { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .startform {
@@ -452,6 +479,20 @@ body[data-ready] .pane:not([hidden]) { animation: open-soft 700ms var(--ease); }
 .pane .pill { padding-inline: 1.15rem; white-space: nowrap; }
 .fresh-opts label { display: flex; flex-direction: column; gap: 0.35rem; }
 .fresh-form { display: flex; flex-direction: column; gap: 0.5rem; }
+
+/* the connections: what sessions can run on, one to a line, and a form that opens under them */
+.conns-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.conns-list > li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.25rem; padding: 0.9rem 1.1rem; border-radius: 1.1rem; border: 1px solid var(--line); background: color-mix(in srgb, var(--page-raised) 60%, transparent); color: var(--page-ink); }
+.conns-list > li[data-in-use="true"] { border-color: var(--line-2); }
+.conns-what { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.conns-what h2 { font-size: calc(1rem * var(--text)); font-weight: 600; }
+.conns-now { color: var(--page-ink-now); font-size: calc(0.875rem * var(--text)); }
+.conns-form { display: flex; flex-direction: column; align-items: flex-start; gap: 0.9rem; }
+.conns-form [hidden], .conns-form[hidden] { display: none; }
+.conns-field { display: flex; flex-direction: column; gap: 0.35rem; width: min(26rem, 100%); }
+.conns-field > span:first-child { font-size: calc(0.875rem * var(--text)); font-weight: 600; color: var(--page-ink-quiet); }
+.conns-field input { width: 100%; border-radius: 0.625rem; padding-inline: 1.15rem; }
+.conns h1:focus { outline: none; }
 .fresh-box { display: flex; gap: 0.6rem; align-items: flex-end; padding: 0.6rem; border-radius: 1.125rem; border: 1px solid var(--edge); background: color-mix(in srgb, var(--page-well) 70%, transparent); color: var(--page-ink); box-shadow: inset 0 2px 12px var(--shadow); }
 .fresh-box:focus-within { border-color: var(--focus); }
 .fresh-form.dropping .fresh-box { border: 2px dashed var(--focus); box-shadow: 0 0 0 6px color-mix(in srgb, var(--focus) 16%, transparent); }
@@ -481,7 +522,6 @@ body[data-ready] .pane:not([hidden]) { animation: open-soft 700ms var(--ease); }
 #ov-menu[aria-expanded="true"] { color: var(--page-ink); }
 /* one bar over the projects: begin something new */
 .ov-new { display: flex; gap: 0.6rem; justify-content: flex-end; margin: 0.25rem 0 0.25rem; }
-.ov-foot .ov-keys { order: 2; }
 .settings { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
 
 /* the typeface and the other choices of look: small segmented pills */
@@ -528,7 +568,7 @@ body[data-ready] .pane:not([hidden]) { animation: open-soft 700ms var(--ease); }
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
-.here-title { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.here-title { text-align: left; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .here-state { flex: none; display: flex; align-items: center; gap: 0.55rem; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); }
 .here-state::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: rgb(185, 190, 208); }
 .here-state[data-phase="working"]::before, .nowline[data-phase="working"] .now-phase::before { background: rgb(var(--mint)); }
@@ -582,10 +622,10 @@ body[data-ready] .pane:not([hidden]) { animation: open-soft 700ms var(--ease); }
 .md h5, .md h6 { font-size: 1em; }
 .md > * + h3, .md > * + h4, .md > * + h5, .md > * + h6 { margin-top: 1.5em; }
 .md h3 + *, .md h4 + *, .md h5 + *, .md h6 + * { margin-top: 0.45em; }
-.md ul, .md ol { padding-left: 1.35em; }
+.md ul, .md ol { padding-inline-start: 1.35em; }
 .md li + li, .md li > * + * { margin-top: 0.3em; }
 .md li::marker { color: var(--page-ink-quiet); }
-.md blockquote { padding: 0.15em 0 0.15em 1.1em; border-left: 3px solid var(--line-2); border-radius: 2px; color: var(--page-ink-quiet); }
+.md blockquote { padding-block: 0.15em; padding-inline-start: 1.1em; border-inline-start: 3px solid var(--line-2); border-radius: 2px; color: var(--page-ink-quiet); }
 .md :not(pre) > code {
   font-size: 0.86em;
   padding: 0.14em 0.45em;
@@ -607,7 +647,7 @@ body[data-ready] .pane:not([hidden]) { animation: open-soft 700ms var(--ease); }
 .md hr { border: 0; border-top: 1px solid var(--line-2); margin-block: 1.5em; }
 .md .md-table { overflow-x: auto; }
 .md table { border-collapse: collapse; font-size: 0.92em; }
-.md th, .md td { padding: 0.5em 1.4em 0.5em 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.md th, .md td { padding-block: 0.5em; padding-inline-end: 1.4em; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
 .md th { font-weight: 500; color: var(--page-ink-quiet); }
 .md tbody tr:last-child td { border-bottom: 0; }
 .md .md-right { text-align: right; }
@@ -1183,6 +1223,14 @@ body[data-ready] .tray:not([hidden]) { animation: sheet-in 600ms var(--ease); }
 .chlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
 .chfile { width: 100%; text-align: left; display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; border-radius: 0.8rem; border-color: transparent; font-size: calc(0.875rem * var(--text)); overflow-wrap: anywhere; }
 .chfile:hover, .chfile:focus-visible { border-color: var(--line-2); }
+/* what the session runs on, in its controls; and in the foot when it is not what was chosen */
+.runs { display: flex; flex-direction: column; gap: 0.25rem; overflow-wrap: anywhere; }
+.runs[hidden], .runs-warn[hidden] { display: none; }
+.runs .hint { color: var(--page-ink-quiet); font-size: calc(0.875rem * var(--text)); }
+.runs-differs, .runs-warn { color: var(--page-ink-warn); }
+.runs-warn { display: flex; align-items: center; gap: 0.75rem; font-size: calc(0.875rem * var(--text)); overflow-wrap: anywhere; }
+.runs-warn > p { flex: 1 1 auto; min-width: 0; }
+.runs-warn > .pill { flex: none; }
 .chdiff { max-height: 50vh; padding: 0.75rem; font-size: calc(0.875rem * var(--text)); }
 .chdiffhead { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: center; margin-bottom: 0.5rem; font-family: var(--face); }
 .chpath { overflow-wrap: anywhere; }
@@ -1217,6 +1265,11 @@ body[data-ready] .tray:not([hidden]) { animation: sheet-in 600ms var(--ease); }
   :root { --side: 1rem; }
   .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
   .here-state span { display: none; }
+  .left-lines > div { grid-template-columns: minmax(0, 1fr); }
+  .left-now { white-space: normal; overflow: visible; overflow-wrap: anywhere; min-height: 3.2em; }
+  .banners { top: var(--head); } /* under the buttons, not over them */
+  .welcome { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; margin-top: 0.5rem; }
+  .welcome-art { aspect-ratio: 1 / 0.6; }
 }
 /* a phone: every button of the session's head stays inside the window (320px up); full screen is on the page of projects */
 @media (max-width: 30rem) {

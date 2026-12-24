@@ -32,7 +32,7 @@ The models themselves are very good, and anything built around them should inter
 
 ## Try it
 
-You need Node.js 20 or newer, and Claude Code installed and signed in.
+You need Node.js 20 or newer, and either Claude Code signed in on this computer or an API key ([how to add one](docs/guide.md#connections)).
 
 ```bash
 git clone https://github.com/conradmr94/cairn.git

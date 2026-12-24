@@ -3,6 +3,7 @@
 // and can be pressed only when the address is plainly http or https. Pictures are not loaded: they are shown as links.
 // Covered: paragraphs, headings, bullet and numbered lists (nested), fenced code, block quotes, rules, tables, inline code,
 // bold, italic, struck text, links and bare addresses. Anything else stays as the text it was written as.
+// markdownWords() is the same text as plain words on one line, for a place that has room for a sentence or two.
 
 import { el } from "./dom.js";
 
@@ -21,12 +22,57 @@ const TABLE_RULE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t
 const PUNCT = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
 
+const AUTO = { dir: "auto" }; // the writing direction is that of the words themselves (Arabic, Hebrew), block by block; code keeps its own
+
 /** The text as Markdown, in a new `<div class="md">`. */
 export function renderMarkdown(text) {
   const root = el("div", { class: "md" });
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/^[ \t]*\t[ \t]*/, (s) => s.replace(/\t/g, "    ")));
   blocks(lines, root, 0, false);
   return root;
+}
+
+const ENDS = /[.!?:;,\u2026\u3002\uff01\uff1f]["')\]\u201d\u2019]*$/; // a block that ends like this needs no full stop before the next
+const BLOCK = /^(?:pre|hr|ul|ol|li|blockquote|div|p|h\d)$/;
+const PLAIN_TAG = /<\/?(?:br|hr|details|summary|b|i|em|strong|p|div|span|sub|sup|kbd|center)(?:\s[^<>]*)?\/?>/gi;
+
+/**
+ * What Markdown says, as words on one line: no marks, no addresses behind links, and no code blocks, rules or tables (a text that is
+ * nothing else is said to be that: "(code)", "(a table)"). A heading ends in a colon, and every other block in a full stop where it has no
+ * ending of its own, so what stood on lines of its own still reads as sentences.
+ */
+export function markdownWords(text) {
+  const said = [];
+  let left = ""; // what was passed over first
+  const inlineWords = (n) => {
+    if (n.nodeType === 3) return n.textContent.replace(PLAIN_TAG, " ");
+    if (n.localName === "br") return " ";
+    if (n.localName === "code") return n.textContent;
+    return n.classList.contains("md-addr") ? "" : [...n.childNodes].map(inlineWords).join("");
+  };
+  const add = (raw, end) => {
+    const s = raw.replace(/\s+/g, " ").trim();
+    if (s) said.push({ s, end });
+  };
+  const walk = (parent) => {
+    let own = ""; // words straight in a list's item, with no paragraph around them
+    for (const n of parent.childNodes) {
+      const tag = n.localName ?? "";
+      if (!BLOCK.test(tag)) {
+        own += inlineWords(n);
+        continue;
+      }
+      add(own, ".");
+      own = "";
+      if (tag === "pre" || tag === "div") left ||= tag === "pre" ? "(code)" : "(a table)";
+      else if (/^h\d$/.test(tag)) add(inlineWords(n), ":");
+      else if (tag === "p") add(inlineWords(n), ".");
+      else walk(n);
+    }
+    add(own, ".");
+  };
+  walk(renderMarkdown(text));
+  return said.map(({ s, end }, i) => (i === said.length - 1 || ENDS.test(s) ? s : s + end)).join(" ") || left;
 }
 
 /** A web address that may be followed (http or https, no name or password in it), or null. */
@@ -68,7 +114,7 @@ function startsBlock(line) {
 
 function blocks(lines, parent, depth, tight) {
   if (depth > MAX_DEPTH) {
-    parent.append(el("p", { text: lines.join("\n") }));
+    parent.append(el("p", { ...AUTO, text: lines.join("\n") }));
     return;
   }
   let i = 0;
@@ -89,7 +135,7 @@ function blocks(lines, parent, depth, tight) {
     }
     const heading = HEADING.exec(line);
     if (heading && heading[2]) {
-      const node = el(HEADING_TAGS[heading[1].length - 1]);
+      const node = el(HEADING_TAGS[heading[1].length - 1], AUTO);
       inline(heading[2], node, 0, false);
       parent.append(node);
       i++;
@@ -103,7 +149,7 @@ function blocks(lines, parent, depth, tight) {
     if (QUOTE.test(line)) {
       const inner = [];
       for (; i < lines.length && QUOTE.test(lines[i]); i++) inner.push(lines[i].replace(/^ {0,3}> ?/, ""));
-      const node = el("blockquote");
+      const node = el("blockquote", AUTO);
       blocks(inner, node, depth + 1, false);
       parent.append(node);
       continue;
@@ -125,7 +171,8 @@ function blocks(lines, parent, depth, tight) {
     const words = para.join("\n").trimEnd();
     if (tight) inline(words, parent, 0, false);
     else {
-      const node = el("p");
+      // Inside a list or a quote the whole of it goes one way, with its marks or its rule on the side it starts from.
+      const node = el("p", /^(li|blockquote)$/i.test(parent.localName ?? "") ? {} : AUTO);
       inline(words, node, 0, false);
       parent.append(node);
     }
@@ -136,7 +183,7 @@ function blocks(lines, parent, depth, tight) {
 function list(lines, i, parent, depth) {
   const first = ITEM.exec(lines[i]);
   const ordered = /\d/.test(first[2]);
-  const node = el(ordered ? "ol" : "ul");
+  const node = el(ordered ? "ol" : "ul", AUTO);
   if (ordered && parseInt(first[2], 10) !== 1) node.setAttribute("start", String(parseInt(first[2], 10)));
   const items = [];
   let loose = false;
@@ -211,7 +258,7 @@ function table(lines, i, head, marks, parent) {
   const row = (tag, texts) => {
     const tr = el("tr");
     for (let c = 0; c < head.length; c++) {
-      const cell = el(tag, { class: sides[c] });
+      const cell = el(tag, { ...AUTO, class: sides[c] });
       inline(texts[c] ?? "", cell, 0, false);
       tr.append(cell);
     }

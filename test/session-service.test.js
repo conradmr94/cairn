@@ -940,7 +940,7 @@ test("POST /api/scratch makes a new empty folder under the home folder's .undivi
   const a = await call(ctx.port, "POST", "/api/scratch", { headers: ctx.auth, json: {} });
   const b = await call(ctx.port, "POST", "/api/scratch", { headers: ctx.auth, json: {} });
   assert.equal(a.status, 200);
-  assert.match(a.json.cwd, /\/\.undivided\/scratch\/scratch-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/);
+  assert.match(a.json.cwd.replaceAll(path.sep, "/"), /\/\.undivided\/scratch\/scratch-\d{4}-\d{2}-\d{2}-[0-9a-f]{6}$/);
   assert.ok(a.json.cwd.startsWith(home));
   assert.notEqual(a.json.cwd, b.json.cwd, "each one is new");
   assert.deepEqual(fs.readdirSync(a.json.cwd), [], "and empty");

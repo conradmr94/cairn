@@ -9,7 +9,17 @@
 //                             SessionState (src/session/state.js). Before a session is attached it is the
 //                             empty initial state. Treat it as read-only.
 //   store.getState()
-//   store.commands            start({ cwd, mode?, model?, effort? })   makes a session and attaches to it
+//   store.commands            start({ cwd, mode?, model?, effort?, connection? })   makes a session and attaches to it; `connection` is
+//                                                 the name of one of connections(), else the one in use
+//                             connections()       a lookup: what sessions can run on: { ok: true, connections: [{ name, kind, words, perUse, builtIn,
+//                                                 inUse, problem }], inUse, offers: [{ variable, kind, address?, header?, words }], problem, canChange }.
+//                                                 Never a key. `canChange` is false over the network: keys are added on the computer itself.
+//                             addConnection({ kind, name?, address?, header?, key | keyFrom, allowPlain?, use? })
+//                             useConnection(name)  removeConnection(name)   each gives the same list again, or { ok: false, error, reason? }.
+//                                                 The key is sent once and kept nowhere here; no error repeats it.
+//                             capabilitiesOf(connection)   a lookup: { ok: true, capabilities } or { ok: false, error }: the models that go with it
+//                             ready(connection?)  a lookup: { ok: true, state: "ready" | "signed_out" | "refused" | "unknown", words }: whether
+//                                                 a session could start on that connection (or the one in use), and in words what to do if not
 //                             prompt(text, { images? })   images: [{ mediaType, base64 }] (png, jpeg, gif, webp; the server
 //                                                 checks the limits and says why in words). With images, `text` may be "".
 //                                                 A command that stays in the terminal comes back { ok: false, error } with
@@ -69,7 +79,7 @@
 //                      watchOpening: the id of a watch that is being opened (the screen before it is already gone), else null
 //        connection    "none" | "connecting" | "live" | "reconnecting" | "ended" | "gone" | "past" | "watching"
 //        note          a plain sentence about the connection when it is not "live", else null
-//        capabilities  { modes, models } from the adapter, or null until loaded
+//        capabilities  { modes, models } from the adapter, or null until loaded. In a session they are those of its own connection
 //        sessions      the live sessions [{ id, title, cwd, phase, waiting, waitingFor, ... }], or null until listed. `waitingFor` is what
 //                      a waiting session waits for in one line of words ("Write notes.txt"), else null; the store passes it through.
 //        past          the past sessions [{ sessionId, cwd, title, updatedAt, liveId }], newest first, or null until listed
@@ -96,7 +106,8 @@
 //                             Resuming the session being watched (commands.resume) ends the watch first: the server refuses to resume what it watches.
 //     loadCapabilities() / refreshSessions() / refreshPast()
 //                             A list that is read again and has not changed is kept as the same array, so nothing is drawn again for it;
-//                             of two reads of the live sessions under way, only the later one is kept.
+//                             of two reads of the live sessions under way, only the later one is kept. refreshSessions() resolves with true
+//                             when what it read is the list now.
 //     keepSessionsCurrent(everyMs = 2000)   reads the list of live sessions again every `everyMs` (not while the page is hidden),
 //                             so the list beside the open session says what each other session is doing. A read that fails says
 //                             nothing in the banner (the open session's own connection says when Undivided is gone) and the last list
@@ -149,6 +160,8 @@ export function createStore(deps = {}) {
   let watchAbort = null; // the AbortController of the watch stream being read, if one is
   let listTimer = null; // the next read of the live sessions (keepSessionsCurrent), if one is due
   let listEvery = 0; // how often, in ms; 0 when the list is not being kept current
+  let capsSeq = 0; // the same for a read of the capabilities
+  let capsOf = null; // the connection whose models a session here asked for last
   let listSeq = 0; // a read of the live sessions that is not the latest one asked for is dropped
 
   // ---- state and meta ---------------------------------------------------------------------------
@@ -157,6 +170,18 @@ export function createStore(deps = {}) {
     if (next === state) return;
     state = next;
     for (const fn of [...stateSubs]) call(fn, state);
+    followConnection();
+  }
+  /** The models offered in a session are those of the connection it runs on. If they cannot be read, the list there was stays. */
+  async function followConnection() {
+    const name = state.connection?.name;
+    if (!name || !meta.handle || name === capsOf) return;
+    capsOf = name;
+    const mine = ++capsSeq;
+    const r = await commands.capabilitiesOf(name);
+    if (mine !== capsSeq) return;
+    if (r.ok) setMeta({ capabilities: r.capabilities });
+    else if (!meta.capabilities) metaApi.loadCapabilities();
   }
   function setMeta(patch) {
     let changed = false;
@@ -253,7 +278,7 @@ export function createStore(deps = {}) {
       const listed = await getJson("/api/sessions").catch(() => null);
       if (closed || meta.handle !== handle) return;
       if (Array.isArray(listed) && !listed.some((s) => s.id === handle)) {
-        return setMeta({ connection: "gone", note: "That session is no longer running here. Undivided keeps no sessions across a restart; start a new one." });
+        return setMeta({ connection: "gone", note: "This session is no longer running here: it was closed, or Undivided was started again. If anything was said in it, it is among its project's past sessions, to read or resume." });
       }
       open();
     }, wait);
@@ -683,21 +708,49 @@ export function createStore(deps = {}) {
     }
   }
 
+  /** What the server says of the connections, or a refusal when it is not that. */
+  function connectionList(body) {
+    if (!Array.isArray(body?.connections)) return refuse("The server sent something that is not a list of connections.");
+    const { connections, inUse = null, problem = null, canChange = false } = body;
+    return { ok: true, connections: connections.filter((c) => typeof c?.name === "string"), inUse, offers: Array.isArray(body.offers) ? body.offers : [], problem, canChange: canChange === true };
+  }
+  async function changeConnections(act, body) {
+    const r = await post(`/api/connections${act}`, body, { quiet: true });
+    if (r.ok) return connectionList(r);
+    return refuse(r.error, typeof r.data?.reason === "string" ? { reason: r.data.reason } : {});
+  }
+
   const onSession = (action, body) => (meta.handle ? post(`/api/sessions/${enc(meta.handle)}/${action}`, body) : Promise.resolve(fail("There is no session open.")));
 
   // ---- the public face ----------------------------------------------------------------------------
 
   const commands = {
-    async start({ cwd, mode, model, effort } = {}) {
+    async start({ cwd, mode, model, effort, connection } = {}) {
       if (typeof cwd !== "string" || !cwd.trim()) return fail("Type the project folder first.");
       const body = { cwd: cwd.trim() };
       if (mode) body.mode = mode;
       if (model) body.model = model;
       if (effort) body.effort = effort;
+      if (connection) body.connection = connection;
       const r = await post("/api/sessions", body);
       if (!r.ok) return r;
       attach(r.id);
       return { ok: true, id: r.id };
+    },
+    async connections() {
+      const r = await lookup("/api/connections");
+      return r.ok ? connectionList(r.body) : r;
+    },
+    addConnection: ({ kind, name, address, header, key, keyFrom, allowPlain, use } = {}) => changeConnections("", { kind, name, address, header, key, keyFrom, allowPlain, use }),
+    useConnection: (name) => changeConnections("/use", { name }),
+    removeConnection: (name) => changeConnections("/remove", { name }),
+    async ready(connection = null) {
+      const r = await lookup(`/api/ready${connection ? `?connection=${enc(connection)}` : ""}`);
+      return r.ok ? { ok: true, state: typeof r.body?.state === "string" ? r.body.state : "unknown", words: typeof r.body?.words === "string" ? r.body.words : null } : r;
+    },
+    async capabilitiesOf(connection) {
+      const r = await lookup(`/api/capabilities?connection=${enc(connection)}`);
+      return r.ok ? { ok: true, capabilities: r.body } : r;
     },
     prompt(text, { images } = {}) {
       const list = images === undefined ? [] : images;
@@ -926,6 +979,7 @@ export function createStore(deps = {}) {
       }
       if (r.ok) {
         attach(r.id);
+        if (typeof r.connection === "string") setMeta({ notice: `This session goes on with ${r.connection}, the connection in use now.` });
         return { ok: true, id: r.id };
       }
       if (r.status === 409 && r.id) {
@@ -1104,10 +1158,12 @@ export function createStore(deps = {}) {
     detach,
     watch,
     async loadCapabilities() {
+      const mine = ++capsSeq;
       try {
-        setMeta({ capabilities: await getJson("/api/capabilities") });
+        const capabilities = await getJson("/api/capabilities");
+        if (mine === capsSeq) setMeta({ capabilities });
       } catch (e) {
-        setMeta({ error: `Could not read what the session can do: ${e.message}` });
+        if (mine === capsSeq) setMeta({ error: `Could not read what the session can do: ${e.message}` });
       }
     },
     async loadCommands() {
@@ -1128,6 +1184,7 @@ export function createStore(deps = {}) {
         // The same list read again is the same array: a subscriber that compares lists draws nothing for it.
         const same = Array.isArray(list) && Array.isArray(meta.sessions) && JSON.stringify(list) === JSON.stringify(meta.sessions);
         if (!same) setMeta({ sessions: list });
+        return true;
       } catch (e) {
         if (!quiet && mine === listSeq) setMeta({ error: `Could not list the live sessions: ${e.message}` });
       }

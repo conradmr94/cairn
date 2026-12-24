@@ -1,0 +1,7 @@
+# Text is checked out with LF everywhere: the page is served as it is in the folder, the recordings in test/fixtures
+# are compared byte for byte, and `#!/usr/bin/env node` must not end in a carriage return.
+* text=auto eol=lf
+
+*.png binary
+*.ttf binary
+*.woff2 binary

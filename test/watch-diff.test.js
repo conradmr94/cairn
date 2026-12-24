@@ -28,6 +28,7 @@ import { createAdapter as createClaude } from "../src/adapter/claude.js";
 import { initialState, reduce } from "../src/session/state.js";
 import { createSessionService } from "../src/session/service.js";
 import { startSessionServer } from "../src/session/server.js";
+import { createChanges } from "../src/session/changes.js";
 import { tempRoot, waitFor, sleep } from "./helpers.js";
 
 // ---- the fake's past sessions and the recording ---------------------------------------------------------
@@ -661,6 +662,9 @@ function makeRepo(t) {
   return dir;
 }
 
+/** A program's path as a git setting names it: git gives that to sh, which takes the backslashes of a Windows path for escapes. */
+const forSh = (file) => file.split(path.sep).join("/");
+
 /** A server whose fake session has `cwd` as its folder; `GET /api/sessions/<id>/changes` and the past route are both reachable. */
 async function changesRig(t, cwd, { changes = {} } = {}) {
   const past = [{ sessionId: PAST_A, cwd, title: "In the repo", updatedAt: "2026-12-01T00:00:00.000Z", startedIn: "terminal", events: [{ sessionId: PAST_A, agentId: null, parentAgentId: null, ts: "2026-12-01T00:00:00.000Z", kind: "prompt", text: "hi", promptId: "p1" }] }];
@@ -847,7 +851,7 @@ test("a file's diff stays inside the folder", async (t) => {
     const dir = makeRepo(t);
     const marks = fs.realpathSync(tempRoot(t));
     const marker = path.join(marks, "ran.log");
-    const program = path.join(marks, "program.sh");
+    const program = forSh(path.join(marks, "program.sh"));
     fs.writeFileSync(program, `#!/bin/sh\necho "ran $1" >> "${marker}"\ncat >/dev/null 2>&1\nexit 0\n`, { mode: 0o755 });
     git(dir, "config", "diff.external", program);
     git(dir, "config", "diff.xconv.textconv", program);
@@ -872,6 +876,8 @@ test("a file's diff stays inside the folder", async (t) => {
     assert.ok(!fs.existsSync(marker), `no program of the repository ran: ${fs.existsSync(marker) ? fs.readFileSync(marker, "utf8") : ""}`);
 
     assert.ok(seen.length >= 3, "git was run");
+    let older = false; // set when git said it does not know --no-lazy-fetch and was asked whether the folder is a partial clone
+    const CAN_FETCH = "--includes --name-only --get-regexp \\.(promisor|partialclonefilter|partialclone)$";
     const SUBCOMMANDS = new Set(["diff", "rev-parse", "ls-files", "config"]); // `config` is the one read of the repository's own filter settings, and nothing else
     for (const { file, args, options } of seen) {
       assert.equal(file, "git");
@@ -884,16 +890,21 @@ test("a file's diff stays inside the folder", async (t) => {
       const sub = args.find((a, i) => SUBCOMMANDS.has(a) && args[i - 1] !== "-c");
       assert.ok(sub, `a read-only subcommand: ${args.join(" ")}`);
       assert.ok(!args.some((a) => ["add", "commit", "checkout", "stash", "reset", "clean", "restore", "rm", "mv", "apply", "status", "gc", "fetch", "pull", "push", "show", "cat-file"].includes(a)), `nothing that writes: ${args.join(" ")}`);
-      assert.ok(args.includes("--no-lazy-fetch"), `no lazy fetch: ${args.join(" ")}`);
+      const rest = args.slice(args.indexOf(sub) + 1);
+      const asks = sub === "config" && rest.join(" ") === CAN_FETCH;
+      if (args.includes("--no-lazy-fetch")) older = false; // a new answer begins with the option
+      else if (asks) older = true;
+      else assert.ok(older, `no lazy fetch, or a folder that cannot: ${args.join(" ")}`);
       assert.equal(options.env.GIT_NO_LAZY_FETCH, "1");
+      assert.match(options.env.GIT_ALLOW_PROTOCOL, /^[0-9a-f-]{36}$/, "no transport is allowed: a word that no repository can name one after");
       if (sub === "config") {
-        const rest = args.slice(args.indexOf("config") + 1);
         const filters = rest.length === 5 && ["--local", "--worktree"].includes(rest[0]) && rest.slice(1).join(" ") === "--includes --name-only --get-regexp ^filter\\.";
         const extension = rest.join(" ") === "--local --type=bool --get extensions.worktreeConfig";
-        assert.ok(filters || extension, `config only reads the filter names and whether a worktree has a config of its own: ${args.join(" ")}`);
+        assert.ok(filters || extension || asks, `config only reads the filter names, whether a worktree has a config of its own, and whether it is a partial clone: ${args.join(" ")}`);
       }
       if (sub === "diff") {
         assert.ok(args.includes("--ignore-submodules=dirty"), `git does not go into a submodule: ${args.join(" ")}`);
+        assert.ok(args.includes("--submodule=short"), `nor into its commits: ${args.join(" ")}`);
         assert.ok(args.includes("--no-ext-diff"), `no external diff: ${args.join(" ")}`);
         assert.ok(args.includes("--no-textconv"), `no text converter: ${args.join(" ")}`);
         assert.ok(args.includes("--no-color"));
@@ -967,7 +978,8 @@ test("no git, no diff", async (t) => {
     const rig = await changesRig(t, dir, { changes: { git: "git-that-is-not-installed" } });
     const r = await rig.get(`/api/sessions/${rig.live}/changes`);
     assert.equal(r.status, 200, r.body);
-    assert.equal(r.json.reason, "no_git");
+      assert.equal(r.json.reason, "no_git");
+    assert.match(JSON.stringify(r.json), /Install git from/, "and what to do about it");
     assert.match(r.json.unavailable, /git/i);
     assert.match(r.json.unavailable, /not (installed|found|available)|cannot be run|could not be run/i);
     assert.deepEqual(r.json.files, []);
@@ -1069,7 +1081,7 @@ test("a watch that is still being opened", async (t) => {
 function marker(t, { exit = 0, passThrough = true } = {}) {
   const marks = fs.realpathSync(tempRoot(t));
   const file = path.join(marks, "ran.log");
-  const program = path.join(marks, "program.sh");
+  const program = forSh(path.join(marks, "program.sh"));
   fs.writeFileSync(program, `#!/bin/sh\necho "ran" >> "${file}"\n${passThrough ? "cat 2>/dev/null\n" : ""}exit ${exit}\n`, { mode: 0o755 });
   return { file, program, ran: () => fs.existsSync(file), reset: () => fs.rmSync(file, { force: true }) };
 }
@@ -1110,21 +1122,17 @@ test("a repository's own config does not make the changes view run a program", a
     await rig.get(`/api/sessions/${rig.live}/changes/file?path=a.txt`);
     assert.ok(!ssh.ran(), "nor did a diff");
 
-    // A git that does not know --no-lazy-fetch (before 2.44) is not run without it: the answer says so.
+    // A git that does not know --no-lazy-fetch (before 2.45) is not run on it: the answer says so, by the routes too.
     const seen = [];
-    const old = (file, args, options, cb) => {
-      seen.push(args);
-      if (args.includes("--no-lazy-fetch")) return cb(Object.assign(new Error("unknown option"), { code: 129 }), "", "unknown option: --no-lazy-fetch\nusage: git [-v | --version]\n");
-      return execFile(file, args, options, cb);
-    };
-    const rig2 = await changesRig(t, makeRepo(t), { changes: { execFile: old } });
+    const rig2 = await changesRig(t, dir, { changes: { execFile: olderGit({ seen }) } });
     const r = await rig2.get(`/api/sessions/${rig2.live}/changes`);
     assert.equal(r.status, 200);
     assert.equal(r.json.reason, "git_too_old");
     assert.match(r.json.unavailable, /older|too old/i);
-    assert.match(r.json.unavailable, /2\.44/);
-    assert.ok(seen.length > 0 && seen.every((a) => a.includes("--no-lazy-fetch")), "git was never run without the option");
+    assert.match(r.json.unavailable, /2\.45/);
     assert.equal((await rig2.get(`/api/sessions/${rig2.live}/changes/file?path=a.txt`)).status, 409);
+    assert.ok(seen.length > 0 && seen.every((a) => a.includes("--no-lazy-fetch") || a.includes("config")), "without the option, git was only asked about its config");
+    assert.ok(!ssh.ran(), "and nothing ran");
   });
 
   await t.test("a clean or process filter in the repository's own config means nothing is run, and the answer says why", async (t) => {
@@ -1150,6 +1158,26 @@ test("a repository's own config does not make the changes view run a program", a
       assert.equal(file.status, 409);
       assert.equal(file.json.reason, "repo_filters");
       assert.ok(!prog.ran(), `${key}: nothing ran`);
+    }
+  });
+
+  await t.test("a filter counts whatever its name is: none at all, or one with a line or paragraph separator in it", async (t) => {
+    for (const name of ["", "a\u2028b", "a\u2029b"]) {
+      for (const key of ["clean", "process"]) {
+        const what = `${JSON.stringify(name)} ${key}`;
+        const dir = makeRepo(t);
+        const prog = marker(t);
+        fs.appendFileSync(path.join(dir, ".git", "config"), `[filter "${name}"]\n\t${key} = ${prog.program}\n`);
+        put(dir, ".gitattributes", `*.txt filter=${name}\n`);
+        put(dir, "a.txt", "ONE\ntwo\nthree\nfour\n");
+        plainGit(dir, "diff", "HEAD");
+        assert.ok(prog.ran(), `control: plain git runs it (${what})`);
+        prog.reset();
+        const rig = await changesRig(t, dir);
+        assert.equal((await rig.get(`/api/sessions/${rig.live}/changes`)).json.reason, "repo_filters", what);
+        assert.equal((await rig.get(`/api/sessions/${rig.live}/changes/file?path=a.txt`)).json.reason, "repo_filters", what);
+        assert.ok(!prog.ran(), `${what}: nothing ran`);
+      }
     }
   });
 
@@ -1274,8 +1302,270 @@ test("a repository's own config does not make the changes view run a program", a
   });
 });
 
+// ---- a git that does not know --no-lazy-fetch (before 2.45) --------------------------------------------------
+//
+// The real git is run throughout. On a machine whose git is older these are simply the calls it gets; where the git knows the option,
+// `olderGit` answers for it as an older one does (the words and the exit code are git 2.43's), so the same calls are made there too.
+
+/** An execFile that says, as an older git does, that it does not know the option. `seen` gets every call; `before(args)` runs ahead of each real one; `env` changes what it is given. */
+function olderGit({ seen = [], before = () => {}, env = (e) => e } = {}) {
+  return (file, args, options, cb) => {
+    seen.push(args);
+    if (args.includes("--no-lazy-fetch")) return void setImmediate(cb, Object.assign(new Error("unknown option"), { code: 129 }), "", "unknown option: --no-lazy-fetch\nusage: git [-v | --version]\n");
+    before(args);
+    return execFile(file, args, { ...options, env: env(options.env) }, cb);
+  };
+}
+
+/** A repository with a change to a.txt whose committed content is missing: reading the change is what makes a partial clone fetch. */
+function lackingRepo(t) {
+  const dir = fs.realpathSync(tempRoot(t));
+  git(dir, "init", "-q", "-b", "main");
+  put(dir, "a.txt", "one\ntwo\n");
+  git(dir, "add", "-A");
+  git(dir, "commit", "-q", "-m", "first");
+  dropObject(path.join(dir, ".git"), git(dir, "rev-parse", "HEAD:a.txt").trim());
+  put(dir, "a.txt", "one\nTWO\n");
+  return dir;
+}
+const dropObject = (gitDir, id) => fs.rmSync(path.join(gitDir, "objects", id.slice(0, 2), id.slice(2)));
+const setAll = (dir, settings) => { for (const [k, v] of Object.entries(settings)) git(dir, "config", k, v); };
+const viaSsh = (program) => ({ "remote.o.url": "ssh://nowhere.invalid/x", "core.sshCommand": program });
+
+test("a git older than 2.45", async (t) => {
+  await t.test("a folder that is not a partial clone is read, and git is asked whether it is before anything else is run without the option", async (t) => {
+    const dir = makeRepo(t);
+    const newer = createChanges();
+    const seen = [];
+    const older = createChanges({ execFile: olderGit({ seen }) });
+    const list = await older.list(dir);
+    assert.equal(list.unavailable, undefined);
+    assert.deepEqual(list, await newer.list(dir), "the same list");
+    assert.deepEqual(list.files.map((f) => f.path), ["a.txt", "b.txt", "bin.dat", "d.txt", "new-staged.txt", "untracked.txt"]);
+
+    assert.ok(seen[0].includes("--no-lazy-fetch"), "every answer begins with the option");
+    assert.ok(seen.slice(1).every((a) => !a.includes("--no-lazy-fetch")), "and it is not tried again within it");
+    assert.equal(seen[1].slice(seen[1].indexOf("config")).join(" "), "config --includes --name-only --get-regexp \\.(promisor|partialclonefilter|partialclone)$", "the first call without it reads config, of every scope");
+    assert.equal(seen.filter((a) => a.includes("config") && a.at(-1) === seen[1].at(-1)).length, 1, "asked once for one answer");
+    assert.ok(seen.length <= 10, `${seen.length} calls`);
+    for (const a of seen.slice(1)) {
+      const c = a.reduce((o, x, i) => (x === "-c" ? [...o, a[i + 1]] : o), []);
+      assert.equal(c.filter((v) => v.startsWith("core.fsmonitor=")).at(-1), "core.fsmonitor=", "`false` would be the name of a program before git 2.36");
+      assert.deepEqual(a.slice(0, 3), ["--no-optional-locks", "--no-pager", "--literal-pathspecs"], "and all else is as with a newer git");
+      assert.ok(c.includes("core.hooksPath=/dev/null"));
+    }
+    for (const p of ["a.txt", "b.txt", "d.txt", "untracked.txt"]) assert.deepEqual(await older.diff(dir, p), await newer.diff(dir, p), p);
+
+    // From a folder inside it, a second working tree, a submodule, and a folder that is no repository.
+    put(dir, "sub/x.txt", "x1\nx2\nx3\n");
+    assert.deepEqual((await older.list(path.join(dir, "sub"))).files.map((f) => f.path), ["x.txt"]);
+    const second = path.join(fs.realpathSync(tempRoot(t)), "second");
+    git(dir, "worktree", "add", "-q", second, "-b", "other");
+    put(second, "a.txt", "here\n");
+    assert.deepEqual((await older.list(second)).files.map((f) => f.path), ["a.txt"]);
+    assert.equal((await older.list(fs.realpathSync(tempRoot(t)))).reason, "not_a_work_tree");
+  });
+
+  await t.test("a partial clone is refused in words, however its config says that it is one, and nothing it names is run", async (t) => {
+    const include = (dir, key, text) => {
+      fs.writeFileSync(path.join(dir, ".git", "more.cfg"), text);
+      git(dir, "config", key, "more.cfg");
+    };
+    const PROMISOR = '[remote "o"]\n\tpromisor\n';
+    // `fetches: false`: this git (or some git) does not fetch for it. It is refused all the same, and there is no control to run.
+    const WAYS = {
+      "remote.<name>.promisor": (dir) => git(dir, "config", "remote.o.promisor", "true"),
+      "remote.<name>.partialclonefilter": (dir) => git(dir, "config", "remote.o.partialclonefilter", "blob:none"),
+      "extensions.partialClone": (dir) => setAll(dir, { "core.repositoryformatversion": "1", "extensions.partialClone": "o" }),
+      "extensions.partialClone in a version 0 repository": (dir) => git(dir, "config", "extensions.partialClone", "o"),
+      "extensions.partialClone that is itself an address": (dir) => setAll(dir, { "core.repositoryformatversion": "1", "extensions.partialClone": "ssh://nowhere.invalid/y" }),
+      "an odd remote name, in capitals": (dir) => fs.appendFileSync(path.join(dir, ".git", "config"), Buffer.from('[REMOTE "\xff.o\\"\\\\ x"]\n\turl = ssh://nowhere.invalid/x\n\tPROMISOR\n', "latin1")),
+      "an included file": (dir) => include(dir, "include.path", PROMISOR),
+      "a file included for a folder": (dir) => include(dir, "includeIf.gitdir:/.path", PROMISOR),
+      "a file included for a branch": [(dir) => include(dir, "includeIf.onbranch:main.path", PROMISOR), { since: [2, 23] }],
+      "a file included for a remote's address": [(dir) => include(dir, "includeIf.hasconfig:remote.*.url:ssh://**.path", PROMISOR), { since: [2, 36] }],
+      "the working tree's own config": (dir) => { git(dir, "config", "extensions.worktreeConfig", "true"); git(dir, "config", "--worktree", "remote.o.promisor", "true"); },
+      "a promisor that is set to false": [(dir) => git(dir, "config", "remote.o.promisor", "false"), { fetches: false }],
+    };
+    const version = /(\d+)\.(\d+)/.exec(git(os.tmpdir(), "--version")).slice(1).map(Number);
+    const has = ([major, minor]) => version[0] > major || (version[0] === major && version[1] >= minor);
+    for (const [name, way] of Object.entries(WAYS)) {
+      const [set, { fetches = true, since = [0, 0] }] = Array.isArray(way) ? way : [way, {}];
+      if (!has(since)) continue; // git does not read such a file at all
+      const dir = lackingRepo(t);
+      const prog = marker(t, { exit: 1, passThrough: false });
+      setAll(dir, viaSsh(prog.program));
+      set(dir);
+      const seen = [];
+      const older = createChanges({ execFile: olderGit({ seen }) });
+      const list = await older.list(dir);
+      assert.equal(list.reason, "git_too_old", name);
+      assert.deepEqual(list.files, []);
+      assert.match(list.unavailable, /partial clone/i);
+      assert.match(list.unavailable, /older than 2\.45/);
+      assert.equal(seen.length, 2, `${name}: the option, the question, and nothing after it`);
+      const file = await older.diff(dir, "a.txt");
+      assert.equal(file.reason, "git_too_old", name);
+      assert.ok(!prog.ran(), `${name}: nothing ran`);
+      await createChanges().list(dir); // the git that is here, whichever it is
+      assert.ok(!prog.ran(), `${name}: nothing ran with the git of this machine`);
+      if (!fetches || !(has([2, 24]) || name.startsWith("extensions."))) continue; // before 2.24 only the extension made git fetch
+      plainGit(dir, "diff", "HEAD", "--numstat"); // last: a fetch writes to the config
+      assert.ok(prog.ran(), `${name}: control: git left to itself runs core.sshCommand`);
+    }
+  });
+
+  await t.test("objects from a partial clone, without such a setting, do not make git fetch: the folder is read, and an object that is missing is an error", async (t) => {
+    const prog = marker(t, { exit: 1, passThrough: false });
+    // borrowed from a partial clone, which lacks the object too
+    const lender = lackingRepo(t);
+    setAll(lender, { ...viaSsh(prog.program), "core.repositoryformatversion": "1", "extensions.partialClone": "o", "remote.o.promisor": "true" });
+    const borrower = lackingRepo(t);
+    setAll(borrower, viaSsh(prog.program));
+    fs.writeFileSync(path.join(borrower, ".git", "objects", "info", "alternates"), `${path.join(lender, ".git", "objects")}\n`);
+    // and a pack marked as a promisor's
+    const packed = lackingRepo(t);
+    setAll(packed, viaSsh(prog.program));
+    const packs = path.join(packed, ".git", "objects", "pack");
+    const id = execFileSync("git", ["pack-objects", "-q", path.join(packs, "pack")], { cwd: packed, env: GIT_ENV, input: `${git(packed, "rev-parse", "HEAD")}`, encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }).trim();
+    fs.writeFileSync(path.join(packs, `pack-${id}.promisor`), "");
+    for (const [name, dir] of Object.entries({ alternates: borrower, promisor: packed })) {
+      const older = createChanges({ execFile: olderGit({ env: ({ GIT_NO_LAZY_FETCH, GIT_ALLOW_PROTOCOL, ...rest }) => rest }) }); // the check alone, with no second layer
+      assert.equal((await older.list(dir)).reason, "git_failed", name);
+      assert.ok(!prog.ran(), `${name}: nothing ran`);
+      put(dir, "a.txt", "one\ntwo\n");
+      put(dir, "new.txt", "n\n");
+      git(dir, "add", "a.txt"); // the object is back
+      assert.deepEqual((await older.list(dir)).files.map((f) => f.path), ["new.txt"], `${name}: whole, it is listed`);
+    }
+  });
+
+  await t.test("a folder that becomes a partial clone after git was asked still runs nothing, by any transport", async (t) => {
+    const web = http.createServer((req, res) => { res.writeHead(401, { "WWW-Authenticate": 'Basic realm="x"' }); res.end(); });
+    await new Promise((r) => web.listen(0, "127.0.0.1", r));
+    t.after(() => web.close());
+    const address = `http://127.0.0.1:${web.address().port}/x`;
+    const hasHttp = fs.existsSync(path.join(git(os.tmpdir(), "--exec-path").trim(), "git-remote-http"));
+    const TRANSPORTS = {
+      ssh: (p) => viaSsh(p),
+      "ext::": (p) => ({ "remote.o.url": `ext::${p} x`, "protocol.ext.allow": "always" }),
+      "a local path and its upload-pack": (p, dir) => ({ "remote.o.url": dir, "remote.o.uploadpack": p, "protocol.file.allow": "always" }),
+      "git:// and its proxy": (p) => ({ "remote.o.url": "git://nowhere.invalid/x", "core.gitProxy": p }),
+      "another version control's helper": (p) => ({ "remote.o.url": `${p} x`, "remote.o.vcs": "ext", "protocol.ext.allow": "always" }),
+      "an address rewritten by insteadOf": (p) => ({ "remote.o.url": "zz:x", [`url.ext::${p} .insteadOf`]: "zz:", "protocol.ext.allow": "always" }),
+      "a transport with no name, and an alias": [(p) => ({ "remote.o.url": "::x", "alias.remote-": `!${p}` }), { control: false }], // only some versions run it
+      ...(hasHttp ? { "http and a credential helper": (p) => ({ "remote.o.url": address, "credential.helper": `!${p}` }), "http and an askpass": (p) => ({ "remote.o.url": address, "core.askPass": p }) } : {}),
+    };
+    // plain git, without blocking: the web server above answers it from this process
+    const { GIT_ASKPASS, ...withoutAskpass } = GIT_ENV; // set, it would win over the repository's
+    const alone = (dir) => new Promise((done) => execFile("git", ["diff", "HEAD", "--numstat"], { cwd: dir, env: { ...withoutAskpass, GIT_TERMINAL_PROMPT: "0" } }, () => done()));
+    for (const [name, transport] of Object.entries(TRANSPORTS)) {
+      const [settings, { control = true }] = Array.isArray(transport) ? transport : [transport, {}];
+      const dir = lackingRepo(t);
+      const prog = marker(t, { exit: 1, passThrough: false });
+      let turned = false;
+      const older = createChanges({
+        execFile: olderGit({
+          before: (args) => {
+            if (turned || !args.includes("diff")) return; // after the question and the filter read, just before the first diff
+            turned = true;
+            setAll(dir, { "core.repositoryformatversion": "1", "extensions.partialClone": "o", "remote.o.promisor": "true", ...settings(prog.program, dir) });
+          },
+          env: ({ GIT_NO_LAZY_FETCH, ...rest }) => rest, // which many older versions do not know either: it must not be what stops this
+        }),
+      });
+      const list = await older.list(dir);
+      assert.ok(turned, name);
+      assert.equal(list.reason, "git_failed", `${name}: the object is missing, and was not fetched`);
+      assert.ok(!prog.ran(), `${name}: nothing ran`);
+      if (!control) continue;
+      await alone(dir);
+      assert.ok(prog.ran(), `${name}: control: git left to itself runs it`);
+    }
+  });
+
+  await t.test("nothing is remembered: a folder that becomes a partial clone is refused, and with a git that knows the option it is read again", async (t) => {
+    const dir = makeRepo(t);
+    let old = true;
+    const forgetful = olderGit();
+    // The newer git: it takes the option (left out here in case this machine's own git does not know it).
+    const updated = (file, args, options, cb) => execFile(file, args.filter((a) => a !== "--no-lazy-fetch"), options, cb);
+    const changes = createChanges({ execFile: (...a) => (old ? forgetful : updated)(...a) });
+    assert.equal((await changes.list(dir)).unavailable, undefined);
+    git(dir, "config", "remote.o.promisor", "true");
+    assert.equal((await changes.list(dir)).reason, "git_too_old");
+    old = false;
+    const list = await changes.list(dir);
+    assert.equal(list.unavailable, undefined, "a newer git reads a partial clone");
+    assert.equal(list.files.length, 6);
+  });
+
+  await t.test("the user's own config counts too, and a config git cannot read is not taken for a safe one", async (t) => {
+    const dir = lackingRepo(t);
+    const prog = marker(t, { exit: 1, passThrough: false });
+    setAll(dir, viaSsh(prog.program));
+    const home = fs.realpathSync(tempRoot(t));
+    fs.writeFileSync(path.join(home, ".gitconfig"), '[remote "o"]\n\tpromisor = true\n');
+    const older = createChanges({ execFile: olderGit({ env: (e) => ({ ...e, HOME: home, XDG_CONFIG_HOME: home }) }) });
+    assert.equal((await older.list(dir)).reason, "git_too_old");
+    const seen = [];
+    fs.appendFileSync(path.join(dir, ".git", "config"), "[broken\n");
+    assert.equal((await createChanges({ execFile: olderGit({ seen }) }).list(dir)).reason, "git_failed");
+    assert.equal(seen.length, 2, "nothing was run after the question that had no answer");
+    assert.ok(!prog.ran());
+  });
+});
+
+test("a submodule's own config does not make the changes view run a program, whatever `diff.submodule` says", async (t) => {
+  for (const how of ["diff", "log"]) {
+    const roots = fs.realpathSync(tempRoot(t));
+    const prog = marker(t, { exit: 1, passThrough: false });
+    const [source, sup] = ["source", "sup"].map((n) => path.join(roots, n));
+    for (const d of [source, sup]) {
+      fs.mkdirSync(d);
+      git(d, "init", "-q", "-b", "main");
+    }
+    put(source, "f.txt", "1\n");
+    git(source, "add", "-A");
+    git(source, "commit", "-q", "-m", "1");
+    git(sup, "-c", "protocol.file.allow=always", "submodule", "add", "-q", source, "sub");
+    git(sup, "commit", "-q", "-m", "sub");
+    const sub = path.join(sup, "sub");
+    const first = git(sub, "rev-parse", "HEAD").trim();
+    put(sub, "f.txt", "2\n");
+    git(sub, "commit", "-q", "-am", "2");
+    git(sup, "config", "diff.submodule", how);
+
+    const look = async (what) => {
+      for (const changes of [createChanges(), createChanges({ execFile: olderGit() })]) {
+        assert.deepEqual((await changes.list(sup)).files.map((f) => f.path), ["sub"], what);
+        const file = await changes.diff(sup, "sub");
+        assert.match(file.diff, /^-Subproject commit [0-9a-f]+\n\+Subproject commit [0-9a-f]+$/m, what);
+        assert.ok(!prog.ran(), `${what}: nothing ran`);
+      }
+    };
+    if (how === "diff") {
+      // git would run a second `git diff` inside it, and that one obeys the submodule's diff.external.
+      git(sub, "config", "diff.external", prog.program);
+      await look("an external diff in the submodule");
+      plainGit(sup, "diff", "HEAD", "--no-ext-diff", "--ignore-submodules=dirty");
+      assert.ok(prog.ran(), "control: --no-ext-diff does not reach the submodule's own");
+      prog.reset();
+      git(sub, "config", "--unset", "diff.external");
+    }
+    // A submodule that is a partial clone and lacks the commit it moved from.
+    setAll(sub, { ...viaSsh(prog.program), "remote.o.promisor": "true" });
+    const gitDir = path.join(sup, ".git", "modules", "sub");
+    if (fs.existsSync(path.join(gitDir, "objects", first.slice(0, 2), first.slice(2)))) dropObject(gitDir, first);
+    fs.rmSync(path.join(gitDir, "objects", "pack"), { recursive: true, force: true });
+    await look("a submodule that is a partial clone");
+    assert.equal((await createChanges({ execFile: olderGit() }).list(sub)).reason, "git_too_old", "and looked at for itself, it is refused");
+    assert.ok(!prog.ran());
+  }
+});
+
 test("names git writes in the odd ways", async (t) => {
-  await t.test("a tracked file with a tab in its name gets its counts, a rename of one too", async (t) => {
+  await t.test("a tracked file with a tab in its name gets its counts, a rename of one too", { skip: process.platform === "win32" && "Windows allows no tab in a file's name" }, async (t) => {
     const dir = fs.realpathSync(tempRoot(t));
     git(dir, "init", "-q", "-b", "main");
     put(dir, "tab\tname.txt", "a\nb\n");

@@ -241,12 +241,12 @@ async function newFakeSession(rig, texts) {
 
 /**
  * A state as a client compares it: what reading the history again cannot give is taken out, each named by the caller.
- * Never compared: model, mode, effort and account. A session that is opened (a resume included) announces its own settings and
+ * Never compared: model, mode, effort, account and connection. A session that is opened (a resume included) announces its own settings and
  * learns its plan, and that is not what a reload reads, so they differ for a reason that has nothing to do with the acts.
  */
 function without(state, { forkedFrom = false, rewound = false } = {}) {
   const copy = JSON.parse(JSON.stringify(state));
-  for (const k of ["model", "mode", "effort", "account"]) delete copy[k];
+  for (const k of ["model", "mode", "effort", "account", "connection"]) delete copy[k];
   if (forkedFrom) delete copy.forkedFrom;
   if (rewound) copy.items = copy.items.filter((i) => i.type !== "rewound");
   return copy;

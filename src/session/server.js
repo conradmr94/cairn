@@ -8,7 +8,8 @@
 //                                       `?p=` and `?w=` are the page's own.
 //   GET  /api/hello                     { undivided: true, version }: nothing else, no token. It is how a second `undivided` command tells
 //                                       that the port is Undivided's. Read only; the Host, Origin and cross-site rules below apply.
-//   GET  /api/capabilities              the adapter's { modes, models, commands }. `commands` is the SDK's slash commands
+//   GET  /api/capabilities?connection=  the adapter's { modes, models, commands }; the models are those of the connection of that name (the one
+//                                       in use when not given). `commands` is the SDK's slash commands
 //                                       [{ name, description, argumentHint? }], less those the requirements keep in the CLI.
 //   GET  /api/commands?cwd=             { commands }: what `/` offers in a session started in that folder (user and project skills, custom
 //                                       commands and plugins included), less the commands the requirements keep in the CLI, for the
@@ -16,20 +17,34 @@
 //                                       (400). Needs `X-Undivided-Token` (403 without it; it names a project's own commands, and can start a
 //                                       Claude Code process), besides the Host, Origin and cross-site rules below. 502 when Claude Code
 //                                       cannot say. Sends no prompt, and saves nothing.
-//   GET  /api/sessions                  live sessions: [{ id, sessionId, title, cwd, phase, mode, model,
+//   GET  /api/sessions                  live sessions: [{ id, sessionId, title, cwd, phase, turnOk, mode, model,
 //                                       effort, waiting, waitingFor, ended }]. A reloaded page finds its session here. `waitingFor` is
 //                                       null, or for a session waiting on the user the first waiting request in words, on one line
 //                                       and at most 120 characters: a tool request is the tool and its subject ("Write fake.txt":
 //                                       the label of its one open step) or, when that step cannot be told, the tool alone; a question its first
 //                                       line, a plan "a plan to approve". Nothing else of the request, and no bidi or invisible characters.
-//   POST /api/sessions                  { cwd, mode?, model?, effort? } -> { id }
+//   POST /api/sessions                  { cwd, mode?, model?, effort?, connection? } -> { id }. `connection` is the name of one below; the
+//                                       session keeps it. 400 in words when it cannot be used. A resume takes the one in use.
+//   GET  /api/connections               { connections: [{ name, kind, words, perUse, builtIn, inUse, problem }], inUse, offers:
+//                                       [{ variable, kind, address?, words }], problem, canChange }: what sessions can run on (src/connections.js).
+//                                       Never a key, nor any part of one. `canChange` is false in LAN mode. Needs `X-Undivided-Token`.
+//   POST /api/connections               { kind, name?, address?, header?, key | keyFrom, allowPlain?, use? } -> the same list. 400 in
+//                                       words, never with what was sent. In LAN mode 403: over plain HTTP the key could be read on the way,
+//                                       so it is added on the computer itself (`undivided connect`). So is a removal.
+//   POST /api/connections/remove        { name } -> the same list
+//   POST /api/connections/use           { name } -> the same list: the one new sessions use. Works in LAN mode too.
+//   GET  /api/ready?connection=         { state: "ready" | "signed_out" | "refused" | "unknown", words }: whether a session could start on that
+//                                       connection (none given: the one in use) and, if not, what to do first, in a sentence (ready.js). For
+//                                       the Claude login it asks Claude Code who is signed in (it can start a process): no prompt is sent, and
+//                                       nothing about the account is in the answer. Needs the token.
 //   GET  /api/dirs?path=&hidden=        { path, parent, home, dirs, truncated }: the names of the folders inside `path` (absolute, or
 //                                       starting with ~; the home folder when not given), sorted, at most 500; hidden ones only with
 //                                       hidden=1. For choosing where a session starts. Names only. 400 for a path that is not absolute,
 //                                       404 when there is no folder there, 403 when it cannot be read. Needs `X-Undivided-Token`.
 //   POST /api/scratch                   {} -> { cwd }: makes a new, empty folder under ~/.undivided/scratch/ for a session started
 //                                       without a folder, and says where it is. Nothing is started.
-//   POST /api/sessions                  { resume: <session id>, mode?, model?, effort? } -> { id }
+//   POST /api/sessions                  { resume: <session id>, mode?, model?, effort? } -> { id, connection? }: `connection` is the one
+//                                       it runs on now, given when there is more than one, for the page to say.
 //                                       opens a past session again. The folder is the past session's own: a `cwd`
 //                                       in the body is not read. The new session's state starts with the past one's
 //                                       history, and nothing is sent to it. 400 for an id of the wrong shape, a
@@ -175,13 +190,14 @@
 //                                       its untracked, not ignored files, read with git (changes.js: arguments, bounds, what git is kept
 //                                       from running). `basis` says in words what that is and that it can include the user's own edits and
 //                                       leaves out anything already committed. A folder with no git work tree, no git, no folder, or a git
-//                                       too slow is 200 with `{ basis, files: [], truncated: false, unavailable: <words>, reason }`; so is a git older than 2.44
-//                                       (reason git_too_old) and a folder whose own git config names a clean/process filter (repo_filters).
+//                                       too slow is 200 with `{ basis, files: [], truncated: false, unavailable: <words>, reason }`; so is a partial clone read with a
+//                                       git older than 2.45 (reason git_too_old) and a folder whose own git config names a clean/process filter (repo_filters).
 //                                       404 for an unknown session. Reading only.
 //   GET  /api/sessions/:id/changes/file?path=   { path, diff, truncated, binary? }: one file's diff, from the same list (unified diff text,
 //   GET  /api/past/:id/changes/file?path=       an untracked file's content as `+` lines, a binary file `binary: true` and no text; cut at
 //                                       256 KiB with `truncated`). 400 for a path that is absent, absolute, has a `..` segment or a NUL,
-//                                       or is a link that leads out of the folder; 404 for a path that is not in the list; 409 `{ error,
+//                                       or is a link that leads out of the folder; 403 for one of Undivided's own files that hold a key or a
+//                                       password; 404 for a path that is not in the list; 409 `{ error,
 //                                       reason }` when there is no list to take it from (as above).
 //
 // The files panel: read-only, in the session's folder; the folder is the session's own (a live session's, or
@@ -197,7 +213,9 @@
 //   GET  /api/sessions/:id/file?path=   { path, size, text, truncated } (the first 512 KiB, as UTF-8 text), or { path, size, binary: true }
 //   GET  /api/past/:id/file?path=       for a file that is not text (a NUL early on, bytes that are not UTF-8: no bytes are sent), or
 //                                       { path, size, image: true } for a PNG, JPEG, GIF or WebP known by its first bytes (an SVG is
-//                                       text), at most 10 MiB (bigger is `binary`). The same refusals as the tree; a folder is 400.
+//                                       text), at most 10 MiB (bigger is `binary`). The same refusals as the tree; a folder is 400, and one of
+//                                       Undivided's own files that hold a key or a password is 403. A saved key in any other text is
+//                                       taken out, here, in a diff and in what the terminal prints.
 //   GET  .../file?path=&raw=1           the image's own bytes, with its Content-Type, `X-Content-Type-Options: nosniff` and
 //                                       `Content-Security-Policy: sandbox`. 415 for anything that is not one of those four images by
 //                                       its first bytes (an SVG, a text file named .png, ...). The page reads it with the token and
@@ -272,6 +290,10 @@ import { FileQueryRefused, TreePathRefused, checkQuery, listFiles, listTree, rea
 import { DirRefused, listDirs, makeScratch } from "./dirs.js";
 import { DropRefused, placeDrop } from "./drops.js";
 import { ShellRefused, createShells } from "./shell.js";
+import { ConnectionRefused, connectionsPath } from "../connections.js";
+import { authPath } from "../auth.js";
+import { createPrivateFiles } from "./private-files.js";
+import { createReady } from "./ready.js";
 import { createLoginLimiter } from "./login-limit.js";
 import { CSS as LOGIN_CSS, LOGIN_CHECK_MS, createLogin, loginPage } from "./login.js";
 
@@ -311,9 +333,9 @@ const PLACEHOLDER_PAGE = `<!doctype html>
 <body><p>Undivided: the session service is running. The page that drives it arrives with the client.</p></body></html>
 `;
 
-/** Puts the launch token into an HTML page. */
-function renderPage(html, token) {
-  const meta = `<meta name="undivided-token" content="${token}">`;
+/** Puts the launch token into an HTML page, and says there when the agent is the fake one (the page shows it). */
+function renderPage(html, token, fake) {
+  const meta = `<meta name="undivided-token" content="${token}">${fake ? '<meta name="undivided-fake" content="yes">' : ""}`;
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}${meta}`) : meta + html;
 }
 
@@ -363,8 +385,8 @@ function urlHostFor(host) {
  * the port we listen on. An IP literal cannot be a DNS-rebinding name, so any is fine; any other name has to be our own.
  */
 function lanHostOk(header, port, machine) {
-  const m = /^(\[[0-9a-f:.]+\]|[^:[\]]+):(\d{1,5})$/i.exec(header ?? "");
-  if (!m || Number(m[2]) !== port) return false;
+  const m = /^(\[[0-9a-f:.]+\]|[^:[\]]+)(?::(\d{1,5}))?$/i.exec(header ?? "");
+  if (!m || Number(m[2] ?? 80) !== port) return false; // a browser leaves out port 80
   const name = m[1].toLowerCase();
   if (name.startsWith("[")) return net.isIPv6(name.slice(1, -1));
   return net.isIPv4(name) || name === "localhost" || name === machine || name === `${machine}.local`;
@@ -376,9 +398,9 @@ function lanHostOk(header, port, machine) {
  * true (every route but /api/hello and the sign-in page needs the session cookie of a sign-in with the password in ~/.undivided/auth.json).
  * `loginOptions` (tests) goes to createLogin: `file` (a function returning the path of auth.json), `readRecord`, `verify`, `maxSessions`.
  * `delayMs` is the first wait after repeated wrong passwords (1000 by default).
- * @param {{ adapter: Object, port?: number, host?: string, maxBodyBytes?: number, maxPromptBodyBytes?: number, closeTimeoutMs?: number, maxSessions?: number, maxEnded?: number, onWarning?: (message: string) => void, pingMs?: number, watch?: Object, changes?: Object, shell?: Object, webDir?: string, noAuth?: boolean, login?: boolean, loginOptions?: { file?: () => string, readRecord?: () => Object | null, verify?: Function, maxSessions?: number }, delayMs?: number }} opts
+ * @param {{ adapter: Object, connections?: Object, fake?: boolean, port?: number, host?: string, maxBodyBytes?: number, maxPromptBodyBytes?: number, closeTimeoutMs?: number, maxSessions?: number, maxEnded?: number, onWarning?: (message: string) => void, pingMs?: number, watch?: Object, changes?: Object, shell?: Object, webDir?: string, noAuth?: boolean, login?: boolean, loginOptions?: { file?: () => string, readRecord?: () => Object | null, verify?: Function, maxSessions?: number }, delayMs?: number }} opts
  */
-export async function startSessionServer({ adapter, port = 4378, host = "127.0.0.1", maxBodyBytes = DEFAULT_MAX_BODY, maxPromptBodyBytes = maxBodyBytes === DEFAULT_MAX_BODY ? DEFAULT_PROMPT_BODY : maxBodyBytes, closeTimeoutMs, maxSessions, maxEnded, onWarning, pingMs = PING_MS, watch, changes: changesOptions, shell: shellOptions, webDir = path.join(REPO_ROOT, "web"), home, noAuth = false, login: withLogin = false, loginOptions, delayMs } = {}) {
+export async function startSessionServer({ adapter, connections = null, fake = false, port = 4378, host = "127.0.0.1", maxBodyBytes = DEFAULT_MAX_BODY, maxPromptBodyBytes = maxBodyBytes === DEFAULT_MAX_BODY ? DEFAULT_PROMPT_BODY : maxBodyBytes, closeTimeoutMs, maxSessions, maxEnded, onWarning, pingMs = PING_MS, watch, changes: changesOptions, shell: shellOptions, webDir = path.join(REPO_ROOT, "web"), home, noAuth = false, login: withLogin = false, loginOptions, delayMs } = {}) {
   // LAN mode: bound to something other than loopback. Who may then connect (a login, or --no-auth) is decided by the caller, undivided.js.
   const lan = !isLoopbackHost(host);
   // Defence in depth: a caller that passes only a non-loopback host does not get an open server. It has to say it wants no login.
@@ -413,9 +435,12 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
   const urlHost = LOOPBACK_HOSTS[host] ?? urlHostFor(host);
   const machine = os.hostname().toLowerCase();
 
-  const shells = createShells(shellOptions ?? {});
+  // A saved key is not for the page, whatever it is asked to show: the files that hold one are refused, and one that is in something else is taken out.
+  const isPrivate = createPrivateFiles([connectionsPath(), authPath(), ...(connections?.file ? [connections.file] : [])]);
+  const withoutKeys = (value) => (connections ? connections.redact(value) : value);
+  const shells = createShells({ ...(connections ? { variables: connections.variables, redact: withoutKeys } : {}), ...(shellOptions ?? {}) });
   const service = createSessionService({ adapter, ...(closeTimeoutMs ? { closeTimeoutMs } : {}), ...(maxSessions ? { maxSessions } : {}), ...(maxEnded ? { maxEnded } : {}), ...(onWarning ? { onWarning } : {}), ...(watch ? { watch } : {}), onDrop: (gone) => shells.end(gone.id) }); // what a terminal ran goes with its session
-  const changes = createChanges(changesOptions ?? {});
+  const changes = createChanges({ isPrivate, ...(changesOptions ?? {}) });
   const token = crypto.randomBytes(32).toString("base64url");
   // Which run of Undivided this is: a header on hello, and in the note `undivided stop` reads (src/run-state.js), so that a note left by
   // another run is never taken for this one. It opens nothing; it is not the token.
@@ -423,6 +448,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
   const tokenDigest = crypto.createHash("sha256").update(token).digest();
   const clients = new Set(); // open streams: { res, done }
   let actualPort = port;
+  const ready = createReady({ adapter, connections, ...(home ? { home } : {}) });
   let allowedHosts = new Set();
   let allowedOrigins = new Set();
 
@@ -463,7 +489,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       body = PLACEHOLDER_PAGE; // no web/mindfulness/index.html (an install without the client)
     }
     if (url.pathname === "/" || file.endsWith(".html")) {
-      reply(res, 200, renderPage(body, token), "text/html; charset=utf-8", { "Content-Security-Policy": CSP, "X-Frame-Options": "DENY" });
+      reply(res, 200, renderPage(body, token, fake), "text/html; charset=utf-8", { "Content-Security-Policy": CSP, "X-Frame-Options": "DENY" });
     } else {
       reply(res, 200, body, STATIC_TYPES[path.extname(file)]);
     }
@@ -593,7 +619,9 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     if (checked.error) return fail(res, 400, `the folder of that session cannot be used: ${checked.error}`);
     try {
       const live = await service.resume({ ...past, cwd: checked.cwd }, { mode, model, effort, ...(confirm === true ? { confirm: true } : {}) });
-      return json(res, 200, { id: live.id });
+      // It runs on the connection in use now, which may not be the one it ran on before: said when there is more than one to speak of.
+      const runsOn = live.state.connection?.name;
+      return json(res, 200, { id: live.id, ...(runsOn && connections?.list().connections.length > 1 ? { connection: runsOn } : {}) });
     } catch (e) {
       if (e instanceof AlreadyLive || e instanceof TooManySessions || e instanceof NotSupported || e instanceof BadSessionId || e instanceof RunningElsewhere || e instanceof HeldElsewhere) return pastFailure(res, e);
       return fail(res, 400, e?.message ?? "could not resume the session");
@@ -653,6 +681,27 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     }
   }
 
+  const connectionList = () => ({ ...connections.list(), canChange: !lan });
+
+  /** POST /api/connections and its two others. What was sent is never repeated: it holds a key. */
+  async function connectionPost(req, res, act) {
+    const body = await readJson(req, res, maxBodyBytes);
+    if (!connections) return fail(res, 501, "Undivided was started without connections");
+    if (lan && act !== "use") {
+      return fail(res, 403, "Connections are added and removed on the computer Undivided runs on, with: undivided connect. Over the network the page is plain http, so a key typed here could be read on the way.");
+    }
+    try {
+      if (act === "add") {
+        const { kind, name, address, header, key, keyFrom, allowPlain, use } = body;
+        await connections.add({ kind, name, address, header, key, keyFrom, allowPlain, use });
+      } else await connections[act](body.name);
+      return json(res, 200, connectionList());
+    } catch (e) {
+      if (e instanceof ConnectionRefused) return json(res, e.code === "missing" ? 404 : 400, { error: e.message, reason: e.code });
+      return fail(res, 502, "Undivided could not change the connections");
+    }
+  }
+
   async function post(req, res, url) {
     const past = /^\/api\/past\/([^/]+)\/title$/.exec(url.pathname);
     if (past) return pastTitle(req, res, past[1]);
@@ -675,6 +724,8 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       }
       return dropFile(res, cwd, body);
     }
+    const change = /^\/api\/connections(?:\/(use|remove))?$/.exec(url.pathname);
+    if (change) return connectionPost(req, res, change[1] ?? "add");
     const sh = /^\/api\/sessions\/([^/]+)\/shell(?:\/([^/]+)\/stop)?$/.exec(url.pathname);
     if (sh) return shellPost(req, res, sh[1], sh[2]);
     const m = /^\/api\/sessions(?:\/([^/]+)\/(prompt|interrupt|answer|mode|model|close|stop-task|title|rewind|drop))?$/.exec(url.pathname);
@@ -683,7 +734,8 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     const body = await readJson(req, res, action === "prompt" || action === "drop" ? maxPromptBodyBytes : maxBodyBytes);
 
     if (!id) {
-      const { mode, model, effort } = body;
+      const { mode, model, effort, connection } = body;
+      if (!optionalString(connection)) return fail(res, 400, "connection must be the name of a connection");
       if (body.resume !== undefined) return resumeSession(res, body);
       if (body.fork !== undefined) return forkSession(res, body);
       const checked = await checkCwd(body.cwd);
@@ -692,7 +744,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       if (![mode, model, effort].every(optionalString)) return fail(res, 400, "mode, model and effort must be strings");
       let live;
       try {
-        live = service.create({ cwd, mode, model, effort });
+        live = service.create({ cwd, mode, model, effort, ...(connection !== undefined ? { connection } : {}) });
       } catch (e) {
         if (e instanceof TooManySessions) return fail(res, 429, e.message);
         return fail(res, 400, e?.message ?? "could not start the session");
@@ -828,10 +880,10 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       if (which === "tree") return json(res, 200, await listTree(cwd, wanted ?? ""));
       if (wanted === null) return fail(res, 400, "path must be the name of a file");
       if (url.searchParams.get("raw") === "1") {
-        const image = await readImage(cwd, wanted);
+        const image = await readImage(cwd, wanted, { isPrivate });
         return reply(res, 200, image.bytes, image.type, { "Content-Security-Policy": "sandbox" });
       }
-      return json(res, 200, await readFile(cwd, wanted));
+      return json(res, 200, withoutKeys(await readFile(cwd, wanted, { isPrivate })));
     } catch (e) {
       if (e instanceof TreePathRefused) return fail(res, e.status, e.message);
       if (e?.code === "ENOENT" || e?.code === "ENOTDIR") return fail(res, 404, "the session's folder is gone");
@@ -911,7 +963,7 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
       if (wanted === null) return fail(res, 400, "path must be the name of a changed file, as the list gives it");
       const answer = await changes.diff(cwd, wanted);
       if (answer.unavailable) return json(res, 409, { error: answer.unavailable, reason: answer.reason });
-      return json(res, 200, answer);
+      return json(res, 200, withoutKeys(answer));
     } catch (e) {
       if (e instanceof ChangePathRefused) return fail(res, e.status, e.message);
       return fail(res, 500, "Undivided could not read the changes");
@@ -1059,10 +1111,21 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
     if (url.pathname === "/api/hello") return json(res, 200, { undivided: true, version: VERSION });
     if (url.pathname === "/api/capabilities") {
       try {
-        return json(res, 200, await service.capabilities());
+        const connection = url.searchParams.get("connection");
+        return json(res, 200, await service.capabilities(connection ? { connection } : undefined));
       } catch (e) {
         return fail(res, 502, e?.message ?? "the adapter could not say what it supports");
       }
+    }
+    if (url.pathname === "/api/connections") {
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
+      if (!connections) return fail(res, 501, "Undivided was started without connections");
+      return json(res, 200, connectionList());
+    }
+    if (url.pathname === "/api/ready") {
+      // It can start a Claude Code process: not for a page that has no token.
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
+      return json(res, 200, await ready(url.searchParams.get("connection") || null));
     }
     if (url.pathname === "/api/sessions") return json(res, 200, service.list());
     if ((url.pathname === "/api/past" || url.pathname.startsWith("/api/past/")) && !tokenOk(req.headers["x-undivided-token"])) {
@@ -1201,8 +1264,8 @@ export async function startSessionServer({ adapter, port = 4378, host = "127.0.0
   actualPort = server.address().port;
   const names = host === "localhost" ? ["localhost", "127.0.0.1"] : urlHost === "[::1]" ? ["[::1]", "localhost"] : ["127.0.0.1", "localhost"];
   if (!lan && !names.includes(urlHost)) names.push(urlHost); // a loopback address of its own, such as 127.0.0.2: the bound address is ours too
-  allowedHosts = new Set(names.map((n) => `${n}:${actualPort}`));
-  allowedOrigins = new Set(names.map((n) => `http://${n}:${actualPort}`));
+  allowedHosts = new Set(names.flatMap((n) => (actualPort === 80 ? [n, `${n}:80`] : [`${n}:${actualPort}`]))); // a browser leaves out port 80
+  allowedOrigins = new Set([...allowedHosts].map((h) => `http://${h}`));
 
   let closing = null;
   return {

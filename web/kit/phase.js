@@ -29,9 +29,9 @@ export function phaseWords(state) {
   }
 }
 
-/** The words for a session's phase in the list of live sessions (summaries carry phase, waiting, ended). */
+/** The words for a session's phase in the list of live sessions (summaries carry phase, turnOk, waiting, ended). */
 export function summaryWords(s) {
   if (s.ended) return "ended";
-  const { word } = phaseWords({ phase: s.phase, turnOk: null, now: null });
+  const { word } = phaseWords({ phase: s.phase, turnOk: s.turnOk ?? null, now: null });
   return s.waiting ? `${word} (${s.waiting} request${s.waiting === 1 ? "" : "s"} waiting)` : word;
 }

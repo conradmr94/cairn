@@ -13,7 +13,7 @@ import { promptState, screenKey } from "./screen.js";
 import { agentList, outWords, agentsHeading } from "./agents.js";
 import { createAnswerGuard } from "./guard.js";
 import {
-  taskProgress, taskRows, backgroundRows, backgroundHeading, contextWords, markerWords, planWords, limitsText, limitsLine, limitsShown, limitsReadable, LIMITS_PREFIX, contextNote, closeHint, hasStatus, statusSummary,
+  taskProgress, taskRows, backgroundRows, backgroundHeading, contextWords, markerWords, planWords, limitsText, limitsLine, limitsShown, limitsReadable, LIMITS_PREFIX, contextNote, closeHint, hasStatus, statusSummary, runsOn,
   statusKey, statusToggle, answerStep, confirmStep, statusCommand, mayRunCommand, mayRewind, confirmWords,
 } from "./status.js";
 import {
@@ -82,7 +82,7 @@ const TAIL_ITEMS = 200; // a log opened with more items than this is drawn from 
 function cappedPre(text, { first = RESULT_FIRST, className = "", label = null } = {}) {
   const wrap = el("div", { class: "capped" });
   // A text with a label can be reached with Tab and scrolled with the arrow keys (the plan).
-  const pre = el("pre", { class: `text ${className}`.trim(), tabIndex: label ? 0 : -1, role: label ? "region" : false, "aria-label": label });
+  const pre = el("pre", { class: `text ${className}`.trim(), dir: /\bprose\b/.test(className) ? "auto" : false, tabIndex: label ? 0 : -1, role: label ? "region" : false, "aria-label": label });
   let shown = Math.min(first, text.length);
   pre.textContent = text.slice(0, shown);
   wrap.append(pre);
@@ -180,7 +180,7 @@ export function createSessionView(parts, actions, options = {}) {
     prompt: $("prompt"), send: $("send"), form: $("promptform"),
     notice: $("notice"), noticeText: $("notice-text"), close: $("close"), closeConfirm: $("close-confirm"), closeWhy: $("close-why"),
     closeYes: $("close-yes"), closeNo: $("close-no"), pastbar: $("pastbar"), resume: $("resume"), resumeWhy: $("resume-why"),
-    pastmodel: $("pastmodel"), earlier: $("earlier"),
+    pastmodel: $("pastmodel"), runs: $("runs"), runsWords: $("runs-words"), runsDiffers: $("runs-differs"), runsCost: $("runs-cost"), earlier: $("earlier"),
     agents: $("agents"), agentsSummary: $("agents-summary"), agentsList: $("agents-list"), agentsLine: $("agents-line"), agentsCount: $("agents-count"),
     status: $("statuspanel"), statusSummary: $("status-summary"), statusBody: $("status-body"), limits: $("limits"), limitsText: $("limits-text"), statusSay: $("status-say"),
     name: $("name"), rename: $("rename"), fork: $("fork"),
@@ -439,7 +439,8 @@ export function createSessionView(parts, actions, options = {}) {
     renderStatus();
     renderActs();
 
-    nodes.empty.hidden = state.items.length > 0 || Boolean(state.live);
+    // Nothing is said of a session that is not open here: what was said in it is not known.
+    nodes.empty.hidden = state.items.length > 0 || Boolean(state.live) || gone;
     nodes.empty.textContent = watched ? "Nothing has been read from this session yet." : reading ? "No messages were recorded in this past session." : EMPTY_LIVE;
     if (stick) toBottom();
     else if (nodes.log.scrollHeight > nodes.log.clientHeight && contentGrew()) nodes.jump.hidden = false;
@@ -494,7 +495,18 @@ export function createSessionView(parts, actions, options = {}) {
     select.disabled = disabled;
   }
 
+  /** What the session runs on, the warning when that is not what was chosen, and the cost where use is billed. */
+  function renderRuns() {
+    const runs = runsOn(state);
+    nodes.runs.hidden = !runs;
+    for (const [node, text] of [[nodes.runsWords, runs?.words], [nodes.runsDiffers, runs?.differs], [nodes.runsCost, runs?.cost]]) {
+      node.hidden = !text;
+      if (node.textContent !== (text ?? "")) node.textContent = text ?? "";
+    }
+  }
+
   function renderControls(active) {
+    renderRuns();
     const caps = meta.capabilities;
     const modes = caps?.modes ?? [];
     const models = caps?.models ?? [];
@@ -670,7 +682,7 @@ export function createSessionView(parts, actions, options = {}) {
   function makeThinking(item) {
     const node = el("details", { class: "item thought" });
     const who = belong(node, item);
-    node.append(put(el("summary"), el("span", { class: "tag", text: "Thinking" }), who, el("span", { class: "label", text: oneLine(item.text, 120) })));
+    node.append(put(el("summary"), el("span", { class: "tag", text: "Thinking" }), who, el("span", { class: "label", dir: "auto", text: oneLine(item.text, 120) })));
     node.addEventListener("toggle", () => {
       if (node.open && !node.querySelector(".capped")) node.append(cappedPre(item.text, { first: PROSE_FIRST, className: "prose" }));
     });
@@ -741,7 +753,7 @@ export function createSessionView(parts, actions, options = {}) {
     lastQueue = state.queue;
     nodes.queue.hidden = state.queue.length === 0;
     nodes.queueList.textContent = "";
-    for (const text of state.queue) nodes.queueList.append(el("li", {}, el("span", { class: "tag", text: "queued" }), el("span", { class: "text", text: oneLine(text, 500) })));
+    for (const text of state.queue) nodes.queueList.append(el("li", {}, el("span", { class: "tag", text: "queued" }), el("span", { class: "text", dir: "auto", text: oneLine(text, 500) })));
   }
 
   // -- subagents (F22): a count that is always on screen while any is out, and a list of what each was asked,
@@ -1031,7 +1043,7 @@ export function createSessionView(parts, actions, options = {}) {
     panel.append(el("h2", { id: "request-title", text: `Waiting on you: ${heading}` }));
     panel.setAttribute("aria-labelledby", "request-title");
     if (who || request.agentId) panel.append(el("p", { class: "from", text: `Asked by subagent ${who?.name ?? ""}${who?.task ? `: ${who.task}` : ""}`.trim() }));
-    if (request.description && (kind === "tool" || kind === "other")) panel.append(el("p", { class: "what", text: request.description }));
+    if (request.description && (kind === "tool" || kind === "other")) panel.append(el("p", { class: "what", dir: "auto", text: request.description }));
     if (kind === "other") panel.append(el("p", { class: "hint", text: `This is a ${request.type} request. This client can only allow or deny it as it stands.` }));
 
     const send = (answer) => {
@@ -1099,7 +1111,7 @@ export function createSessionView(parts, actions, options = {}) {
     let picks = questions.map(emptyPick);
     const status = el("p", { class: "status", role: "status" });
     const groups = questions.map((q, qi) => {
-      const field = el("fieldset", { class: "q" }, el("legend", { text: q.header ? `${q.header}: ${q.question}` : q.question }));
+      const field = el("fieldset", { class: "q" }, el("legend", { dir: "auto", text: q.header ? `${q.header}: ${q.question}` : q.question }));
       field.append(el("p", { class: "hint", text: q.multiSelect ? "Choose any number, or add your own words." : "Choose one, or type your own words." }));
       const inputs = (q.options ?? []).map((o) => {
         const input = el("input", { type: q.multiSelect ? "checkbox" : "radio", name: `q${qi}`, value: o.label });
@@ -1107,10 +1119,10 @@ export function createSessionView(parts, actions, options = {}) {
           picks[qi] = applyPick(q, picks[qi], { option: o.label, on: input.checked });
           sync();
         });
-        field.append(el("label", { class: "opt" }, input, el("span", { class: "optlabel", text: o.label }), o.description ? el("span", { class: "optdesc", text: o.description }) : null));
+        field.append(el("label", { class: "opt" }, input, el("span", { class: "optlabel", dir: "auto", text: o.label }), o.description ? el("span", { class: "optdesc", dir: "auto", text: o.description }) : null));
         return input;
       });
-      const other = el("input", { type: "text", class: "other", autocomplete: "off", spellcheck: false, "aria-label": `Your own answer to: ${q.question}` });
+      const other = el("input", { type: "text", class: "other", dir: "auto", autocomplete: "off", spellcheck: false, "aria-label": `Your own answer to: ${q.question}` });
       other.addEventListener("input", () => {
         picks[qi] = applyPick(q, picks[qi], { other: other.value });
         sync();
@@ -1149,7 +1161,7 @@ export function createSessionView(parts, actions, options = {}) {
     const text = planText(request);
     if (text === null) panel.append(el("p", { class: "what", text: "This request came with no plan text to read, so it cannot be approved here. You can still reject it." }));
     else panel.append(el("div", { class: "input" }, el("h3", { text: "The plan" }), cappedPre(text, { first: PROSE_FIRST, className: "prose plan", label: "The plan, to read" })));
-    const note = el("textarea", { id: "plan-changes", rows: 2, autocomplete: "off", placeholder: "Optional: what should change?" });
+    const note = el("textarea", { id: "plan-changes", rows: 2, dir: "auto", autocomplete: "off", placeholder: "Optional: what should change?" });
     const reject = control(planChangesLabel(""), "deny", () => planAnswer(request, "changes", note.value));
     note.addEventListener("input", () => {
       reject.textContent = planChangesLabel(note.value);

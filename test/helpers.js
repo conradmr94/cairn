@@ -4,7 +4,8 @@ import path from "node:path";
 
 export function tempRoot(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "undivided-test-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Tried again for a while: Windows refuses to remove a folder that a process which has just ended still holds.
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return dir;
 }
 

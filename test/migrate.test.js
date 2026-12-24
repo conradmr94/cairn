@@ -119,6 +119,9 @@ test("a home with no older version is left as it is", (t) => {
   const dir = tempRoot(t);
   assert.deepEqual(movePassword({ from: path.join(dir, ".cairn", "auth.json"), to: path.join(dir, ".undivided", "auth.json") }), { moved: false, problem: null });
   assert.deepEqual(fs.readdirSync(dir), [], "no folder is made for nothing");
+  fs.writeFileSync(path.join(dir, ".undivided"), ""); // not a folder: it cannot be used, but no password was there to be moved
+  assert.deepEqual(movePassword({ from: path.join(dir, ".cairn", "auth.json"), to: path.join(dir, ".undivided", "auth.json") }), { moved: false, problem: null });
+  assert.deepEqual(fs.readdirSync(dir), [".undivided"], "and it is not said that one could not be moved");
 });
 
 test("starts at the same moment: one moves the record, the others find it, and nobody sees half of one", async (t) => {

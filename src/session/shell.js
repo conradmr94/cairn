@@ -3,12 +3,15 @@
 // a program that waits for keys sees the end of its input), and no terminal is attached (a program that needs one says so and exits).
 // Nothing here is written to a session's transcript and Claude does not see it.
 //
-//   const shells = createShells({ shell?, login?, env?, killAfterMs?, keepBytes?, idleMs? });
+//   const shells = createShells({ shell?, login?, env?, killAfterMs?, keepBytes?, idleMs?, platform? });
 //     shell        the program that runs the command as `<shell> -lc <command>`: a login shell, because that is what puts the person's own
 //                  PATH in place (nvm, Homebrew). Default: $SHELL, else /bin/sh with `-c` (no login file to read).
 //     login        false to run `<shell> -c` instead of `-lc` (for a test that must not read the person's profile)
-//     env          the environment of the command. Default: this process's, less the API key variables the adapter strips from Claude Code's
-//                  (STRIPPED_ENV of src/adapter/claude.js): Undivided's own login is not for a command to read.
+//     env          the environment of the command. Default: this process's. Always less every credential and address of Claude Code's
+//                  (plainEnv of src/connections.js): a login or a key is not for a command to read.
+//     variables    says which other variables hold the key of a saved connection (names); they are left out too.
+//     redact       takes the saved keys out of a piece of output before it is kept or handed on (a command can print the file they are in).
+//                  A key that arrives in two pieces is not found.
 //     killAfterMs  how long a stop waits after SIGTERM before SIGKILL (default 3000).
 //     keepBytes    how much output a run keeps for a reader that comes later (default 1 MiB), in blocks of at least 4 KiB (so many tiny
 //                  writes are few objects; the oldest block goes first, so a little less than keepBytes may be kept).
@@ -16,7 +19,7 @@
 //                  left running still holds the output open (default 1000). Output that is still coming is waited for.
 //   shells.start(sessionId, cwd, command)  -> { runId }    throws ShellRefused { status, message }: 400 for a command that is not a string, is
 //                                          empty, is over 8 KiB (MAX_COMMAND_BYTES) or has a NUL, 409 while this session's run is not over,
-//                                          409 when the folder is not there.
+//                                          409 when the folder is not there, 409 on Windows: there is no shell here to ask yet.
 //   shells.current(sessionId)              -> { runId, command, running } | null     the session's latest run (kept until the next one)
 //   shells.subscribe(sessionId, runId, { onOut(kind, text), onExit(exit) }) -> { unsubscribe } | null
 //                                          calls back at once with what is kept (as `out` / `err` chunks, then the exit if the run is over),
@@ -39,7 +42,7 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { StringDecoder } from "node:string_decoder";
 import fs from "node:fs";
-import { STRIPPED_ENV } from "../adapter/claude.js";
+import { plainEnv } from "../connections.js";
 
 export const MAX_COMMAND_BYTES = 8 * 1024;
 const KEEP_BYTES = 1024 * 1024;
@@ -66,7 +69,7 @@ export function checkShellCommand(command) {
   return null;
 }
 
-export function createShells({ shell = process.env.SHELL, login = true, env = process.env, killAfterMs = KILL_AFTER_MS, keepBytes = KEEP_BYTES, idleMs = IDLE_MS } = {}) {
+export function createShells({ shell = process.env.SHELL, login = true, env = process.env, variables = () => [], redact = (text) => text, killAfterMs = KILL_AFTER_MS, keepBytes = KEEP_BYTES, idleMs = IDLE_MS, platform = process.platform } = {}) {
   /** sessionId -> the latest run of that session */
   const runs = new Map();
   const live = new Set(); // runs not over, so closeAll reaches them even when their session has gone
@@ -109,11 +112,7 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
     groups.set(run.sessionId, set);
   }
 
-  const childEnv = () => {
-    const out = { ...env };
-    for (const k of STRIPPED_ENV) delete out[k];
-    return out;
-  };
+  const childEnv = () => plainEnv(env, variables());
   // $SHELL as a login shell (an absolute path); with none, /bin/sh without a login file to read.
   const file = typeof shell === "string" && shell.startsWith("/") ? shell : "/bin/sh";
   const flags = file === shell && login ? "-lc" : "-c";
@@ -160,6 +159,7 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
   /** Keeps a piece of output (the last `keepBytes` of it, in blocks) and hands it to every reader. */
   function push(run, kind, text) {
     if (!text) return;
+    text = redact(text);
     for (let at = 0; at < text.length; ) {
       // At most CHUNK_BYTES a piece; a piece is cut on a character, never inside one.
       let end = Math.min(text.length, at + CHUNK_BYTES / 3);
@@ -189,6 +189,7 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
   function start(sessionId, cwd, command) {
     const problem = checkShellCommand(command);
     if (problem) throw new ShellRefused(400, problem);
+    if (platform === "win32") throw new ShellRefused(409, "The terminal panel does not work on Windows yet. Use a terminal of your own in this folder.");
     const before = runs.get(sessionId);
     if (before && !before.over) throw new ShellRefused(409, "A command is already running in this session. Stop it first: the terminal runs one at a time.");
     let isDir = false;

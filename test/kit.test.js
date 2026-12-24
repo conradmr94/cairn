@@ -172,14 +172,19 @@ test("portfolio: who waits, and where each stands", async () => {
     { kind: "prompt", text: "a subagent was asked this", agentId: "ag1" },
   ]);
   const st = P.standing(s1);
-  assert.deepEqual(st, { phaseWords: phaseWords(s1), lastAsked: "second question", lastSaid: "first answer" }, "the session's own words, not a subagent's");
+  assert.deepEqual(st, { phaseWords: phaseWords(s1), lastAsked: "second question", lastSaid: "first answer", saidSince: false, saying: false }, "the session's own words, not a subagent's");
   assert.equal(st.phaseWords.word, "Working");
   const s2 = fold([{ kind: "request", requestId: "x", type: "tool", tool: "Bash", input: {} }], { phase: "working" });
   assert.equal(P.standing(s2).phaseWords.word, "Waiting on you");
   const s3 = fold([{ kind: "prompt", text: "go" }, { kind: "turn_end", ok: false }]);
-  assert.deepEqual(P.standing(s3), { phaseWords: phaseWords(s3), lastAsked: "go", lastSaid: null });
+  assert.deepEqual(P.standing(s3), { phaseWords: phaseWords(s3), lastAsked: "go", lastSaid: null, saidSince: false, saying: false });
   assert.equal(P.standing(s3).phaseWords.word, "Stopped");
-  assert.deepEqual(P.standing(initialState({})), { phaseWords: { word: "Ready", detail: "No message has been sent yet." }, lastAsked: null, lastSaid: null });
+  const s4 = P.standing({ ...fold([{ kind: "prompt", text: "go" }, { kind: "text", text: "old" }, { kind: "turn_end", ok: true }, { kind: "prompt", text: "", images: [{ mediaType: "image/png" }] }, { kind: "prompt", text: "a report", source: "task-notification" }]), live: { text: "writing no", thinking: "" } });
+  assert.deepEqual([s4.lastAsked, s4.lastSaid, s4.saidSince, s4.saying], ["(image)", "writing no", true, true], "what you asked, not what nobody typed; and what it is saying now");
+  const { summaryWords } = await kit("phase.js");
+  assert.equal(summaryWords({ phase: "failed", turnOk: false, waiting: 0 }), "Stopped by an error", "the list tells a turn that ended from one step that failed");
+  assert.equal(summaryWords({ phase: "failed", turnOk: null, waiting: 0 }), "Failed step");
+  assert.deepEqual(P.standing(initialState({})), { phaseWords: { word: "Ready", detail: "No message has been sent yet." }, lastAsked: null, lastSaid: null, saidSince: false, saying: false });
 
 });
 
@@ -463,4 +468,15 @@ test("the kit's files parse", async () => {
       assert.ok(!(err instanceof SyntaxError), `web/kit/${f}: ${err.message}`);
     }
   }
+});
+
+test("cutWords: cut between two words, and never inside a character", async () => {
+  const { cutWords } = await kit("format.js");
+  assert.equal(cutWords("short  and\nsweet", 40), "short and sweet");
+  assert.equal(cutWords("one two three four", 12), "one two…");
+  assert.equal(cutWords("one two, three", 10), "one two…", "no comma before the dots");
+  assert.equal(cutWords("half a wor", 40, { more: true }), "half a…", "what goes on ends on a whole word");
+  assert.equal(cutWords("x".repeat(50), 10), `${"x".repeat(9)}…`);
+  assert.equal(cutWords(`${"x".repeat(8)}\u{1F600}${"x".repeat(20)}`, 10), `${"x".repeat(8)}…`);
+  assert.equal(cutWords(null), "");
 });

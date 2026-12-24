@@ -32,12 +32,35 @@ export function agoWords(iso, now = Date.now()) {
   return "over a year ago";
 }
 
+// A Windows path (C:\work, C:/work, \\server\share) is told by how it starts. Elsewhere a backslash is a letter like any other in a name.
+const DRIVE = /^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/]?)/;
+
+/** Whether a folder's path is whole: it starts at the root, or at a drive. */
+export const isWholePath = (path) => typeof path === "string" && (path.startsWith("/") || DRIVE.test(path));
+
+/** The way to a folder, each step a folder of its own: /a/b is /, /a, /a/b; C:\a is C:\, C:\a. */
+export function folderSteps(path) {
+  const drive = DRIVE.exec(path)?.[0] ?? null;
+  const sep = drive ? "\\" : "/";
+  const root = drive ? drive.replace(/[\\/]*$/, sep) : "/";
+  const steps = [{ name: root, path: root }];
+  for (const name of path.slice(drive ? drive.length : 0).split(drive ? /[\\/]+/ : /\/+/).filter(Boolean)) {
+    const at = steps.at(-1).path;
+    steps.push({ name, path: `${at}${at.endsWith(sep) ? "" : sep}${name}` });
+  }
+  return steps;
+}
+
+/** The folder `name` inside the folder `path`. */
+export const folderInside = (path, name) => {
+  const sep = DRIVE.test(path) ? "\\" : "/";
+  return `${path}${path.endsWith(sep) ? "" : sep}${name}`;
+};
+
 /** A folder by its last part. */
 export function folderName(cwd) {
   if (typeof cwd !== "string" || !cwd.trim()) return NO_FOLDER;
-  const trimmed = cwd.replace(/\/+$/, "");
-  if (!trimmed) return "/";
-  return trimmed.slice(trimmed.lastIndexOf("/") + 1) || trimmed;
+  return isWholePath(cwd) ? folderSteps(cwd).at(-1).name : cwd.replace(/\/+$/, "").split("/").at(-1);
 }
 
 // ---- resumable or not ---------------------------------------------------------------------------------------
@@ -99,6 +122,7 @@ export function sessionRows({ live = [], past = [] } = {}) {
 function kindOf(s) {
   if (!s) return null;
   if (s.ended) return "ended";
+  if (s.phase === "failed" && s.turnOk === false) return "stopped"; // an error ended the turn: nothing is running
   return s.waiting > 0 ? "waiting" : typeof s.phase === "string" ? s.phase : null;
 }
 
@@ -205,7 +229,7 @@ export function latestInFolder(rows, cwd) {
 export function closeCheck(s) {
   if (!s || s.ended) return { confirm: false, why: null };
   const waiting = typeof s.waiting === "number" ? s.waiting : Array.isArray(s.requests) ? s.requests.length : 0;
-  // A state knows whether the turn is still going; a summary does not, and a failed step may be either.
+  // With turnOk it is known whether the turn is still going; without it, a failed step may be either.
   const running = "turnOk" in s ? turnActive(s) : s.phase === "working" || s.phase === "waiting" || s.phase === "failed";
   if (waiting > 0) return { confirm: true, why: `${waiting === 1 ? "A request is" : `${waiting} requests are`} waiting on you. Closing now drops ${waiting === 1 ? "it" : "them"}; the agent never gets an answer.` };
   if (running) return { confirm: true, why: "A turn is still running. Closing now stops it." };
@@ -247,17 +271,22 @@ export function waitingElsewhere(meta, shownId) {
 
 /**
  * Where a session stands, from the state the page holds for it: its phase in the words the bar uses (phaseWords), what the
- * user last asked it and what it last said (the session's own, not a subagent's); null for one not there yet.
- * @returns {{ phaseWords: { word: string, detail: string }, lastAsked: string | null, lastSaid: string | null }}
+ * user last asked it ("(image)" for a message of pictures alone, as a title says it) and what it last said (the session's own, not
+ * a subagent's; what it is saying now, while it writes); null for one not there yet. `saidSince`: it said that after it was asked.
+ * `saying`: it is still being written.
+ * @returns {{ phaseWords: { word: string, detail: string }, lastAsked: string | null, lastSaid: string | null, saidSince: boolean, saying: boolean }}
  */
 export function standing(state) {
   const items = Array.isArray(state?.items) ? state.items : [];
-  const last = (type) => {
-    for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i];
-      if (it?.type === type && (it.agentId ?? null) === null && it.source !== "agent-message" && typeof it.text === "string" && it.text) return it.text;
-    }
-    return null;
+  const last = (fits) => items.findLastIndex((it) => it && (it.agentId ?? null) === null && typeof it.text === "string" && fits(it));
+  const asked = last((it) => it.type === "prompt" && !it.source && (it.text || it.images?.length)); // a message nobody typed has a source
+  const said = last((it) => it.type === "reply" && it.text.trim());
+  const now = typeof state?.live?.text === "string" && state.live.text.trim() ? state.live.text : null;
+  return {
+    phaseWords: phaseWords(state ?? { phase: "idle" }),
+    lastAsked: asked < 0 ? null : items[asked].text || "(image)",
+    lastSaid: now ?? (said < 0 ? null : items[said].text),
+    saidSince: now !== null || said > asked,
+    saying: now !== null,
   };
-  return { phaseWords: phaseWords(state ?? { phase: "idle" }), lastAsked: last("prompt"), lastSaid: last("reply") };
 }
