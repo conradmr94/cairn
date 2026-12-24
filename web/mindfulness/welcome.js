@@ -1,6 +1,6 @@
 // Mindfulness's welcome: what the page of projects shows while there is no project on it. One line on what this is, one way to begin
 // (choose a folder), and, when Claude Code says that nobody is signed in, or the connection in use cannot be used, what to do about that
-// first. It asks nothing and sends nothing itself: view.js gives it the answer of GET /api/ready. Built with createElement and textContent.
+// first. It asks nothing and sends nothing itself: overview.js gives it the answer of GET /api/ready. Built with createElement and textContent.
 import { el } from "../kit/dom.js";
 import { displayName, setTextIfChanged } from "../kit/composer.js";
 import { drawArt } from "./art.js";

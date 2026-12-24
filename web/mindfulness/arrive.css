@@ -1,0 +1,67 @@
+/* Mindfulness: arriving (arrive.js). The room, which takes the project's colour; the two screens and the passage between them; and
+ * the swell of the chosen cover's colour as you go in. */
+
+/* ---- the room ------------------------------------------------------------------------------------------------------------ */
+
+/* the room: inside a project its colour rises from the foot of the window, strongest under the message box (the foot's own
+   ::before adds the last of it there, where every word is in a sunk surface); and a still grain over everything */
+.bloom {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(to top, rgba(var(--room), 0.16) 5.5rem, rgba(var(--room), 0.05) 58%, transparent 92%);
+  opacity: 0;
+}
+body[data-ready] .bloom { transition: opacity var(--slow) var(--ease); }
+body[data-screen="session"] .bloom { opacity: 1; }
+/* a project's own page of sessions is already in its room, a little fainter */
+body[data-pane="project"] .bloom { opacity: 0.75; }
+.grain { position: fixed; inset: 0; z-index: 40; pointer-events: none; opacity: 0.05; mix-blend-mode: overlay; }
+.grain svg, .defs { position: absolute; width: 100%; height: 100%; }
+.defs { width: 0; height: 0; }
+
+/* ---- the two screens and the passage between them (M2) ---------------------------------------------------------------------- */
+
+.stage { position: relative; z-index: 1; display: grid; min-height: 0; }
+.screen {
+  grid-area: 1 / 1;
+  min-height: 0;
+  min-width: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+.screen.is-current { opacity: 1; visibility: visible; }
+/* The passage: the room you leave swells and blurs away; the one you enter comes into focus. About a second, the user's own move. */
+body[data-ready] .screen {
+  transition: opacity 1100ms var(--ease), transform 1100ms var(--ease), visibility 0s linear 1100ms;
+}
+body[data-ready] .screen.is-current { transition-delay: 0s; }
+body[data-ready] .overview, body[data-ready] .session > .head, body[data-ready] .session > .column { transition: filter var(--slow) var(--ease); }
+.overview:not(.is-current) { transform: scale(1.16); filter: blur(30px); }
+.session:not(.is-current) { transform: scale(0.95); }
+.session:not(.is-current) > .head, .session:not(.is-current) > .column { filter: blur(30px); }
+
+/* From one session to another without leaving: the column comes into focus again. The foot (a request, the box) is not blurred. */
+@keyframes arrive-a { from { opacity: 0; filter: blur(14px); transform: scale(0.985); } to { opacity: 1; filter: none; transform: none; } }
+@keyframes arrive-b { from { opacity: 0; filter: blur(14px); transform: scale(0.985); } to { opacity: 1; filter: none; transform: none; } }
+body[data-ready] .session[data-arrive="a"] > .column { animation: arrive-a 900ms var(--ease); }
+body[data-ready] .session[data-arrive="b"] > .column { animation: arrive-b 900ms var(--ease); }
+
+/* the colour of the chosen cover, swelling out to fill the window as you go in */
+.swell {
+  position: fixed;
+  left: var(--x);
+  top: var(--y);
+  width: var(--w);
+  height: var(--h);
+  z-index: 20;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(10px);
+  background: radial-gradient(circle, rgba(255, 250, 244, 0.45), rgba(var(--room), 0.4) 28%, rgba(var(--room), 0.13) 55%, transparent 72%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swell { display: none; }
+}

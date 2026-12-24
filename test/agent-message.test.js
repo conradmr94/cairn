@@ -13,7 +13,6 @@
 // Every text here is made up for the test: none is copied from a real session.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createMapper } from "../src/adapter/claude-map.js";
@@ -22,6 +21,7 @@ import { isTypedPrompt } from "../src/adapter/claude-history.js";
 import { initialState, reduce } from "../src/session/state.js";
 import { loadPage } from "./fake-dom.js";
 import { createReplaySessions, makeRows } from "./replay-sessions.js";
+import { themeCss } from "./theme-css.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const kit = (name) => import(pathToFileURL(path.join(ROOT, "web", "kit", name)).href);
@@ -195,7 +195,7 @@ test("kit: a report is rendered as Markdown under a Subagent report tag, with no
 });
 
 test("the Mindfulness style gives a report its own place, in colours that are custom properties", () => {
-  const css = fs.readFileSync(path.join(ROOT, "web", "mindfulness", "style.css"), "utf8");
+  const css = themeCss();
   const rule = /\.item\.report\b[^{]*\{([^}]*)\}/.exec(css);
   assert.ok(rule, "an .item.report rule");
   for (const colour of rule[1].match(/(?:#[0-9a-f]{3,8}\b|rgba?\()/gi) ?? []) assert.fail(`a literal colour ${colour} in .item.report`);

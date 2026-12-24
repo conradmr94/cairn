@@ -21,10 +21,10 @@ import { initialState } from "../src/session/state.js";
 import { createAdapter } from "../src/adapter/fake.js";
 import { createConnections } from "../src/connections.js";
 import { tempRoot } from "./helpers.js";
+import { cssFiles, themeCss } from "./theme-css.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const THEME = path.join(ROOT, "web", "mindfulness");
-const CSS_FILE = path.join(THEME, "style.css");
 
 // The four DOM calls the page stand-in does not have, as test/themes.test.js adds them.
 for (const [name, desc] of Object.entries({
@@ -309,6 +309,18 @@ test("the orb goes when the request elsewhere is answered, and closes its panel"
   assert.deepEqual(w.changes(), []);
 });
 
+// ---- the stylesheets ------------------------------------------------------------------------------------------------------------
+
+test("the page links every stylesheet it has, the tokens first, and each stands on its own", () => {
+  const files = cssFiles();
+  assert.equal(files[0], "style.css", "the tokens and what everything shares come first, so a concern's own rule wins a tie with them");
+  const sheets = files.map((f) => [f, noComments(fs.readFileSync(path.join(THEME, f), "utf8"))]);
+  for (const [f, css] of sheets) assert.equal(css.split("{").length, css.split("}").length, `${f}: its braces close in it, so it takes nothing of the next one with it`);
+  const names = sheets.flatMap(([, css]) => [...css.matchAll(/@keyframes\s+([a-z-]+)/g)].map((m) => m[1]));
+  assert.deepEqual(names, [...new Set(names)], "an animation is named once: a second one of the same name would replace the first, whichever file it is in");
+  for (const [, css] of sheets) for (const m of css.matchAll(/animation\s*:\s*([a-z][a-z-]*)/g)) if (m[1] !== "none") assert.ok(names.includes(m[1]), `the animation ${m[1]} is there`);
+});
+
 // ---- T11 --------------------------------------------------------------------------------------------------------------------
 
 /** The custom properties set in a block of CSS, as { name: value }. */
@@ -326,6 +338,12 @@ function blockAfter(css, at) {
     else if (css[i] === "}" && --depth === 0) return css.slice(open + 1, i);
   }
   throw new Error("unbalanced braces");
+}
+/** The bodies of every `@media` block with this condition (a pattern), one after the other: each stylesheet has its own. */
+function mediaBlocks(css, condition) {
+  const found = [...css.matchAll(new RegExp(`@media\\s*\\(\\s*${condition}\\s*\\)`, "g"))].map((m) => blockAfter(css, m.index));
+  assert.ok(found.length, `a block for ${condition}`);
+  return found.join("\n");
 }
 const noComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 function luminance(hex) {
@@ -358,7 +376,7 @@ function bloomPeak(ground, rgb, alpha) {
 }
 
 test("text is readable", async () => {
-  const css = noComments(fs.readFileSync(CSS_FILE, "utf8"));
+  const css = noComments(themeCss());
   const rootAt = css.search(/(^|\n):root\s*\{/);
   const props = propsOf(blockAfter(css, rootAt));
   assert.match(blockAfter(css, rootAt), /color-scheme\s*:\s*dark\s*;/, "dark, and says so");
@@ -419,7 +437,7 @@ test("text is readable", async () => {
     }
   }
 
-  // Your own words are set in a pale tint of the project's hue (art.js tintOf, put on the page by view.js): for every hue it reads
+  // Your own words are set in a pale tint of the project's hue (art.js tintOf, put on the page by arrive.js): for every hue it reads
   // at 7:1 on the ground at the bloom's strongest. The sheet's own value for it, used outside a project, is held with the inks above.
   const { tintOf } = await import(pathToFileURL(path.join(THEME, "art.js")).href);
   assert.ok(props["--page-ink-asked"], "the ink of your own words is named");
@@ -632,18 +650,11 @@ test("a passage changes nothing", async (t) => {
 
 // ---- T13 --------------------------------------------------------------------------------------------------------------------
 
-/** The CSS outside every @media block, and the body of the reduce-motion block. */
-function motionParts(css) {
-  const at = css.search(/@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/);
-  assert.ok(at >= 0, "a block for reduce-motion");
-  const reduce = blockAfter(css, at);
-  return { reduce };
-}
 const seconds = (v) => (/ms$/.test(v) ? parseFloat(v) / 1000 : parseFloat(v));
 
 test("still when asked to be", async (t) => {
-  const css = noComments(fs.readFileSync(CSS_FILE, "utf8"));
-  const { reduce } = motionParts(css);
+  const css = noComments(themeCss());
+  const reduce = mediaBlocks(css, "prefers-reduced-motion:\\s*reduce");
   // One rule in it reaches everything, and turns transitions and animations off.
   const all = /(^|\})\s*\*\s*,\s*\*::before\s*,\s*\*::after\s*\{([^}]*)\}/.exec(reduce);
   assert.ok(all, "the reduce-motion block has a rule for every element and its ::before and ::after");
@@ -763,7 +774,7 @@ test("the note and the controls open over the head and the column only, never ov
 
   // The stylesheet: the foot is the third row; the note, the glow and the sheet are in the rows above it, or, in a wide window,
   // beside a column and foot that make room for them (their width and margin fit inside the room made).
-  const css = noComments(fs.readFileSync(CSS_FILE, "utf8"));
+  const css = noComments(themeCss());
   const rule = (sel) => {
     const at = css.search(new RegExp(`(^|\\})\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`));
     assert.ok(at >= 0, `a rule for ${sel}`);
@@ -774,7 +785,7 @@ test("the note and the controls open over the head and the column only, never ov
   assert.match(rule(".session"), /grid-template-rows:\s*var\(--head\)\s+minmax\(0,\s*1fr\)\s+auto/, "head, column, foot");
   for (const sel of [".orb-panel", ".tray"]) assert.match(rule(sel), /grid-row:\s*1 \/ 3\s*;/, `${sel} spans the head and the column, not the foot`);
   assert.match(rule(".orb-zone"), /grid-row:\s*2\s*;/, "the glow is beside the column");
-  const wide = blockAfter(css, css.search(/@media\s*\(min-width:\s*1180px\)/));
+  const wide = mediaBlocks(css, "min-width:\\s*1180px");
   const rem = (v) => parseFloat(v);
   const room = (part) => rem(new RegExp(`\\.session:has\\(> \\.${part}:not\\(\\[hidden\\]\\)\\) > \\.foot \\{ padding-right: ([\\d.]+)rem`).exec(wide)?.[1]);
   const tray = rule(".tray");
@@ -789,9 +800,9 @@ test("the note and the controls open over the head and the column only, never ov
 });
 
 test("on a phone every button of the session's head is inside the window", () => {
-  const css = noComments(fs.readFileSync(CSS_FILE, "utf8"));
-  const phone = blockAfter(css, css.search(/@media\s*\(max-width:\s*30rem\)/));
-  const side = blockAfter(css, css.search(/@media\s*\(max-width:\s*40rem\)/));
+  const css = noComments(themeCss());
+  const phone = mediaBlocks(css, "max-width:\\s*30rem");
+  const side = mediaBlocks(css, "max-width:\\s*40rem");
   const rem = (re, from = phone) => {
     const m = re.exec(from);
     assert.ok(m, `${re}`);
@@ -872,7 +883,7 @@ test("the typeface: three choices, Reading by default, kept, and applied at once
   assert.equal(DEFAULT_FACE, "reading");
 
   // The stylesheet: one property for the face, a stack for each choice, the system's own as the fallback; code is monospace in all.
-  const css = noComments(fs.readFileSync(CSS_FILE, "utf8"));
+  const css = noComments(themeCss());
   const root = propsOf(blockAfter(css, css.search(/(^|\n):root\s*\{/)));
   assert.match(root["--face"], /^"Lexend", var\(--face-system\)$/, "Reading is Lexend, then the system's face");
   assert.match(css, /:root\[data-face="system"\]\s*\{\s*--face:\s*var\(--face-system\);/);
@@ -943,7 +954,7 @@ test("the overview at a glance: a project has one picture everywhere, a card say
     kinds.add(own.composition);
   }
   assert.equal(kinds.size, 3, "every kind is some project's");
-  assert.doesNotMatch(fs.readFileSync(path.join(THEME, "view.js"), "utf8") + fs.readFileSync(path.join(THEME, "project.js"), "utf8"), /drawArt\([^)]*composition/, "no page chooses a picture's kind");
+  for (const f of fs.readdirSync(THEME).filter((x) => x.endsWith(".js") && x !== "art.js")) assert.doesNotMatch(fs.readFileSync(path.join(THEME, f), "utf8"), /drawArt\([^)]*composition/, `${f}: no page chooses a picture's kind`);
 
   const w = await mindful(t, {
     sessions: [live("LA", "/work/alpha", { phase: "waiting", waiting: 1, waitingFor: "Write notes.txt" })],
@@ -985,7 +996,7 @@ test("text size and density: kept, set before the first paint, and every choice 
   const { SETTINGS, setChoice, savedChoice } = await import(pathToFileURL(path.join(THEME, "size.js")).href);
   assert.deepEqual(SETTINGS.map((s) => s.name), ["size", "width", "density"]);
   const early = fs.readFileSync(path.join(THEME, "face-early.js"), "utf8");
-  const css = fs.readFileSync(CSS_FILE, "utf8");
+  const css = themeCss();
   for (const s of SETTINGS) {
     assert.ok(early.includes(`["${s.name}", "${s.key}", [${s.choices.map((c) => `"${c.id}"`).join(", ")}]]`), `face-early.js knows the same ${s.name} choices`);
     for (const c of s.choices) if (c.id !== s.fallback) assert.ok(css.includes(`:root[data-${s.name}="${c.id}"]`), `a rule for ${s.name} ${c.id}`);
@@ -1635,7 +1646,7 @@ test("the welcome: a connection that is saved and not in use is named, and the w
 test("the settings: the keys are the last thing in the document as they are on the page, so Tab follows the eye", async (t) => {
   const w = await mindful(t);
   assert.ok(w.$("ov-foot").children.at(-1).classList.contains("ov-keys"));
-  assert.doesNotMatch(fs.readFileSync(CSS_FILE, "utf8"), /\.ov-keys \{[^}]*order:/);
+  assert.doesNotMatch(themeCss(), /\.ov-keys \{[^}]*order:/);
 });
 
 test("a fake agent is named on both screens, and only when it is one", async (t) => {
@@ -1647,8 +1658,7 @@ test("a fake agent is named on both screens, and only when it is one", async (t)
 });
 
 test("on a phone the state of the project left can be read whole, and a notice does not lie over the header's buttons", () => {
-  const css = fs.readFileSync(CSS_FILE, "utf8");
-  const phone = /@media \(max-width: 40rem\) \{([^]*?)\n\}/.exec(css)[1];
+  const phone = mediaBlocks(themeCss(), "max-width: 40rem");
   assert.match(phone, /\.left-now \{[^}]*white-space: normal;[^}]*min-height: 3\.2em;/);
   assert.match(phone, /\.banners \{ top: var\(--head\);/);
 });

@@ -192,7 +192,7 @@ route();
 // What every live session is doing, kept current while one is open: the orb and the overview read it (R6).
 store.meta.keepSessionsCurrent(2000);
 
-// ---- keys: the kit's, with the theme's own asked first (view.js) ------------------------------------------------------------
+// ---- keys: the kit's, with the theme's own asked first (keys.js) ------------------------------------------------------------
 
 kit.wire(view);
 

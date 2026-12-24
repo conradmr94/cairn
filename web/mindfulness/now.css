@@ -1,0 +1,27 @@
+/* Mindfulness: what the agent is doing now (now.js): the dot and the word in the head, the line above the message box, and the warning
+ * when the session runs on something else than what was chosen. */
+
+.here-state { flex: none; display: flex; align-items: center; gap: 0.55rem; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); }
+.here-state::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: rgb(185, 190, 208); }
+.here-state[data-phase="working"]::before, .nowline[data-phase="working"] .now-phase::before { background: rgb(var(--mint)); }
+.here-state[data-phase="waiting"]::before, .nowline[data-phase="waiting"] .now-phase::before { background: rgb(var(--peach)); animation: soft 10s ease-in-out infinite; }
+
+.nowline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.6rem; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); padding-inline: 1.25rem; }
+.now-phase { color: var(--page-ink); font-weight: 600; display: inline-flex; align-items: center; gap: 0.5rem; }
+.now-phase::before { content: ""; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: rgb(185, 190, 208); }
+.now-phase:empty { display: none; }
+.now-words { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.now-hint { font-size: calc(0.875rem * var(--text)); }
+.nowline[data-phase="failed"] .now-phase { color: var(--page-ink-warn); }
+
+/* show, don't tell: at rest the head's word says it all, so the line is kept for a screen reader only */
+.nowline[data-phase="finished"], .nowline[data-phase="idle"], .nowline[data-phase="past"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.runs-warn { display: flex; align-items: center; gap: 0.75rem; font-size: calc(0.875rem * var(--text)); overflow-wrap: anywhere; color: var(--page-ink-warn); }
+.runs-warn > p { flex: 1 1 auto; min-width: 0; }
+.runs-warn > .pill { flex: none; }
+.runs-warn[hidden] { display: none; }
+
+@media (max-width: 40rem) {
+  .here-state span { display: none; }
+}

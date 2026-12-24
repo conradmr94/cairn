@@ -1,0 +1,155 @@
+/* Mindfulness: the conversation, in the column. The words, the steps and the notes are the kit's (web/kit/session.js); this is how
+ * they lie on the room. */
+
+.item { flex: 1 1 100%; min-width: 0; margin-block: var(--turn-gap); }
+.item .tag { display: block; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); margin-bottom: 0.25rem; }
+.item pre.text.prose, .live .text { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.item.reply pre.text.prose, .live.reply .text { font-size: calc(var(--reply) * var(--text)); line-height: var(--lead); color: var(--page-ink-said); }
+/* a reply's Markdown (web/kit/markdown.js): quiet headings, soft round wells for code, room between the parts */
+.md { white-space: normal; overflow-wrap: anywhere; }
+.item.reply .md { font-size: calc(var(--reply) * var(--text)); line-height: var(--lead); color: var(--page-ink-said); }
+/* a subagent's report handed back: read like a reply, under its quiet tag, which stays shown so it is not taken for the user's words */
+.item.report .md { font-size: calc(var(--reply) * var(--text)); line-height: var(--lead); color: var(--page-ink-said); }
+.md > *, .md li > *, .md blockquote > * { margin: 0; }
+.md > * + *, .md blockquote > * + * { margin-top: 0.85em; }
+.md h3, .md h4, .md h5, .md h6 { font-weight: 500; letter-spacing: -0.005em; line-height: 1.35; color: var(--page-ink); }
+.md h3 { font-size: 1.22em; }
+.md h4 { font-size: 1.1em; }
+.md h5, .md h6 { font-size: 1em; }
+.md > * + h3, .md > * + h4, .md > * + h5, .md > * + h6 { margin-top: 1.5em; }
+.md h3 + *, .md h4 + *, .md h5 + *, .md h6 + * { margin-top: 0.45em; }
+.md ul, .md ol { padding-inline-start: 1.35em; }
+.md li + li, .md li > * + * { margin-top: 0.3em; }
+.md li::marker { color: var(--page-ink-quiet); }
+.md blockquote { padding-block: 0.15em; padding-inline-start: 1.1em; border-inline-start: 3px solid var(--line-2); border-radius: 2px; color: var(--page-ink-quiet); }
+.md :not(pre) > code {
+  font-size: 0.86em;
+  padding: 0.14em 0.45em;
+  border-radius: 0.5em;
+  background: color-mix(in srgb, var(--page-well) 85%, transparent);
+  color: var(--page-ink-code);
+}
+.md pre.md-code {
+  font-size: calc(0.875rem * var(--text));
+  line-height: 1.7;
+  padding: 1.05rem 1.35rem;
+  border-radius: 1.1rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--page-well) 85%, transparent);
+  color: var(--page-ink-code);
+  white-space: pre;
+  overflow-x: auto;
+}
+.md hr { border: 0; border-top: 1px solid var(--line-2); margin-block: 1.5em; }
+.md .md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 0.92em; }
+.md th, .md td { padding-block: 0.5em; padding-inline-end: 1.4em; text-align: start; vertical-align: top; border-bottom: 1px solid var(--line); }
+.md th { font-weight: 500; color: var(--page-ink-quiet); }
+.md tbody tr:last-child td { border-bottom: 0; }
+.md .md-right { text-align: right; }
+.md .md-center { text-align: center; }
+.md a { text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
+.md .md-addr { font-size: 0.8em; color: var(--page-ink-quiet); }
+/* your own words: no bubble; told apart by a pale tint of the project's colour */
+.item.prompt { display: flex; flex-direction: column; align-items: flex-start; }
+.item.prompt .capped { max-width: 100%; }
+.item.prompt pre.text.prose { color: var(--page-ink-asked); font-size: calc(1rem * var(--text)); font-weight: 500; line-height: 1.55; }
+.item.prompt .attached, .item .hint, .item.prompt .unnamed { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); margin-top: 0.3rem; }
+/* the notes under your own words (fork, rewind, why not) are quiet: there when the message is pointed at or has the cursor */
+.item.prompt .actrow, .item.prompt .unnamed { opacity: 0; }
+body[data-ready] .item.prompt .actrow, body[data-ready] .item.prompt .unnamed { transition: opacity 300ms; }
+.item.prompt:hover .actrow, .item.prompt:focus-within .actrow, .item.prompt:hover .unnamed, .item.prompt:focus-within .unnamed { opacity: 1; }
+.item .actrow { display: flex; gap: 0.25rem; margin-top: 0.35rem; margin-left: -0.75rem; }
+.item .actrow button { min-height: 0; padding: 0.25rem 0.75rem; font-size: calc(0.875rem * var(--text)); border-color: transparent; }
+.item .actrow button:hover, .item .actrow button:focus-visible { border-color: var(--line-2); }
+.item.sub { margin-left: 1.25rem; padding-left: 0.9rem; border-left: 1px solid var(--line-2); }
+.item .agent { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); margin-right: 0.5rem; }
+
+/* steps: a short ruled list, one line each, joined by one rule down their left; the one running now is lit */
+.item.step, .item.thought, .item.unknown {
+  flex: 1 1 100%;
+  max-width: 100%;
+  margin-block: -0.25rem; /* takes up the gap between items, so the rule runs unbroken from step to step */
+  padding: 0.25rem 0 0.25rem 1rem;
+  border-left: 1px solid var(--line-2);
+  font-size: calc(0.875rem * var(--text));
+  color: var(--page-ink-quiet);
+}
+.item.step > summary, .item.thought > summary, .item.unknown > summary {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  max-width: 100%;
+  list-style: none;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.item > summary::-webkit-details-marker { display: none; }
+.item > summary:hover { color: var(--page-ink); }
+.item.step[data-status="running"] { color: var(--page-ink-now); }
+.item.step[data-status="failed"] { color: var(--page-ink-warn); }
+.item.step .st { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.item.step[data-status="failed"] .st { position: static; width: auto; height: auto; clip-path: none; font-weight: 600; }
+.item.step .why { color: var(--page-ink-warn); }
+.item.thought .tag, .item.step summary .tag { display: inline; margin: 0; }
+.item .body, .item.thought .capped { margin: 0.6rem 0 0.4rem; display: flex; flex-direction: column; gap: 0.4rem; }
+.item .body h3 { font-size: calc(0.875rem * var(--text)); font-weight: 500; color: var(--page-ink-quiet); margin-top: 0.3rem; }
+.item .body .part .key, .item .input .key { display: block; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); margin-bottom: 0.25rem; }
+.item.marker, .item.stopped { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); text-align: center; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.item.marker strong, .item.stopped strong { font-weight: 500; color: var(--page-ink); }
+.item.error { color: var(--page-ink-warn); font-size: calc(0.95rem * var(--text)); }
+.item.error .tag { color: var(--page-ink-warn); }
+.live.thinking { color: var(--page-ink-quiet); font-size: calc(0.95rem * var(--text)); }
+.capped .more { margin-top: 0.4rem; align-self: flex-start; font-size: calc(0.875rem * var(--text)); min-height: 0; padding: 0.3rem 0.8rem; }
+
+/* code: dark rounded wells, monospace in every typeface */
+pre, code, .item .body pre.text, .chdiff, .chrows, .drow { font-family: var(--mono); }
+.item .body pre.text, .item.thought pre.text, .request pre.text:not(.prose), .chdiff {
+  font-size: calc(0.875rem * var(--text));
+  line-height: 1.7;
+  margin: 0;
+  padding: 1.1rem 1.35rem;
+  border-radius: 1.1rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--page-well) 85%, transparent);
+  color: var(--page-ink-code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 24rem;
+  overflow: auto;
+}
+.item.thought pre.text.prose { font-family: var(--face); }
+.drow.add { color: var(--page-ink-add); }
+.drow.remove { color: var(--page-ink-del); }
+.drow { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* new words arrive through a short blur */
+@keyframes arrive { from { opacity: 0; filter: blur(10px); transform: translateY(0.6rem); } to { opacity: 1; filter: none; transform: none; } }
+body[data-ready] #items > .item:last-child, body[data-ready] .live:not([hidden]) { animation: arrive 900ms var(--ease) both; }
+
+/* notes in the column: a past or watched session, the rate-limit words, rename and rewind */
+.pastbar, .watchbar, .limits, .actspanel {
+  margin-top: 0.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: 1.1rem;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--page-raised) 80%, transparent);
+  color: var(--page-ink);
+  font-size: calc(0.9rem * var(--text));
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  overflow-wrap: anywhere;
+}
+.pastbar .hint, .watchbar .hint, .actspanel .hint { color: var(--page-ink-quiet); font-size: calc(0.875rem * var(--text)); }
+.pastbar .hint:last-child { display: none; }
+/* a past session: the head says so; here only the way back in */
+.pastbar { border: 0; background: none; padding: 0; align-items: center; }
+.pastbar > p:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pastbar .row, .watchbar .row, .actspanel .row, .rwactions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.actspanel input[type="text"] { flex: 1 1 14rem; min-width: 0; }
+.rwfiles { margin: 0; padding-left: 1.25rem; font-size: calc(0.875rem * var(--text)); }
+.queue { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); max-height: 7rem; overflow-y: auto; }
+.queue h2 { font-size: calc(0.875rem * var(--text)); font-weight: 500; }
+.queue .tag { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.queue ol { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }

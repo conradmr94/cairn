@@ -1,0 +1,83 @@
+/* Mindfulness: the glow at the right edge, a request waiting in another project (M3), and its note (glow.js). */
+
+.orb-zone {
+  grid-row: 2;
+  grid-column: 1;
+  justify-self: end;
+  align-self: center;
+  position: relative;
+  width: 5rem;
+  height: min(14rem, 100%);
+  z-index: 5;
+  pointer-events: none;
+}
+.orb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  pointer-events: auto;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 2s var(--ease), visibility 0s linear 2s;
+}
+.orb[data-on] { opacity: 1; visibility: visible; transition: opacity 2s var(--ease), visibility 0s; }
+.orb:hover { background: transparent; }
+.orb:focus-visible { outline-offset: -6px; border-radius: 2.5rem 0 0 2.5rem; }
+/* the light itself: a soft half-disc of the waiting project's colour, breathing once every ten seconds */
+.orb::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -8.5rem;
+  width: 17rem;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(var(--glow), 0.55), rgba(var(--glow), 0.18) 55%, transparent);
+  animation: halo 10s ease-in-out infinite;
+}
+@keyframes halo { 0%, 100% { opacity: 0.7; transform: scale(0.96); } 50% { opacity: 1; transform: scale(1.04); } }
+
+/* the glow's note, opened by the user: beside the glow, over the head and the column only, never the foot (in a wide window,
+   beside the work, which makes room for it) */
+.orb-panel {
+  grid-row: 1 / 3;
+  grid-column: 1;
+  justify-self: end;
+  align-self: center;
+  z-index: 6;
+  width: min(24rem, 100% - 6rem);
+  max-height: calc(100% - 1rem);
+  margin-right: 4.75rem;
+  position: relative;
+  overflow-y: auto;
+  padding: 1rem 1.25rem 1.1rem;
+  border-radius: 1.35rem;
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--page-raised-glass) 94%, transparent);
+  color: var(--page-ink);
+  -webkit-backdrop-filter: blur(30px);
+  backdrop-filter: blur(30px);
+  box-shadow: 0 24px 70px var(--shadow);
+}
+body[data-ready] .orb-panel:not([hidden]) { animation: open-soft 1100ms var(--ease); }
+.orb-panel h2 { font-size: calc(0.875rem * var(--text)); font-weight: 500; color: var(--page-ink-wait); letter-spacing: 0; padding-right: 5.5rem; min-height: 2.2rem; }
+.orb-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.9rem; }
+.orb-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.75rem; }
+.orb-where { flex: 1 1 100%; overflow-wrap: anywhere; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); }
+.orb-where strong { font-size: calc(1.15rem * var(--text)); font-weight: 560; color: var(--page-ink); margin-right: 0.35rem; }
+.orb-what { flex: 1 1 9rem; min-width: 0; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); overflow-wrap: anywhere; }
+.orb-go { flex: none; min-height: 2.4rem; }
+/* Later: at the top, beside the heading, so the note stays short */
+.orb-foot { position: absolute; top: 0.9rem; right: 1rem; }
+.orb-foot button { min-height: 2.2rem; padding: 0.3rem 0.9rem; }
+
+/* in a wide window the note moves nothing: it fades in beside the column, in the margin, as wide as the margin allows */
+@media (min-width: 1180px) {
+  .orb-zone { grid-row: 2 / 4; }
+  .orb-panel { grid-row: 2 / 3; align-self: start; margin: 0.5rem 1.5rem 0 0; width: clamp(15rem, (100vw - var(--column)) / 2 - 3rem, 24rem); }
+}

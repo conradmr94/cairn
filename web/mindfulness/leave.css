@@ -1,0 +1,24 @@
+/* Mindfulness: leaving (leave.js, left.js). */
+
+/* where the project just left stands (R5): words on the page, with no box round them. Its state is one line, whatever it comes to say (two are
+   kept for it in a narrow window, where it wraps), so a change moves nothing below it */
+.left { display: flex; flex-direction: column; gap: 0.9rem; }
+.left-title { font-size: calc(0.9375rem * var(--text)); font-weight: 400; line-height: 1.5; letter-spacing: 0; }
+.left-name { display: block; color: var(--page-ink-quiet); overflow-wrap: anywhere; }
+.left-now { display: block; font-size: calc(1.125rem * var(--text)); font-weight: 560; line-height: 1.6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.left-now[data-kind="waiting"] { color: var(--page-ink-wait); }
+.left-now[data-kind="working"] { color: var(--page-ink-now); }
+.left-lines { margin: 0; display: grid; gap: 0.45rem; max-width: 46rem; }
+.left-lines > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 0 1rem; font-size: calc(0.9375rem * var(--text)); line-height: 1.55; }
+.left-lines dt { color: var(--page-ink-quiet); }
+.left-lines dd { margin: 0; color: var(--page-ink-said); overflow-wrap: anywhere; }
+.left-do { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.left-do { margin-top: 0.3rem; }
+.ov-col > .left { max-width: 46rem; margin: 1.25rem 0 1.75rem; }
+.pane-col > .left { margin-bottom: 1rem; }
+@media (min-width: 70rem) { .ov-col > .left { margin-top: -2.6rem; } } /* beside the two buttons, whose row is empty on this side */
+
+@media (max-width: 40rem) {
+  .left-lines > div { grid-template-columns: minmax(0, 1fr); }
+  .left-now { white-space: normal; overflow: visible; overflow-wrap: anywhere; min-height: 3.2em; }
+}

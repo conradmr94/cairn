@@ -11,7 +11,7 @@
 //   drawArt(document, cwd, { detail }) -> SVGElement | null         the picture (null where the document cannot make SVG)
 //   grainLayer(document)        -> SVGElement | null               the page's grain: a fine, still noise laid over everything
 //
-// The grain is built here, as SVG, instead of as an image: the page loads nothing but its own scripts and stylesheet.
+// The grain is built here, as SVG, instead of as an image: the page loads nothing but its own scripts and stylesheets.
 
 const NS = "http://www.w3.org/2000/svg";
 
