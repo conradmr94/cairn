@@ -2102,7 +2102,7 @@ test("acts: the rename form's keys and focus count as typing for the 2 second wi
   assert.equal(typing.sinceKey(), KEY_WINDOW_MS, "the newer of the two forms' keys");
 });
 
-// The rewind's changed list, paths outside the folder, a cut list, links not restored.
+// The rewind's changed list, paths outside the folder, a cut list, files left alone.
 
 test("acts: a path outside the session's folder is said to be, in words, and a cut list says how many more are not listed", async () => {
   const { previewWords } = await acts();
@@ -2156,7 +2156,8 @@ test("acts: the words after files were put back count only what was, and say wha
   assert.doesNotMatch(clean, /not restored|still differ/i);
   assert.match(putBackWords({ count: 1 }), /1 file was put back/);
   const links = putBackWords({ count: 3, skipped: 2 });
-  assert.match(links, /2 links? (was|were) not restored/i);
+  assert.match(links, /2 files were not restored: /);
+  assert.match(links, /a link in the way, or when it has no safe copy/, "Claude Code gives one count for a link and for a copy that failed: neither is claimed alone");
   const left = putBackWords({ count: 3, left: ["x/y.txt", "z‮t"] });
   assert.match(left, /still differ/i);
   assert.match(left, /x\/y\.txt/);
@@ -2174,7 +2175,7 @@ test("acts: the marker in the log says what was left, and does not claim everyth
   const partial = rewoundWords({ type: "rewound", to: "p", files: ["a", "b"], added: 0, removed: 1, skipped: 1, left: ["b"] });
   assert.doesNotMatch(partial.head, /^Files were put back to before a prompt\.$/, "the head is not the clean one");
   assert.match(partial.head, /not all|some|left/i);
-  assert.match(partial.detail, /1 link (was|were) not restored/i);
+  assert.match(partial.detail, /1 file was not restored: /);
   assert.match(partial.detail, /still differ[^.]*\bb\b/i);
   const same = rewoundWords({ type: "rewound", to: "p", files: [], added: 0, removed: 0, left: [], skipped: 0 });
   assert.doesNotMatch(same.head, /not all|some|left/i);

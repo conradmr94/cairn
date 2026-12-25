@@ -8,9 +8,12 @@
 #ov-title[data-fit="1"] { font-size: calc(1.625rem * var(--text)); }
 #ov-title[data-fit="2"] { font-size: calc(1.375rem * var(--text)); }
 #ov-title:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) { font-size: calc(1.1875rem * var(--text)); }
-#ov-title:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) > span { display: inline; }
-#ov-title:is([data-fit="4"], [data-fit="5"]) > .then { display: none; }
-.overview .above:has(> #ov-title[data-fit="5"]) { padding-top: 4rem; }
+#ov-title:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"], [data-fit="6"]) > span { display: inline; }
+#ov-title:is([data-fit="4"], [data-fit="5"], [data-fit="6"]) > .then { display: none; }
+.overview .above:has(> #ov-title[data-fit="5"]) { padding-top: min(var(--top), 4rem); }
+.overview .above:has(> #ov-title[data-fit="6"]) { padding-block: 1.1rem 0.8rem; -webkit-mask-image: linear-gradient(to bottom, transparent, black 0.9rem, black calc(100% - 0.8rem), transparent); mask-image: linear-gradient(to bottom, transparent, black 0.9rem, black calc(100% - 0.8rem), transparent); }
+#ov-title[data-fit="6"] { font-size: calc(1.125rem * var(--text)); }
+#ov-title[data-fit="6"] ~ .projects { --row-pad: 0.35rem; margin-top: 0.4rem; }
 .ov-left { margin-top: 0.8rem; color: var(--page-ink-said); }
 .ov-status { margin-top: 0.8rem; color: var(--page-ink-quiet); max-width: 36rem; }
 .ov-left:empty, .ov-status:empty, #ov-title:empty { display: none; }
@@ -47,6 +50,8 @@
 
 /* where nothing hovers a control that shows only on hover would lie unseen under the finger: a new session is under the line, and on the project's page */
 @media (hover: none) { .newhere { display: none; } }
+/* nor has it room of its own in the lowest window in large words */
+#ov-title[data-fit="6"] ~ .projects .newhere { display: none; }
 @media (max-width: 44rem) {
   .project a.go { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; padding: 0.55rem 0; min-height: 2.75rem; }
   .project .about { white-space: normal; line-height: 1.4; }

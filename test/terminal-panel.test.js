@@ -832,6 +832,61 @@ test("output is text, never HTML", async (t) => {
     assert.match(part.node.querySelector("#terminal-status").textContent, /A command is already running\./);
   });
 
+  await t.test("a run that is not stopped when that was asked is said to go on, until it is over or asked again", async () => {
+    const page = loadPage("<html><body></body></html>");
+    const doc = page.document;
+    let answer = async () => ({ ok: false, error: "no such run" });
+    const part = createTerminalPart(doc, { run: async () => ({ ok: true }), stop: () => answer() });
+    doc.body.append(part.node);
+    const said = () => part.node.querySelector("#terminal-status").textContent;
+    const stop = async () => {
+      part.node.querySelector("#terminal-stop").click();
+      await settle();
+    };
+    const going = { running: true, command: "sleep 60", output: [], exit: null };
+    part.session("one");
+    await part.open();
+    part.update(going);
+    await stop();
+    assert.equal(said(), "The command was not stopped. no such run");
+    part.update({ ...going, output: [{ kind: "out", text: "more" }] });
+    assert.equal(said(), "The command was not stopped. no such run", "what it goes on to print does not take it away");
+    answer = async () => ({ ok: true });
+    await stop();
+    assert.equal(said(), "Running...", "asked again: the old answer goes");
+    answer = async () => {
+      throw new Error("the network is down");
+    };
+    part.node.dispatchEvent({ type: "keydown", key: "c", bubbles: true, ctrlKey: true, metaKey: false, altKey: false });
+    await settle();
+    assert.equal(said(), "The command was not stopped. the network is down", "by Ctrl+C too");
+    part.update({ ...going, running: false, exit: { code: 0 } });
+    assert.equal(said(), "Finished.");
+
+    // An answer that comes late is about the run it was asked of.
+    let come;
+    answer = () => new Promise((r) => (come = () => r({ ok: false, error: "Nothing is running." })));
+    part.update(going);
+    await stop();
+    part.update({ ...going, running: false, exit: { code: 0 } });
+    come();
+    await settle();
+    assert.equal(said(), "Finished.", "it was over by itself");
+    part.update(going);
+    await stop();
+    part.update({ ...going, running: false, exit: { code: 0 } });
+    part.update({ ...going, command: "sleep 61" });
+    come();
+    await settle();
+    assert.equal(said(), "Running...", "nor of the next one");
+    await stop();
+    part.session("two");
+    part.update({ ...going, command: "make" });
+    come();
+    await settle();
+    assert.equal(said(), "Running...", "nor of another session's");
+  });
+
   await t.test("the words of a refusal stay while the page is drawn again, until the next command", async () => {
     const page = loadPage("<html><body></body></html>");
     const doc = page.document;

@@ -1,10 +1,12 @@
 // Mindfulness: the overview's large sentence and the project it speaks of are in sight together. In large words, in a low window or with long names the
 // sentence could fill the screen and leave no project on it. So it is set smaller, by one step at a time, until the first project of the list (the one that
-// waits, when one does) stands whole above the fade at the foot. The last two steps say less, since the rows say it too: only the first sentence, then that
-// one without its names. Where there is room nothing is changed. It is measured, because how many lines a name takes depends on the face, the size, the width and the name. All of it happens
+// waits, when one does) stands whole above the fade at the foot. The last steps say less, since the rows say it too: only the first sentence, then that
+// one without its names. The very last, for a low window in large words, takes the air over the sentence and most of the fades as well. Where there is room
+// nothing is changed. It is measured, because how many lines a name takes depends on the face, the size, the width and the name. All of it happens
 // before the page is painted, so nothing is seen to jump. The sizes are overview.css's ([data-fit]).
 
-export const STEPS = 5;
+export const STEPS = 6;
+const SHORT = 5; // from this step on the sentence is in its shortest form
 
 /**
  * @param {{ scroller: HTMLElement, title: HTMLElement, first: () => HTMLElement | null, say?: (short: boolean) => void, settle?: () => void, still?: () => boolean }} parts
@@ -25,13 +27,13 @@ export function createFit({ scroller, title, first, say = () => {}, settle = () 
     if (still() || over() === null) {
       // Nothing to measure now. With no project at all there is nothing to make room for either.
       if (!first() && !still()) delete title.dataset.fit;
-      say(title.dataset.fit === String(STEPS));
+      say(Number(title.dataset.fit ?? 0) >= SHORT);
       return void settle();
     }
     for (let step = 0; step <= STEPS; step++) {
       if (step) title.dataset.fit = String(step);
       else delete title.dataset.fit;
-      say(step === STEPS);
+      say(step >= SHORT);
       settle();
       if (over() <= 0) return;
     }

@@ -10,7 +10,7 @@
 //
 //   const part = createTerminalPart(document, { run, stop, load? })
 //     run(command)  -> Promise<{ ok, error? }>    store.commands.shellRun: starts the command; `error` is the server's words
-//     stop()        -> Promise<{ ok, error? }>    store.commands.shellStop
+//     stop()        -> Promise<{ ok, error? }>    store.commands.shellStop: stops the run; `error` says why it was not
 //     load()        -> Promise<any>               store.commands.shellLoad, optional: called each time the part is opened, so a page that was
 //                                                 reloaded finds the run the session kept (its output comes back through update)
 //   part.node       the part's element (`#terminal`), hidden until open()
@@ -35,7 +35,8 @@
 //     #terminal-command    p, hidden until something has run: the last command, as text, with .terminal-prompt ("$") before it
 //     #terminal-output     pre, role=log, tabindex 0: span.terminal-out and span.terminal-err for what came on each stream, in order
 //     #terminal-status     p, role=status: "Running...", "Finished.", "Exited with code 3.", "Stopped (SIGTERM).", why a run could not start or be read. Why
-//                          a command was refused stays, whatever is drawn meanwhile, until the next command (sent from here, or a run that starts)
+//                          a command was refused stays, whatever is drawn meanwhile, until the next command (sent from here, or a run that starts).
+//                          Why a run was not stopped stays until it is over, or Stop is pressed again
 //     #terminal-form       form: label.terminal-label (for #terminal-input), #terminal-input (input), #terminal-run (button, type submit)
 import { displayName, setTextIfChanged } from "./composer.js";
 
@@ -101,6 +102,8 @@ export function createTerminalPart(document, { run, stop, load }) {
   let last = null; // the shell record last drawn
   let submitting = false;
   let refused = ""; // why the last command did not start, until the next one: a redraw (there is one with every change on the page) does not take it away
+  let unstopped = ""; // why the run that goes on was not stopped, when that was asked
+  let runs = 0; // how many runs were seen to start: the answer to a stop is about the one it was asked of
   const histories = new Map(); // session id -> that session's earlier commands, oldest first
   let sessionId = null;
   let history = [];
@@ -131,6 +134,8 @@ export function createTerminalPart(document, { run, stop, load }) {
     last = shell && typeof shell === "object" ? shell : null;
     running = last?.running === true;
     if (running) refused = ""; // a run is going now: that is what there is to say
+    if (running && !was) runs++;
+    if (running !== was) unstopped = "";
     if (last && typeof last.command === "string") {
       commandText.data = cleanOutput(last.command.replace(/\n/g, " ⏎ "));
       command.hidden = false;
@@ -140,7 +145,7 @@ export function createTerminalPart(document, { run, stop, load }) {
       command.hidden = true;
     }
     draw(last);
-    setTextIfChanged(status, refused || exitWords(last));
+    setTextIfChanged(status, refused || unstopped || exitWords(last));
     input.readOnly = running; // not disabled: a shut box drops the cursor on nothing, and an Esc from there is about the turn
     runButton.disabled = running;
     stopButton.disabled = !running;
@@ -185,6 +190,22 @@ export function createTerminalPart(document, { run, stop, load }) {
     setTextIfChanged(status, words);
   }
 
+  /** Stop, by the button or by Ctrl+C. A run that was not stopped goes on as before, so that is said: else a press would seem to have done nothing. */
+  async function halt() {
+    const asked = [sessionId, runs];
+    if (unstopped) setTextIfChanged(status, exitWords(last)); // the same words, if they come again, are news again
+    unstopped = "";
+    let result;
+    try {
+      result = await stop();
+    } catch (e) {
+      result = { ok: false, error: String(e?.message ?? e) };
+    }
+    if (result?.ok !== false || !running || asked[0] !== sessionId || asked[1] !== runs) return; // stopped, or over by itself, or not the run shown
+    unstopped = `The command was not stopped.${typeof result.error === "string" && result.error ? ` ${cleanOutput(result.error)}` : ""}`;
+    setTextIfChanged(status, unstopped);
+  }
+
   function older(by) {
     if (!history.length) return;
     if (at === -1) {
@@ -218,11 +239,9 @@ export function createTerminalPart(document, { run, stop, load }) {
     if (!running) return;
     if (String(document.getSelection?.() ?? "") !== "") return; // text is selected: this is Copy
     e.preventDefault?.();
-    stop();
+    halt();
   });
-  stopButton.addEventListener("click", () => {
-    stop();
-  });
+  stopButton.addEventListener("click", halt);
   closeButton.addEventListener("click", () => part.close());
 
   /** What the folder it runs in is called: said on the line itself, before anything is typed. */
@@ -240,6 +259,7 @@ export function createTerminalPart(document, { run, stop, load }) {
     at = -1;
     draft = "";
     refused = "";
+    unstopped = "";
     input.value = "";
     if (isOpen && typeof load === "function") await load();
   }

@@ -251,12 +251,13 @@ export function samePreview(a, b) {
 
 const LEFT_SHOWN = FILES_SHOWN;
 
-/** What was not put back, in words (empty when all of it was): links not restored, and paths that still differ. */
+/** What was not put back, in words (empty when all of it was): files Claude Code left alone (`skipped`: a link is or was in the way, or it could not
+    make or read its copy of the file; it gives one count for all of these), and paths that still differ. */
 function notRestored({ skipped, left, unchecked }) {
-  const links = asCount(skipped);
+  const alone = asCount(skipped);
   const paths = shownFiles(left);
   const parts = [];
-  if (links > 0) parts.push(`${plural(links, "link")} ${links === 1 ? "was" : "were"} not restored.`);
+  if (alone > 0) parts.push(`${plural(alone, "file")} ${alone === 1 ? "was" : "were"} not restored: Claude Code leaves a file as it is when there is a link in the way, or when it has no safe copy of it.`);
   if (paths.length > 0) {
     const more = paths.length > LEFT_SHOWN ? ` and ${count(paths.length - LEFT_SHOWN)} more` : "";
     parts.push(`${plural(paths.length, "file")} still ${paths.length === 1 ? "differs" : "differ"} from how ${paths.length === 1 ? "it was" : "they were"} before that prompt: ${paths.slice(0, LEFT_SHOWN).map(displayName).join(", ")}${more}.`);

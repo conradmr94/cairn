@@ -111,7 +111,10 @@ export async function mindful(t, { search = "", sessions = [], past = [], states
     if (u === "/api/sessions") return lists.sessions instanceof Error ? json(500, { error: lists.sessions.message }) : json(200, lists.sessions);
     const pastOne = /^\/api\/past\/([^/?]+)/.exec(u);
     if (pastOne) return json(200, stateFor(decodeURIComponent(pastOne[1])));
-    if (u.startsWith("/api/past")) return json(200, lists.past);
+    if (u.startsWith("/api/past")) {
+      await lists.past.after; // a test may make them slow to come
+      return json(200, [...lists.past]);
+    }
     if (u === "/api/capabilities") return json(200, caps);
     const folder = /^\/api\/commands\?cwd=(.*)$/.exec(u);
     if (folder) {

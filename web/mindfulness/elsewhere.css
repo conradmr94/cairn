@@ -3,6 +3,7 @@
 .elsewhere { max-width: 100%; display: flex; gap: 0.3em; white-space: nowrap; color: var(--page-ink-wait); }
 /* where there is little room the name is cut, never what is needed */
 .elsewhere > .who { min-width: 5em; } /* a name cut to a letter or two names nothing */
+.elsewhere > .who.short { flex: none; min-width: 0; } /* and one that short is whole, with no room kept beside it */
 .elsewhere .who { overflow: hidden; text-overflow: ellipsis; }
 .elsewhere .needs { flex: none; }
 .elsewhere:hover, .elsewhere[aria-expanded="true"] { color: var(--page-ink-wait); }

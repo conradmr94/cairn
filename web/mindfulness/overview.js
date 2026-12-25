@@ -96,6 +96,16 @@ export function createOverview(page) {
 
   // ---- the projects ---------------------------------------------------------------------------------------------------
 
+  /** Every project of the lists as they are now, also between a list's coming and the drawing of it. */
+  function gathered() {
+    const { meta } = page;
+    if (dataFrom[0] !== meta.sessions || dataFrom[1] !== meta.past) {
+      dataFrom = [meta.sessions, meta.past];
+      allProjects = gather(projects({ live: meta.sessions ?? [], past: meta.past ?? [] }));
+    }
+    return allProjects;
+  }
+
   const isOpen = (p) => p.sessions.some((r) => r.live && !r.ended);
 
   function renderOverview(force) {
@@ -105,10 +115,7 @@ export function createOverview(page) {
     const sig = [meta.sessions, meta.past, meta.lines, meta.pastLoading && meta.past === null, meta.pastError, q, showAll, showAside, page.leave.said(), meta.silent, lines.unsaved, minute];
     if (!force && ovSig && sig.every((v, i) => v === ovSig[i])) return;
     ovSig = sig;
-    if (dataFrom[0] !== meta.sessions || dataFrom[1] !== meta.past) {
-      dataFrom = [meta.sessions, meta.past];
-      allProjects = gather(projects({ live: meta.sessions ?? [], past: meta.past ?? [] }));
-    }
+    gathered();
     const { project } = page.pages;
     if (project.isOpen) project.update(allProjects.find((p) => keyOf(p) === project.key) ?? null, Date.now());
     const liveById = new Map((meta.sessions ?? []).map((s) => [s.id, s]));
@@ -289,7 +296,7 @@ export function createOverview(page) {
     },
     /** Every project, as last read: { cwd, name, sessions }. */
     get all() {
-      return allProjects;
+      return gathered();
     },
     /** The project of this key (keyOf), or undefined. */
     find: (key) => allProjects.find((p) => keyOf(p) === key),

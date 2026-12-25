@@ -51,7 +51,11 @@
 .fold { min-height: 0; padding: 0.15rem 0; }
 .item.sub:is(.step, .thought) { padding-left: 0.9rem; }
 .folded { display: none; }
-.item.step > summary, .item.thought > summary, .item.unknown > summary { display: inline-flex; align-items: baseline; gap: 0.5rem; max-width: 100%; list-style: none; cursor: pointer; overflow-wrap: anywhere; }
+/* what a step was and why it failed are read on as one line of words: side by side each would have a strip. The reason is whole on a line where it fits */
+.item.step > summary { display: inline-block; max-width: 100%; list-style: none; cursor: pointer; overflow-wrap: anywhere; }
+.item.step > summary > :not(:last-child) { margin-right: 0.6em; }
+.item.step > summary > .why { display: inline-block; max-width: 100%; }
+.item.thought > summary, .item.unknown > summary { display: inline-flex; align-items: baseline; gap: 0.5rem; max-width: 100%; list-style: none; cursor: pointer; overflow-wrap: anywhere; }
 .item > summary::-webkit-details-marker { display: none; }
 .item > summary:hover { color: var(--page-ink); }
 .item.step[data-status="running"] { color: var(--page-ink); }
@@ -91,9 +95,6 @@ body[data-ready] #items > .item:last-child, body[data-ready] .live:not([hidden])
 .queue ol { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 
 @media (max-width: 44rem) {
-  /* what a step was and why it failed are read on as one line of words: side by side each would have a strip */
-  .item.step > summary { display: inline-block; }
-  .item.step > summary > :not(:last-child) { margin-right: 0.6em; }
   .log { padding-top: calc(7.2rem + var(--head-more)); -webkit-mask-image: linear-gradient(to bottom, transparent calc(5.6rem + var(--head-more)), black calc(7.2rem + var(--head-more)), black calc(100% - 2rem), transparent); mask-image: linear-gradient(to bottom, transparent calc(5.6rem + var(--head-more)), black calc(7.2rem + var(--head-more)), black calc(100% - 2rem), transparent); }
 }
 @media (max-height: 520px) and (min-width: 44.01rem) {

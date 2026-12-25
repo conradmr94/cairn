@@ -12,6 +12,7 @@ const FIRST = ["working", "waiting"]; // the last of these stands first
 /** @param {import("./view.js").Page} page */
 export function createDay(page) {
   let rows = []; // [{ cwd, name, say }] the lines of the page, as drawn
+  let unread = false; // it was drawn before both lists had come
 
   document.getElementById("close-day").addEventListener("click", () => open());
 
@@ -26,23 +27,31 @@ export function createDay(page) {
   const ends = { closed: "Nothing is running." };
   const wordsOf = ({ stands, behind }) => (behind && stands === "closed" ? behindWords(behind) : `${ends[stands] ?? standsWords(stands).say} ${stands === "working" || stands === "waiting" ? "" : behindWords(behind)}`.trim());
 
+  /** One project of the page: what it is called, where it stands, and the box for its line. */
+  function rowOf(r) {
+    const { lines } = page;
+    const say = el("span", { class: "day-stands", text: wordsOf(r) });
+    say.dataset.stands = r.stands;
+    const box = el("input", { type: "text", class: "mine", dir: "auto", autocomplete: "off", maxLength: LINE_MAX, placeholder: "Next time", value: lines.next(r.cwd) });
+    box.setAttribute("aria-label", `A line for next time in ${r.name}`);
+    box.addEventListener("input", () => lines.setNext(r.cwd, box.value));
+    box.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      (rows[rows.findIndex((x) => x.box === box) + 1]?.box ?? document.getElementById("moment-press")).focus();
+    });
+    return { ...r, say, box, node: el("li", {}, el("span", { class: "name", text: r.name, title: r.name }), say, box) };
+  }
+
   function open() {
+    draw();
+    page.actions.readSessions(); // the list may be from a moment before the last message was sent: what it says now is put in its place (render)
+  }
+  function draw() {
     const all = today();
     const { lines, moments, meta } = page;
-    const unread = meta.sessions === null; // the list has not come: that is not the same as nothing
-    rows = all.map((r) => {
-      const say = el("span", { class: "day-stands", text: wordsOf(r) });
-      say.dataset.stands = r.stands;
-      const box = el("input", { type: "text", class: "mine", dir: "auto", autocomplete: "off", maxLength: LINE_MAX, placeholder: "Next time", value: lines.next(r.cwd) });
-      box.setAttribute("aria-label", `A line for next time in ${r.name}`);
-      box.addEventListener("input", () => lines.setNext(r.cwd, box.value));
-      box.addEventListener("keydown", (e) => {
-        if (e.key !== "Enter" || e.isComposing) return;
-        e.preventDefault();
-        (rows[rows.findIndex((x) => x.box === box) + 1]?.box ?? document.getElementById("moment-press")).focus();
-      });
-      return { ...r, say, box, node: el("li", {}, el("span", { class: "name", text: r.name, title: r.name }), say, box) };
-    });
+    unread = meta.sessions === null || (meta.past === null && !meta.pastError); // a list has not come: that is not the same as nothing
+    rows = all.map(rowOf);
     moments.show({
       kind: "day",
       land: false,
@@ -88,11 +97,23 @@ export function createDay(page) {
 
   return {
     open,
-    /** With every render: what a project is doing may change while the page is open. Only its words change. */
+    /** With every render: what a project is doing may change while the page is open. Only its words change; what the lists had not said yet when it
+        was opened comes when they do, under what is there. */
     render() {
       if (page.moments.kind !== "day") return;
+      const { meta } = page;
+      const all = today();
+      const read = meta.sessions !== null && (meta.past !== null || Boolean(meta.pastError));
+      if (unread && !rows.length && (all.length || read)) return draw();
+      if (unread && rows.length) {
+        for (const r of all.filter((x) => !rows.some((y) => y.cwd === x.cwd)).map(rowOf)) {
+          rows[0].node.parentNode.append(r.node);
+          rows.push(r);
+        }
+        unread = !read;
+      }
       if (rows.length) page.moments.update({ lead: lead(true) });
-      const now = new Map(today().map((r) => [r.cwd, r]));
+      const now = new Map(all.map((r) => [r.cwd, r]));
       for (const r of rows) {
         const as = now.get(r.cwd);
         if (!as) continue;

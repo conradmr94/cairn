@@ -6,6 +6,8 @@ import { setTextIfChanged } from "../kit/composer.js";
 import { waitingElsewhere } from "../kit/portfolio.js";
 import { elsewhereWords, waitingEntry } from "./words.js";
 
+const SHORT = 9; // letters: what is said of who waits is never cut when it is no longer than this (elsewhere.css)
+
 /** @param {import("./view.js").Page} page */
 export function createElsewhere(page) {
   const $ = (id) => document.getElementById(id);
@@ -28,7 +30,7 @@ export function createElsewhere(page) {
     const words = label ? `${label.who} ${label.needs}` : "";
     if (word.textContent !== words) {
       word.textContent = "";
-      if (label) word.append(el("span", { class: "who", text: label.who }), " ", el("span", { class: "needs", text: label.needs }));
+      if (label) word.append(el("span", { class: label.who.length <= SHORT ? "who short" : "who", text: label.who }), " ", el("span", { class: "needs", text: label.needs }));
     }
     word.title = label ? "What it wants, and the way to it (o)" : "";
     setTextIfChanged(said, say);

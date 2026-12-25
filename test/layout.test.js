@@ -181,6 +181,29 @@ test("laid out by a browser", { skip, timeout: 480_000 }, async (t) => {
     assert.ok(who.width >= 80 && needs.right <= 390, JSON.stringify([who.width, needs.right]));
   });
 
+  await t.test("where several others wait their number stands right beside what they need", async (st) => {
+    for (const [width, look] of [[1280, {}], [390, {}], [390, { face: "dyslexia", size: "larger" }]]) {
+      const { page, go } = await open(st, width, 844, look);
+      await page.route("**/api/sessions", async (r) => {
+        const had = await r.fetch();
+        const rows = await had.json();
+        const more = ["a-long-name-for-one", "a-long-name-for-two", "a-long-name-for-three"].map((n) => ({ ...rows[0], id: n, title: n, cwd: `/w/${n}`, phase: "waiting", waiting: 1, ended: false }));
+        return r.fulfill({ response: had, json: [...rows.filter((s) => path.basename(s.cwd) !== "harbor-map"), ...more] });
+      });
+      await go("work");
+      const seen = await page.evaluate(() => {
+        const words = (sel) => {
+          const n = document.createRange();
+          n.selectNodeContents(document.querySelector(sel));
+          return n.getBoundingClientRect();
+        };
+        const who = document.querySelector("#elsewhere .who");
+        return { who: who.textContent, cut: who.scrollWidth - who.clientWidth, gap: words("#elsewhere .needs").left - words("#elsewhere .who").right, letter: parseFloat(getComputedStyle(who).fontSize) };
+      });
+      assert.ok(seen.who === "3 others" && seen.cut <= 1 && seen.gap > 0 && seen.gap < seen.letter * 0.6, `${width}: ${JSON.stringify(seen)}`);
+    }
+  });
+
   await t.test("a phone in the largest words: a name in the large sentence stays in the window, and the comma after a choice stands beside its last line", async (st) => {
     const { page, go } = await open(st, 390, 844, { face: "dyslexia", size: "larger" });
     await page.getByText("lighthouse-api", { exact: true }).first().click();
@@ -269,7 +292,7 @@ test("laid out by a browser", { skip, timeout: 480_000 }, async (t) => {
         return { cut: words.getBoundingClientRect().right - st.getBoundingClientRect().right, over: getComputedStyle(st).overflowX, why: Math.max(lines(why), Math.round(why.getBoundingClientRect().height / parseFloat(getComputedStyle(why).lineHeight))) };
       });
       assert.ok(seen.cut <= 1, `${width}: ${JSON.stringify(seen)}`);
-      assert.ok(seen.why <= 2, `${width}: the reason is not a strip of letters ${JSON.stringify(seen)}`);
+      assert.equal(seen.why, 1, `${width}: a short reason is whole on one line ${JSON.stringify(seen)}`);
     }
   });
 
@@ -311,7 +334,7 @@ test("laid out by a browser", { skip, timeout: 480_000 }, async (t) => {
     for (names of [null, long]) {
       await go("overview");
       await page.waitForSelector('li.project[data-stands="waiting"]');
-      for (const [width, height] of [[390, 844], [768, 1024], [1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+      for (const [width, height] of [[390, 844], [768, 1024], [1280, 720], [1366, 768], [1440, 900], [1920, 1080], [640, 400], [844, 390]]) {
         await page.setViewportSize({ width, height });
         for (const face of ["reading", "system", "dyslexia"]) for (const size of ["small", "medium", "large", "larger"]) for (const [wide, density] of [["narrow", "spacious"], ["medium", "comfortable"]]) {
           const seen = await page.evaluate(async (look) => {

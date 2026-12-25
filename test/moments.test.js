@@ -691,6 +691,54 @@ test("closing the day: what waits stands first; and a list that has not come, or
   assert.equal(text(none, "moment-say"), "Today is not known yet.");
 });
 
+test("closing the day just after the page was opened: where each stands is read again, and what had not come yet comes to the page", async (t) => {
+  // The list was read in the moment before the first message arrived: every session in it is new.
+  const w = await mindful(t, { sessions: [live("LA", "/work/alpha", { phase: "idle" }), live("LB", "/work/beta", { phase: "idle" })] });
+  await w.clock(100);
+  const rows = () => w.$("moment").querySelector(".day-list").querySelectorAll("li").map((li) => [li.querySelector(".name").textContent, li.querySelector(".day-stands").textContent]);
+  w.lists.sessions = [live("LA", "/work/alpha"), live("LB", "/work/beta", { phase: "waiting", waiting: 1 })];
+  w.$("close-day").click();
+  await settle();
+  await w.clock(50);
+  assert.deepEqual(rows(), [["alpha", "It is still working."], ["beta", "It is waiting for your answer."]], "at once, and not with the next reading of the list");
+
+  // Opened before any list has come: not called nothing, and it does not stay so.
+  const early = await mindful(t, { sessions: new Error("not yet") });
+  early.$("close-day").click();
+  assert.equal(text(early, "moment-say"), "Today is not known yet.");
+  early.lists.sessions = [live("LA", "/work/alpha")];
+  await early.clock(2100);
+  await early.clock(100);
+  assert.equal(text(early, "moment-say"), "Close the day.");
+  assert.equal(early.$("moment").querySelector(".day-list").querySelectorAll("li").length, 1);
+  assert.equal(early.doc.activeElement, early.$("moment").querySelector(".day-list").querySelector("input"), "and the cursor is where it would have been");
+});
+
+test("closing the day while the past sessions are still being read: today's come under what is there, and a line half written stays", async (t) => {
+  let come;
+  const slow = new Promise((r) => (come = r));
+  const past = Object.assign([pastRow(PAST_GAMMA, "/work/gamma", "one", 1)], { after: slow });
+  const w = await mindful(t, { sessions: [live("LA", "/work/alpha")], past });
+  await w.clock(100);
+  w.$("close-day").click();
+  await settle();
+  const names = () => w.$("moment").querySelector(".day-list").querySelectorAll("li").map((li) => li.querySelector(".name").textContent);
+  assert.deepEqual(names(), ["alpha"]);
+  const box = w.doc.activeElement;
+  box.value = "half a li";
+  box.dispatchEvent({ type: "input", bubbles: true });
+  come();
+  await settle();
+  await w.clock(100);
+  assert.deepEqual(names(), ["alpha", "gamma"]);
+  assert.deepEqual([w.doc.activeElement === box, box.value], [true, "half a li"]);
+  // with nothing open, and the past still to come, it is not known that nothing was worked on
+  const quiet = await mindful(t, { sessions: [], past: Object.assign([], { after: new Promise(() => {}) }) });
+  await quiet.clock(100);
+  quiet.$("close-day").click();
+  assert.equal(text(quiet, "moment-say"), "Today is not known yet.");
+});
+
 test("leaving: a page after more than a minute, for a session you only read too; and what it says is what is known", async (t) => {
   const w = await mindful(t, { search: `?p=${PAST_GAMMA}`, past: [pastRow(PAST_GAMMA, "/work/alpha", "the weekly view", 1)], states: { [PAST_GAMMA]: { ...ended(1), id: PAST_GAMMA } } });
   await w.clock(500);
