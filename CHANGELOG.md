@@ -22,9 +22,14 @@ The first version under this name. It was called cairn before. If you used it th
 ### Safety
 
 - Typing can no longer answer a request: a single letter counts only when no other letter comes just before or just after it.
+- A double click on **Back to the request** could press **Allow**, which then stood under the pointer. A request that comes back into sight now takes no answer for half a second, as a new one does.
 - A Claude login no longer goes to a gateway that is set in the shell or in a project's settings.
 - Changed: a gateway address in your own settings with no key for it now stops the start, with an explanation.
 - The agent's own tools may no longer open the files that hold your Claude login and the saved keys. In your home folder, every command is asked about.
+- A symbolic link in a project could lead the agent to those files without a request. Every command is now asked about while a project has such a link, and no session runs while a Markdown file in a `.claude` folder, anywhere in the project or above it, is one. [SECURITY.md](SECURITY.md#what-it-does-not-protect-against) says what is not caught.
+- A project's settings can no longer say where Claude Code keeps its memory. That could open the folder with the saved keys, or send your login with the first message.
+- Changed: no session runs in the mode that skips every permission. When your own settings name `bypassPermissions`, the session starts in the mode that asks, and says so.
+- A command in your Claude Code settings that adds headers to requests (`customHeadersHelper`) is not run, because a header made for one gateway could go to another. A session on the Claude login or a cloud says so. A gateway that needs those headers refuses the session.
 - The changes panel no longer runs programs that a repository names through submodules or oddly named filters.
 
 ### Added
@@ -33,6 +38,20 @@ The first version under this name. It was called cairn before. If you used it th
 - A first start says what to do when there is no login, no session, no git, or an old Node.
 - The changes panel works with git from version 2.20 on.
 - [Mindful development](docs/mindful-development.md), a guide to the practice, and [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](https://github.com/conradmr94/cairn/blob/HEAD/CONTRIBUTING.md).
+
+### Changed with Claude Code 2.1.358
+
+Undivided brings its own copy of Claude Code, and this one asks more often than those before it:
+
+- Some commands that only read are asked about, where they used to run: those with a variable, a comment or a second line in them, such as `echo $HOME`. In the mode that never asks they are refused. A rule of your own that allows them still counts.
+- Moving or renaming a file with `mv` is asked about while file edits are accepted. The request has a choice that allows it for the rest of the session.
+
+### Repaired on the page
+
+- On the page of projects, the first project is whole in a low window in the largest words, where it was partly faded.
+- **Close the day** reads again where each project stands when you open it. Just after the page was opened it could say that nothing had been asked, or that nothing was worked on today.
+- **Stop** in the terminal panel says so when the command was not stopped.
+- After a rewind, files that Claude Code left as they were are called files. They were all called links, also those it had no safe copy of.
 
 ### Renamed and removed
 

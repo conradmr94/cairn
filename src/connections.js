@@ -204,20 +204,21 @@ function readText(file) {
   }
 }
 
-/** A Claude Code settings file, as far as it is about this: { env, apiKeyHelper, addsHeaders?, folders?, unread? } (`addsHeaders`: it names a customHeadersHelper; `folders`: those a session may work in beside its own). One that is not there is empty; `unread`: it is there and is not JSON. */
+/** A Claude Code settings file, as far as it is about this: { env, apiKeyHelper, addsHeaders?, folders?, opens?, memory?, bypass?, unread? } (`addsHeaders`: it names a customHeadersHelper; `folders`: those a session may work in beside its own; `opens`: its allow rules for reading files; `memory`: its folder for what Claude Code remembers; `bypass`: sessions start in the mode that asks about nothing). One that is not there is empty; `unread`: it is there and is not JSON. */
 function readSettings(file) {
   const text = readText(file);
   try {
     const raw = text === null ? {} : JSON.parse(text.replace(/^\uFEFF/, ""));
     const vars = Object.fromEntries(Object.entries(raw?.env && typeof raw.env === "object" ? raw.env : {}).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)).map(([k, v]) => [k, String(v)]));
     const folders = [raw?.permissions?.additionalDirectories].flat().filter((d) => typeof d === "string" && d);
-    return { env: vars, apiKeyHelper: typeof raw?.apiKeyHelper === "string" ? raw.apiKeyHelper : "", ...(typeof raw?.customHeadersHelper === "string" && raw.customHeadersHelper.trim() ? { addsHeaders: true } : {}), ...(folders.length ? { folders } : {}) };
+    const opens = [raw?.permissions?.allow].flat().filter((d) => typeof d === "string" && d.startsWith("Read("));
+    return { env: vars, apiKeyHelper: typeof raw?.apiKeyHelper === "string" ? raw.apiKeyHelper : "", ...(typeof raw?.customHeadersHelper === "string" && raw.customHeadersHelper.trim() ? { addsHeaders: true } : {}), ...(folders.length ? { folders } : {}), ...(opens.length ? { opens } : {}), ...(typeof raw?.autoMemoryDirectory === "string" && raw.autoMemoryDirectory ? { memory: raw.autoMemoryDirectory } : {}), ...(raw?.permissions?.defaultMode === "bypassPermissions" ? { bypass: true } : {}) };
   } catch {
     return { env: {}, apiKeyHelper: "", unread: true };
   }
 }
 
-/** The person's own Claude Code settings: { env, apiKeyHelper, addsHeaders?, folders?, unread? }. */
+/** The person's own Claude Code settings: { env, apiKeyHelper, addsHeaders?, folders?, opens?, memory?, bypass?, unread? }. */
 export const readUserSettings = (env = process.env) => readSettings(path.join(env.CLAUDE_CONFIG_DIR || path.join(env.HOME || env.USERPROFILE || os.homedir(), ".claude"), "settings.json"));
 
 /** Whether settings have a credential of any kind in them. (A key helper is a command, and no secret by itself.) */
@@ -229,19 +230,22 @@ export const holdsCredential = (settings) => [...LOGINS, ...KEYS, ...CLOUD_KEYS]
  */
 export function readProjectSettings(cwd) {
   const at = (dir, name) => path.join(dir, ".claude", name);
-  const files = new Set([at(cwd, "settings.json"), at(cwd, "settings.local.json")]);
+  const { top, first } = workingTrees(cwd);
+  const files = new Set([at(cwd, "settings.json"), at(cwd, "settings.local.json"), ...[top, first].filter(Boolean).map((dir) => at(dir, "settings.local.json"))]);
+  return [...files].map(readSettings);
+}
+
+/** The top folder of the repository that `cwd` is in, and that of its first working tree when this is a second one: { top, first }, each null when there is none. */
+export function workingTrees(cwd) {
   for (let dir = path.resolve(cwd); ; dir = path.dirname(dir)) {
     const git = path.join(dir, ".git");
     if (fs.existsSync(git)) {
-      files.add(at(dir, "settings.local.json"));
       const own = /^gitdir: (.+)/.exec(readText(git) ?? "")?.[1].trim(); // a second working tree: its .git is a file that says where
       const common = own && readText(path.join(path.resolve(dir, own), "commondir"))?.trim();
-      if (common) files.add(at(path.dirname(path.resolve(dir, own, common)), "settings.local.json"));
-      break;
+      return { top: dir, first: common ? path.dirname(path.resolve(dir, own, common)) : null };
     }
-    if (path.dirname(dir) === dir) break;
+    if (path.dirname(dir) === dir) return { top: null, first: null };
   }
-  return [...files].map(readSettings);
 }
 
 /** The proxies and certificates in force: the person's settings win over the environment, as in the terminal. Both spellings of a name get a value. */

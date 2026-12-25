@@ -136,6 +136,11 @@ When the agent needs permission, the page says what it wants to do, then shows t
 
 A question or a plan has no letter keys: you answer it with its own controls.
 
+What is asked about is Claude Code's to decide, by the mode and by your own rules. Two things may surprise you:
+
+- A command that only reads can be asked about when it has a variable, a comment or a second line in it. `ls` runs, and `echo $HOME` is asked about. In the mode that never asks, such a command is refused. A rule of yours in Claude Code's settings that allows it still counts.
+- While file edits are accepted, `mkdir`, `cp` and `rm` inside the folder run without asking, and `mv` does not. Its request has a choice that allows moving and renaming in this session's folders for the rest of the session.
+
 ### Leaving
 
 Leaving says where the project stands, and offers one line for next time. **Carry over** puts in the line you came with. The session is not touched: what is running goes on, and what is waiting waits.
@@ -266,6 +271,19 @@ Claude Code has to have the key to use it, so **commands and hooks that the agen
 
 The agent's own tools may not open the file with the keys, nor the one with your Claude login. A command you allow can still read them. If you start a session in a folder that has those files in it, such as your home folder, the page says so and you are asked about every command there. A folder with only the project in it is better.
 
+A project can also have a symbolic link in it that leads to those files, or to a folder they are in. Undivided looks for one before each command of the agent:
+
+- **While there is such a link**, the page names it and you are asked about every command. In the mode that never asks, each is refused instead. Remove the link, and it is as before.
+- **When a Markdown file in a `.claude` folder is such a link**, no session starts there, and one that is open is ended. This goes for a `.claude` folder anywhere in the project, and for those of the folders it is in. Claude Code would load a skill, a command or an output style from there and send it to the model. The message names the file. Remove it and send again.
+- **In a very large project** the search can take too long. Then you are asked about each command that could follow a link. `ls` and `git status` cannot. If there is no time to look at every folder for a `.claude` folder, the page says so once.
+- **A rule of yours that allows `git checkout`, `mv` and the like** still counts, but you are asked when such a command could bring in a link and a command read through it, as in `git checkout other && cat notes.txt`.
+
+None of this holds back a project's own hooks and MCP servers. They are programs that start with the session, and they can read your keys. Start a session only in a folder you trust.
+
+Two settings of Claude Code count differently here. A project cannot say where Claude Code keeps its memory (`autoMemoryDirectory`); your own settings can. And the mode that skips every permission (`bypassPermissions`) is off: when your settings name it, the session starts in the mode that asks, and says so.
+
+[SECURITY.md](../SECURITY.md#what-it-does-not-protect-against) lists what this does not catch.
+
 ### What is sent where
 
 Undivided gives Claude Code one credential and its one address, and clears every other that it knows of. For each connection:
@@ -274,6 +292,7 @@ Undivided gives Claude Code one credential and its one address, and clears every
 - **The Claude login** works as in the terminal, with a gateway you set up in your own `~/.claude/settings.json` too. A project's settings files cannot send it, or that gateway's key, to another address. This is stricter than the terminal: a project that sets an address, a key or a proxy for Claude Code is not followed in that.
 - **A gateway address in your own settings with no key for it** stops the start, with an explanation, because Claude Code would send your Claude login there. Add the gateway as a connection instead. The same goes for a key or an `apiKeyHelper` in your settings whose gateway address is only in your shell: Undivided does not use the shell's address, so the key would go to Anthropic. A cloud that your own settings turn off is not used either.
 - **A gateway or key in your shell** is not used for the Claude login. In the terminal it would be.
+- **A command that adds headers to requests** (`customHeadersHelper` in Claude Code's settings, yours or the project's) is never run. Claude Code reads that setting again while it works, so a header made for one gateway could go to another. When your own settings have one, a session on the Claude login or a cloud says so. A gateway that needs those headers refuses the session.
 
 If you change the address or the credential in your own Claude Code settings while a session is open, Claude Code is started again on them with your next message, and the page says so. Background tasks of that session end then.
 

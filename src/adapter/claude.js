@@ -114,10 +114,22 @@
 //   With them go the rules that keep the agent from the files the login and the saved keys are in (private-rules.js).
 //   Every saved key is taken out of every event before it leaves this adapter. Text that streams arrives in pieces, and a key can be cut
 //   anywhere: the end of a piece that could be the start of one is held back until the next piece, or the end of the block.
+// - Links to those files: the session's folders (its own, those of the settings, one the person opened with an answer, and the one a command would
+//   run in, a worktree's for example) are looked through for a link that leads there when the session is opened, and again before each command,
+//   by a hook of the query's options (private-links.js). While there is one every command is asked about, and the person is told once per link.
+//   Without one, a command is asked about only when it could bring one in, or when what runs beside it could. In a folder that has the files in it
+//   the rules ask already.
+// - A skill, a command, an output style or another file that Claude Code loads from a .claude folder and that is such a link: open() and
+//   checkOptions() refuse, in words, and a session that runs is ended with the same words (a `turn_error`) before the model is sent anything more.
+//   These two look at the project's own .claude folder and at those above it; the ones further down take a while, so they are gone through before the
+//   session's first message, which is then answered with a `turn_error`.
+// - Where Claude Code keeps what it remembers (`autoMemoryDirectory`) is pinned to what the person's own settings say, or to nothing: it loads the
+//   MEMORY.md from there, whatever that is a link to, and lets commands read that folder, and a project's settings could name one.
 // - /compact and /clear go through send() as the slash commands they are. /compact keeps the session id and is marked;
 //   /clear starts a new session id, which the mapper announces, and the next query resumes that one.
 // - Never a bypass mode (N4): `bypassPermissions` is refused in open() and setMode(), and
-//   `allowDangerouslySkipPermissions` is never set. `auto` is not offered either: untested.
+//   `allowDangerouslySkipPermissions` is never set. The person's own settings can name it as the mode to start in, and Claude Code takes that also from an
+//   app: so it is switched off in the pinned settings (`disableBypassPermissionsMode`), and they are told (BYPASS_WORDS). `auto` is not offered either: untested.
 // - Approvals: a tool call the settings do not already decide reaches `canUseTool`. That emits a
 //   `request`; the call waits for `answer()`. Nothing is ever allowed without an answer.
 //   Questions and plan approvals arrive as requests of type "question" (with `questions`) and
@@ -146,8 +158,9 @@ import { assertSessionId, isSessionId } from "./session-id.js";
 import { checkImages, describeImages, imageBlocks } from "./images.js";
 import { checkCommand, cliOnlyNames, offeredCommands, slashName, terminalCommandsOf } from "./commands.js";
 import { ActRefused, checkTitle, rewindAnswer } from "./acts.js";
-import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, createKeyStream, HEADERS_WORDS, pinnedSettings, readProjectSettings, readUserSettings, redact } from "../connections.js";
-import { HOME_WORDS, holdsPrivate, privateRules } from "./private-rules.js";
+import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, createKeyStream, HEADERS_WORDS, pinnedSettings, readProjectSettings, readUserSettings, redact, workingTrees } from "../connections.js";
+import { BYPASS_WORDS, claudeFolder, HOME_WORDS, holdsPrivate, privatePlaces, privateRules, sessionFolders } from "./private-rules.js";
+import { createLinkGuard, createWaiting, LINK_NOTICE, loadedWords, openedByRules, openedFolders, PARTLY_WORDS, sessionHooks, touched } from "./private-links.js";
 
 // Every mode Claude Code has but the bypass one (N4): `auto` lets its classifier decide and still asks when unsure; `dontAsk` denies
 // what is not already allowed.
@@ -192,6 +205,7 @@ function pastEntry(e) {
 const MAX_REGISTRY_FILES = 500;
 const MAX_REGISTRY_BYTES = 64 * 1024;
 const HELD_WINDOW_MS = 60_000;
+const STOP_MS = 500; // how long a process that must send nothing more has to write down its conversation (stop())
 const END_MS = 5000; // how long a process that was ended is waited for before the next one starts
 const STATUS = /^[a-z_-]{1,20}$/;
 
@@ -285,7 +299,8 @@ export function createAdapter({ query, sessions, env = process.env, connections 
   const withoutKeys = (value) => (connections ? connections.redact(value) : value);
 
   /**
-   * What a query on a connection starts with: { connection, user, env, options }. `options` are the environment and the pinned settings.
+   * What a query on a connection starts with: { connection, user, env, of, private, options }. `options` are the environment and the pinned
+   * settings, `of` is what private-rules.js is asked with, and `private` whether the session's folders have the private files in them.
    * Throws ConnectionRefused when the connection cannot be used, or when a credential would go where it does not belong.
    */
   const connect = (name, cwd) => connectTo(connections ? connections.resolve(name) : LOGIN_ONLY, cwd);
@@ -297,10 +312,21 @@ export function createAdapter({ query, sessions, env = process.env, connections 
     const no = connectionRefusal(env, connection, user, project);
     if (no) throw new ConnectionRefused(no, "login");
     const child = childEnv(env, connection, { variables: connections?.variables() ?? [], user });
-    const of = { env, cwd, connection, user, folders: [user, ...project].flatMap((s) => s.folders ?? []), file: connections?.file };
-    const settings = { ...pinnedSettings(env, connection, user), permissions: privateRules(of) };
-    return { connection, user, env: child, private: holdsPrivate(of), options: { env: child, settings, settingsDelivery: "initialize" } };
+    const of = { env, cwd, connection, user, folders: foldersOf(user, project), file: connections?.file };
+    const loaded = cwd && loadedWords(loadsOf(of, sessionFolders(of)));
+    if (loaded) throw new ConnectionRefused(loaded, "link");
+    const settings = { ...pinnedSettings(env, connection, user), autoMemoryDirectory: user.memory ?? "", permissions: { ...privateRules(of), disableBypassPermissionsMode: "disable" } };
+    return { connection, user, env: child, of, private: holdsPrivate(of), options: { env: child, settings, settingsDelivery: "initialize" } };
   }
+
+  /** The folders that settings add to a session's own. The memory's is the person's alone: a project's does not count. */
+  const foldersOf = (user, project) => [...[user, ...project].flatMap((s) => s.folders ?? []), ...(user.memory ? [user.memory] : [])];
+
+  /** What private-links.js is asked with about what Claude Code loads from .claude folders: those of these folders, and of the repository's first working tree. */
+  const loadsOf = (of, folders) => {
+    const { top, first } = workingTrees(of.cwd);
+    return { folders: [...folders, ...(first ? [path.join(first, path.relative(top, path.resolve(of.cwd)))] : [])], places: privatePlaces(of), skip: claudeFolder(env) };
+  };
 
   // One query at a time answers every caller of a connection; a success is kept, a failure is kept for a short time
   // (a page can ask for this at will, and each fresh query starts a Claude Code process).
@@ -614,6 +640,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       let saidPlan = null; // the plan and the connection's words, as last said
       let saidReport = null;
       let cur = null; // { input, q, ready }: the running SDK query, if any
+      let ending = null; // a process that stop() is ending
       let rowsSeen = []; // the SDK's last list of commands, for the aliases of the blocked ones
       let terminalOnly = []; // what the SDK's init says is terminal-only (`terminal_slash_commands`)
       const resetNames = new Set(["clear", "reset", "new"]); // the names a /clear can be typed under: these, and the aliases the SDK reports
@@ -622,11 +649,76 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       push(mapper.note({}));
       if (connections) push([mapper.event("connection", describeChosen(connected.connection))]);
       if (connected.private) push([mapper.event("notice", { message: HOME_WORDS })]);
+      if (connected.user.bypass && opts.mode == null) push([mapper.event("notice", { message: BYPASS_WORDS })]);
       if (connected.user.addsHeaders && ["login", "cloud"].includes(connected.connection.kind)) push([mapper.event("notice", { message: HEADERS_WORDS })]);
 
-      function buildOptions() {
+      const guard = createLinkGuard();
+      const waiting = createWaiting();
+      const opened = new Set(); // folders the person let the session into with an answer
+      const saidLinks = new Set();
+      /** Where a command could go from, as things are now (settings are read again: Claude Code does so too), and what it must not reach. */
+      const reach = (at) => {
+        const settings = [readUserSettings(env), ...readProjectSettings(cwd)];
+        const roots = [...new Set([...sessionFolders({ env, cwd, folders: foldersOf(settings[0], settings.slice(1)) }), ...(at ? [at] : [])])];
+        const rules = openedByRules(settings.flatMap((s) => s.opens ?? []), env);
+        return { roots, opened: [...new Set([...opened, ...rules])].filter((d) => !roots.includes(d)), places: privatePlaces(connected.of) };
+      };
+      const sayLink = (words) => {
+        if (closed || saidLinks.has(words)) return;
+        saidLinks.add(words);
+        push([mapper.event("notice", { message: `${words} ${LINK_NOTICE}` })]);
+      };
+      const judge = async ({ command, cwd: at, callId, agentId }) => {
+        if (connected.private) return null; // the rules ask about every command
+        const together = await waiting.command({ callId, agentId, command, cwd: at ?? cwd });
+        const { reason, found } = await guard.judge({ ...reach(at), command, cwd: at ?? cwd });
+        if (found) sayLink(reason);
+        return reason ?? together;
+      };
+      if (!connected.private) judge({ command: "" }).catch(() => {}); // told before the first command, when there is a link already
+
+      /**
+       * Why this session may not run (any more), for what Claude Code would load as instructions, or null. `input`: a hook's, when one asks. Before a tool
+       * nothing can have come to be that is not looked at after it, so then not every folder in the project is gone through.
+       */
+      let saidPartly = false;
+      async function mayNotLoad(input = {}) {
+        const trees = connected.private || input.hook_event_name === "PreToolUse" ? [] : [...new Set([cwd, input.cwd ?? cwd])];
+        const { words, whole } = await guard.loaded({ trees, ...loadsOf(connected.of, [...reach(input.cwd).roots, ...touched({ cwd, ...input }, env.HOME || env.USERPROFILE)]) });
+        if (!whole && !words && !saidPartly && !closed) {
+          saidPartly = true;
+          push([mapper.event("notice", { message: PARTLY_WORDS })]);
+        }
+        return words;
+      }
+
+      /**
+       * Ends a Claude Code process when what it would load as instructions has come to lead to a private file. It waits for the hook that this is asked
+       * by, and before each request to the model there is one: so none is answered any more, and nothing more is sent. It has a moment to write down
+       * the conversation, and is then ended at once: close() would leave it two seconds, and it takes a hook without an answer for a refusal and goes on.
+       */
+      async function stop(c, input) {
+        if (c.stopping) return c.stopping;
+        const words = await mayNotLoad(input);
+        return words ? endFor(c, words) : false;
+      }
+      if (!connected.private) mayNotLoad().catch(() => {}); // so that the first message does not wait for a large folder
+      function endFor(c, words) {
+        if (c.stopping) return c.stopping;
+        ending = c.stopping = new Promise((r) => setTimeout(r, STOP_MS)).then(() => {
+          try { if (c.pid) process.kill(c.pid, "SIGKILL"); } catch { /* it has gone already */ }
+          try { c.q?.close(); } catch { /* the same */ }
+          return true;
+        });
+        endRun(c, new ConnectionRefused(words, "link"));
+        c.replaced = true;
+        return c.stopping;
+      }
+
+      function buildOptions(c) {
         const o = {
           ...startOptions(cwd, connected),
+          hooks: sessionHooks({ judge, waiting, stop: (input) => stop(c, input) }),
           includePartialMessages: true,
           extraArgs: { "replay-user-messages": null },
           canUseTool,
@@ -718,7 +810,11 @@ export function createAdapter({ query, sessions, env = process.env, connections 
             e = rest;
           }
           if (i >= 0) sent.splice(i, 1);
-        } else if (e.kind === "turn_end") busy = false;
+        } else if (e.kind === "turn_end") {
+          busy = false;
+          waiting.turnEnded();
+        } else if (e.kind === "tool_result") waiting.went(e.callId);
+        else if (e.kind === "background" && !e.running) waiting.ended(e.taskId);
         else if (e.kind === "cleared") {
           // /clear has no row that echoes it: the one sent (under any of its names) is spent, so it must not stay waiting to be read.
           const at = sent.findIndex((x) => resetNames.has(slashName(x.text) ?? ""));
@@ -777,12 +873,13 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           dropQueued(error ? `Claude Code stopped: ${String(error?.message ?? error)}` : "Claude Code stopped before the turn finished");
           push([mapper.event("turn_error", { message: error ? String(error?.message ?? error) : "Claude Code stopped before the turn finished." })]);
         }
-        try { c.input.end(); } catch { /* already ended */ }
+        if (!c.stopping) try { c.input.end(); } catch { /* already ended */ }
       }
 
       async function pump(c) {
         try {
           for await (const m of c.q) {
+            if (c.stopping) await c.stopping; // to leave the loop closes the query, and with that the hook that stop() lets wait
             if (c.replaced) break;
             if (m?.type === "system" && m.subtype === "init") {
               terminalOnly = terminalCommandsOf(m);
@@ -809,12 +906,12 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       }
 
       /** Ends the running process between two turns, so that the next message starts one on the settings as they are now. */
-      function endBeforeNext() {
+      function endBeforeNext(changed = true) {
         const c = cur;
         cur = null;
         c.replaced = true;
         push(mapper.lost());
-        push([mapper.event("notice", { message: "Your Claude Code settings changed. Claude Code starts again on them for this session." })]);
+        if (changed) push([mapper.event("notice", { message: "Your Claude Code settings changed. Claude Code starts again on them for this session." })]);
         c.input.end();
         try { c.q.close(); } catch { /* it has gone already */ }
         return Promise.race([c.pumped, new Promise((r) => setTimeout(r, END_MS).unref?.())]);
@@ -822,16 +919,22 @@ export function createAdapter({ query, sessions, env = process.env, connections 
 
       function ensure(after = null) {
         if (cur) return cur;
-        const c = { input: createChannel(), q: null, ready: null, pumped: null, replaced: false };
+        const c = { input: createChannel(), q: null, ready: null, pumped: null, replaced: false, pid: null, stopping: null };
         cur = c;
         c.ready = (async () => {
           const fn = await getQuery();
           await after; // two processes do not write one transcript
+          await ending;
           if (closed) return null;
           // The person's settings may have changed since the session was opened, or since its last process ended: what is pinned above them, and
           // whether the session may run at all, is worked out again for each process.
           connected = connectTo(connected.connection, cwd);
-          c.q = fn({ prompt: c.input, options: buildOptions() });
+          const words = await mayNotLoad();
+          if (words) throw new ConnectionRefused(words, "link");
+          if (closed) return null;
+          waiting.clear();
+          // `onProcessSpawned` is the SDK's, though its types do not name it (test/private-links-proof.test.js sees that it still works).
+          c.q = fn({ prompt: c.input, options: { ...buildOptions(c), onProcessSpawned: (pid) => (c.pid = pid) } });
           c.pumped = pump(c);
           learnAccount(c);
           return c.q;
@@ -853,7 +956,12 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           const images = checkImages(options?.images); // refused here, before anything is sent
           checkCommand(text, blocked);
           const words = images.length && !String(text ?? "").trim() ? "" : text; // an image alone has no text block
-          const c = ensure(!busy && settingsChanged() ? endBeforeNext() : null);
+          // Each message has a hook that looks at what is loaded, but not every command has: /compact asks the model for a summary without one.
+          const no = cur?.q && !cur.stopping && loadedWords(loadsOf(connected.of, reach().roots));
+          let after = null;
+          if (no && busy) endFor(cur, no);
+          else if (!busy && (no || settingsChanged())) after = endBeforeNext(!no);
+          const c = ensure(after); // which says why, when the session may not run
           const entry = { text: words, queueId: null };
           if (busy) {
             entry.queueId = `q${++queueSeq}`;
@@ -900,6 +1008,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           const p = pending.get(requestId);
           if (!p) return;
           const decision = resolveAnswer(p.spec, answer); // throws AnswerRefused: the request stays open
+          for (const folder of openedFolders(decision.updatedPermissions, env)) opened.add(folder);
           closeRequest(requestId, decision.behavior === "allow", p.agentId);
           p.resolve(decision);
         },
@@ -969,6 +1078,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           }
           dropQueued("The session was closed");
           closed = true;
+          guard.close();
           const c = cur;
           cur = null;
           if (c) {

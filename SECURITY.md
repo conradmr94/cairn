@@ -42,7 +42,9 @@ Undivided is a web server on your own computer whose page can start an agent, an
 - Choosing a folder on the page, or looking at its files and changes, must not run anything from it: no hook, no MCP server, no program named in its git config.
 - A session's file and change panels stay inside its folder, and never show Undivided's own files that hold a key or a password.
 - A project's Claude Code settings cannot change which address or credential Undivided gave the session.
-- **Starting a session in a folder is different.** Its hooks, MCP servers and settings then work as they do in the terminal, as you. Do that only in folders you trust.
+- **Starting a session in a folder is different.** Its hooks, MCP servers and settings then work as they do in the terminal, as you. Do that only in folders you trust. The rules about your keys below hold for the agent's tools and for what Claude Code loads. They do not hold for a program that a project starts: a hook or an MCP server of a project can read your keys and send them anywhere, and Undivided does not ask you first.
+- A project's settings cannot say where Claude Code keeps its memory. Only your own settings can.
+- No session runs in the mode that skips every permission (`bypassPermissions`), also when your own settings name it. The session then starts in the mode that asks, and says so.
 
 ### Your keys and your Claude login
 
@@ -50,6 +52,9 @@ Undivided is a web server on your own computer whose page can start an agent, an
 - A key found in your shell is offered, and never used without your saying so.
 - Saved keys are in `~/.undivided/connections.json`, readable only by your user. They are never sent to the page, and are taken out of what a session or a command prints where they can be recognised.
 - The agent's own tools may not open the files that hold your Claude login, the saved keys, the password's hash and the lines you wrote. In a session that has those files inside its folder, as one in your home folder does, you are asked about every command.
+- A symbolic link in a project can lead a command to the files with your Claude login and your saved keys. Before each command of the agent, Undivided looks through the session's folders, and through folders that your rules or an answer opened, for such a link. While there is one in the session's folders, the page names it and you are asked about every command. In the mode that never asks, each is refused instead. For a folder that was opened, this goes for commands that can leave the session's folders.
+- A command that you allowed for good, and that can bring in or move links, such as `git checkout` or `mv`, is asked about again where it could make such a link and a command read through it.
+- No session runs while a Markdown file in a `.claude` folder is a link to those files. Claude Code would load a skill, a command or an output style from there and send it to the model. This goes for the `.claude` folder of the project, for one in any folder of the project, for those of the folders the project is in, and for the first working tree when the project is a second one. It also goes for those near a file that a message, a tool or a command's text names. A session that is open is ended when such a link appears.
 
 ### Answering by accident
 
@@ -62,11 +67,18 @@ A way around any of the rules above is a vulnerability, unless it is one of the 
 These are known, and mostly the same as using Claude Code in a terminal:
 
 - **The agent itself.** Commands you allow run as you. Undivided shows you the request and is not a sandbox.
+- **A project's own hooks and MCP servers.** They are programs, and they start with the session. No search for links can stop one from reading your keys. Look at `.claude/settings.json` and `.mcp.json` of a project you do not know before you start a session in it.
 - **A program already running as you.** It can read your files, the saved keys among them, and could run `claude` itself.
 - **Another user of the same computer.** Without `--host` there is no login, and anyone who can open 127.0.0.1 on that computer can use the page as you. Do not run Undivided on a computer you share with people you do not trust.
 - **Commands and hooks reading a key.** Claude Code has to have the session's key, and what it starts may be able to see it. A command you allow can also read the files your login and keys are in. Use a key with a spending limit.
 - **A gateway that redirects.** When a gateway answers with a redirect to another address, Claude Code follows it, and a key sent as `x-api-key` goes along. A key sent as `Authorization: Bearer` does not, so choose that where the gateway takes both.
-- **Another way to a key file.** The agent's tools are kept from the files that hold your keys and your login by where those files are. Two ways round that are not caught. A hard link is a second name for the same file, and the agent can open it like any other. A link in a project that leads to one of those files, or to their folder, can be followed by a command that goes through everything, such as `grep -R`, without naming it.
+- **Another way to a key file.** The agent's tools are kept from the files that hold your keys and your login by where those files are, and by a search for symbolic links that lead there. These ways round that are not caught:
+  - A hard link, which is a second name for the same file. The agent can open it like any other. Git cannot carry one.
+  - A link that is made after the search. A program of yours can make one, and so can a command you allowed that runs a project's own code, such as `npm install`, `make` or a script, or an agent of a workflow you allowed. Another command that already runs, or the rest of the same one, can then follow it.
+  - A command you allow. It can follow a link too.
+  - A custom command of a project that puts a file's path together only from words you give it (`@$0/$1`), when a link in the project leads to another folder with a harmful `.claude` in it.
+  - A `.claude` folder further down when the session has your key files inside its folder, as one in your home folder has. There Undivided looks near the files that a message or a tool names, and in the folders above them, and not in every folder.
+- **A very large project.** When it cannot be looked through for links in four seconds, or has more than about 300,000 folders and links, commands are asked about. Those that are known to follow no link, such as `ls` and `git status`, go on as before. With `.claude` folders that are too large to look through, no session runs. When the folders of a project cannot all be looked through for `.claude` folders in 25 seconds, the session goes on and says so. In a project of more than about 300,000 folders, a new `.claude` folder can go unseen for a minute, unless a message or a tool names a file near it.
 - **A key in another form.** One that is broken up by other characters, or encoded, may still show. Claude Code's own transcripts are not cleaned.
 - **Settings managed by an administrator.** They stand above everything Undivided sets.
 - **What Claude Code, a gateway or a cloud does** with what a session sends them.
