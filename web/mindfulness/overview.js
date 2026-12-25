@@ -6,9 +6,10 @@ import { el, put } from "../kit/dom.js";
 import { setTextIfChanged, displayName } from "../kit/composer.js";
 import { projects } from "../kit/portfolio.js";
 import { projectBehind, projectStands } from "../kit/stands.js";
-import { targetOf, hrefOf, projectWords, headline, namesOf, matches, isAside, gather, keyOf, SHOWN } from "./words.js";
+import { targetOf, hrefOf, projectWords, headline, headlineShort, namesOf, matches, isAside, gather, keyOf, SHOWN } from "./words.js";
 import { createWelcome } from "./welcome.js";
 import { createBelow } from "./below.js";
+import { createFit } from "./fit.js";
 import { plainClick, saySentence } from "./common.js";
 
 /** @param {import("./view.js").Page} page */
@@ -23,6 +24,8 @@ export function createOverview(page) {
   const news = el("p", { id: "ov-news", class: "sr", role: "status" }); // for a screen reader: what has started to need an answer while the page is open
   title.parentNode.insertBefore(news, leftSay);
 
+  let sentences = []; // the large sentence, and its shortest form (fit.js), as last made
+  let shortly = null;
   let allProjects = [];
   let dataFrom = [null, null];
   let ovSig = null;
@@ -40,6 +43,7 @@ export function createOverview(page) {
   nodes.projects.parentNode.insertBefore(welcome.node, nodes.projects);
   const below = createBelow(nodes.projects.parentNode, () => (welcome.isShown ? $("welcome-begin") : [...nodes.projects.querySelectorAll("a.go")].at(-1))?.focus({ preventScroll: true }));
   nodes.filter.parentNode.append(below.node);
+  const { fit } = createFit({ scroller: nodes.projects.parentNode, title, first: () => nodes.projects.querySelector("a.go"), say: (short) => sayHeadline(short && shortly ? [shortly] : sentences), settle: () => below.check(), still: () => Boolean(nodes.filter.value.trim()) });
   let readySeq = 0;
   let readyState = null;
   /** Whether a session could start at all: asked while the welcome shows, so what has to be done first is said before anything is tried. */
@@ -145,11 +149,12 @@ export function createOverview(page) {
     // Both lists have been read and there is nothing to show: a newcomer, or someone whose only sessions are in scratch folders.
     showWelcome(!q.trim() && !found.length && read && !meta.pastError);
     const called = (list) => list.map((p) => displayName(p.name));
-    sayHeadline(welcome.isShown ? [welcome.title] : meta.silent ? ["Undivided is not answering."] : meta.sessions === null ? [] : headline({
+    shortly = welcome.isShown || meta.silent ? null : headlineShort({ waiting, working });
+    sentences = welcome.isShown ? [welcome.title] : meta.silent ? ["Undivided is not answering."] : meta.sessions === null ? [] : headline({
       waiting: called(waiting), working: called(working), others: allProjects.length - waiting.length - working.length,
       behind: called(allProjects.filter((p) => !waiting.includes(p) && !working.includes(p) && projectBehind(p.sessions))),
       failed: called(allProjects.filter((p) => isNews(p, liveById, lines))),
-    }));
+    });
     setTextIfChanged(leftSay, page.leave.said());
     sayNews(waiting);
     const words = [];
@@ -160,7 +165,7 @@ export function createOverview(page) {
     if (lines.unsaved) words.push("A line you wrote could not be saved yet. It stays in this window, and is offered again.");
     if (q.trim() && !found.length) words.push("No project matches. Clear the box to see them all.");
     setTextIfChanged(ovStatus, words.join(" "));
-    below.check();
+    fit();
   }
 
   /** The large sentence, as the sentences it is made of: each is kept whole on a line where it fits, and what matters less than the first is quieter. */

@@ -134,6 +134,53 @@ test("while the conversation is read in place of a request, y and n answer nothi
   }
 });
 
+test("in a narrow window a panel or More lies where the request would be: it stands aside, nothing answers it there, and one press brings it back", async (t) => {
+  for (const [what, id, button2] of [["changes", "side", "panel-changes"], ["files", "side", "panel-files"], ["terminal", "side", "panel-terminal"], ["tasks", "side", "panel-tasks"], ["More", "tray", "tray-toggle"]]) {
+    const w = await open(t, waits(), { narrow: true });
+    const aside = () => w.$("session-screen").hasAttribute("data-reading-back");
+    w.$(button2).click();
+    await w.clock(3000);
+    assert.deepEqual([w.$(id).hidden, aside()], [false, true], what);
+    w.doc.activeElement.blur?.();
+    for (const k of ["y", "n"]) {
+      await w.letter(k);
+      await w.clock(3000);
+    }
+    assert.deepEqual(answers(w), [], `${what}: what is under it is not answered`);
+    const back = button(w, "Show the request", "request");
+    back.focus();
+    assert.equal(w.$(id).hidden, false, `${what}: the cursor on the way back moves nothing yet`);
+    back.click();
+    assert.deepEqual([w.$(id).hidden, aside()], [true, false], what);
+    const allow = w.$("request").querySelector("button.allow");
+    allow.click();
+    assert.deepEqual([allow.disabled, answers(w)], [true, []], `${what}: a second click on the same place answers nothing`);
+    await w.clock(1000);
+    allow.click();
+    assert.deepEqual(answers(w), [{ allow: true }]);
+  }
+});
+
+test("a request that comes while a panel lies over the conversation leaves the panel where it is; closing the panel shows it, and the conversation if that was asked for", async (t) => {
+  const w = await open(t, working(), { narrow: true });
+  const aside = () => w.$("session-screen").hasAttribute("data-reading-back");
+  w.$("panel-files").click();
+  await w.send(waits());
+  await w.clock(1000);
+  assert.deepEqual([w.$("side").hidden, aside(), w.$("request").hidden], [false, true, false]);
+  w.$("side-close").click();
+  assert.deepEqual([w.$("side").hidden, aside()], [true, false]);
+  button(w, "Read the conversation", "request").click();
+  w.$("panel-files").click();
+  w.$("side-close").click();
+  assert.equal(aside(), true, "it was being read before the panel, and is again");
+  assert.ok(button(w, "Back to the request", "request"));
+  // In a wide window a panel is beside the request, which stays.
+  const wide = await open(t, waits());
+  wide.$("panel-files").click();
+  assert.deepEqual([wide.$("side").hidden, wide.$("session-screen").hasAttribute("data-reading-back")], [false, false]);
+});
+
 test("Ctrl+. closes the sheet of controls over a request; with none here it goes to the one that waits elsewhere, and its note is next for Tab", async (t) => {
   const w = await open(t, waits());
   w.$("tray-toggle").click();

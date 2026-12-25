@@ -38,10 +38,11 @@ export function createControls(page) {
     hereSessions.querySelectorAll("a")[HERE_SHOWN]?.focus();
   });
   // The sheet of controls closes when the cursor goes elsewhere (Rename, a session chosen, Ctrl+. to a request): it is a step
-  // aside, not a place that stays over the work.
+  // aside, not a place that stays over the work. Not on the way back to a request it lies over: closed as that is pressed, it would move the request
+  // under the pointer.
   document.addEventListener("focusin", (e) => {
     const t = e.target;
-    if (!tray.hidden && t instanceof HTMLElement && !tray.contains(t) && t !== trayToggle && t !== document.body) closeTray(false);
+    if (!tray.hidden && t instanceof HTMLElement && !tray.contains(t) && t !== trayToggle && t !== document.body && !(page.answer.covered && t.classList.contains("readback"))) closeTray(false);
   });
 
   function openTray(focusIn) {
@@ -49,6 +50,7 @@ export function createControls(page) {
     tray.hidden = false;
     trayToggle.setAttribute("aria-expanded", "true");
     renderTray();
+    page.answer.place(); // in a narrow window a request that waits stands aside for it
     page.lightChanged();
     if (focusIn) trayHead.focus();
   }
@@ -57,6 +59,7 @@ export function createControls(page) {
     const had = tray.contains(document.activeElement);
     tray.hidden = true;
     trayToggle.setAttribute("aria-expanded", "false");
+    page.answer.place();
     page.lightChanged();
     if (back && had) trayToggle.focus();
   }

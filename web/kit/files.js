@@ -23,6 +23,8 @@
 //                         span.files-ignored "ignored by git" (an entry git ignores; the li has data-ignored="true")
 //                         ul.files-children  an opened folder's entries; li.files-empty "Nothing in this folder." or li.files-cut when it is cut
 //     #files-view       section, hidden until a file is chosen, aria-labelledby=files-view-title
+//       #files-back        button: closes the file, and the focus goes back to its name in the tree. For a theme that shows the file in the tree's
+//                          place where there is no room for both; one that never does may leave it out of sight
 //       #files-view-title  h3, tabindex -1, the file's path: the focus goes here when a file is chosen
 //       #files-view-note   p, role=status: what to know about it (cut, not text, empty, why it could not be read)
 //       #files-lines       div of div.files-line, each span.files-num (the number, from 1) and span.files-text (the line)
@@ -71,12 +73,13 @@ export function createFilesPart(document, { tree, file }) {
   const closeButton = el("button", { id: "files-close", type: "button" }, "Close the files");
   const status = el("p", { id: "files-status", class: "files-status", role: "status", hidden: true });
   const root = el("ul", { id: "files-tree", class: "files-tree", "aria-label": "Folders and files" });
+  const back = el("button", { id: "files-back", type: "button" }, "Back to the list");
   const viewTitle = el("h3", { id: "files-view-title", tabindex: "-1" });
   const viewNote = el("p", { id: "files-view-note", class: "files-note", role: "status" });
   const lines = el("div", { id: "files-lines", class: "files-lines" });
   const more = el("button", { id: "files-more", type: "button", hidden: true });
   const picture = el("div", { id: "files-image", class: "files-image", hidden: true });
-  const view = el("section", { id: "files-view", class: "files-view", "aria-labelledby": "files-view-title", hidden: true }, viewTitle, viewNote, lines, more, picture);
+  const view = el("section", { id: "files-view", class: "files-view", "aria-labelledby": "files-view-title", hidden: true }, back, viewTitle, viewNote, lines, more, picture);
   const node = el("section", { id: "files", class: "files", "aria-labelledby": "files-title", hidden: true },
     el("div", { class: "line files-head" }, title, refresh, closeButton), status, root, view);
 
@@ -84,6 +87,7 @@ export function createFilesPart(document, { tree, file }) {
   let generation = 0; // changes when the part is opened, closed or refreshed: an answer from before is dropped
   let viewSeq = 0; // the file asked for last is the one shown
   let selected = null; // the button of the file shown
+  let shown = null; // its path
   /** path -> { button, item, children, loading }: the entries drawn, so Refresh can open again what was open. */
   let drawn = new Map();
   let pending = []; // lines of the file shown that are not drawn yet
@@ -99,6 +103,7 @@ export function createFilesPart(document, { tree, file }) {
     viewSeq++;
     selected?.removeAttribute("aria-current");
     selected = null;
+    shown = null;
     pending = [];
     numbered = 0;
     view.hidden = true;
@@ -125,6 +130,7 @@ export function createFilesPart(document, { tree, file }) {
     const mine = ++viewSeq;
     selected?.removeAttribute("aria-current");
     selected = button;
+    shown = path;
     button.setAttribute("aria-current", "true");
     pending = [];
     numbered = 0;
@@ -234,6 +240,11 @@ export function createFilesPart(document, { tree, file }) {
     return load(openFolders);
   });
   closeButton.addEventListener("click", () => part.close());
+  back.addEventListener("click", () => {
+    const to = drawn.get(shown)?.button ?? root.querySelector(".files-name"); // the tree may have been read again since
+    clearView();
+    to?.focus();
+  });
   more.addEventListener("click", () => drawLines());
 
   const part = {

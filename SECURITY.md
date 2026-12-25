@@ -66,6 +66,7 @@ These are known, and mostly the same as using Claude Code in a terminal:
 - **Another user of the same computer.** Without `--host` there is no login, and anyone who can open 127.0.0.1 on that computer can use the page as you. Do not run Undivided on a computer you share with people you do not trust.
 - **Commands and hooks reading a key.** Claude Code has to have the session's key, and what it starts may be able to see it. A command you allow can also read the files your login and keys are in. Use a key with a spending limit.
 - **A gateway that redirects.** When a gateway answers with a redirect to another address, Claude Code follows it, and a key sent as `x-api-key` goes along. A key sent as `Authorization: Bearer` does not, so choose that where the gateway takes both.
+- **Another way to a key file.** The agent's tools are kept from the files that hold your keys and your login by where those files are. Two ways round that are not caught. A hard link is a second name for the same file, and the agent can open it like any other. A link in a project that leads to one of those files, or to their folder, can be followed by a command that goes through everything, such as `grep -R`, without naming it.
 - **A key in another form.** One that is broken up by other characters, or encoded, may still show. Claude Code's own transcripts are not cleaned.
 - **Settings managed by an administrator.** They stand above everything Undivided sets.
 - **What Claude Code, a gateway or a cloud does** with what a session sends them.

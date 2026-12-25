@@ -1201,9 +1201,7 @@ export function createSessionView(parts, actions, options = {}) {
     why?.addEventListener("input", () => (begunFor(request.requestId).why = why.value));
 
     // The buttons cannot be pressed until the request has been on screen for a moment, nor once answered.
-    syncButtons();
-    clearTimeout(armTimer);
-    armTimer = setTimeout(syncButtons, ARM_MS + 20);
+    armed();
 
     // Bring the request into focus, unless the cursor is in the message form (the box or any of its buttons): it never takes the focus from there (see mayTakeFocus).
     const take = mayTakeFocus({ boxFocused: typing.hasFocus() });
@@ -1345,6 +1343,13 @@ export function createSessionView(parts, actions, options = {}) {
       answer("Reject", "deny", "The plan is not approved. It is told no, with your words if you wrote any.", no),
       answer("Approve and accept edits", "allow", "The plan is approved, and from now on it changes files without asking.", () => planAnswer(request, "acceptEdits"), whole),
       el("span", { class: "ask-no" }, note, tell)));
+  }
+
+  /** The answers are shut now, and open once the guard is armed. */
+  function armed() {
+    syncButtons();
+    clearTimeout(armTimer);
+    armTimer = setTimeout(syncButtons, ARM_MS + 20);
   }
 
   function syncButtons() {
@@ -2094,6 +2099,11 @@ export function createSessionView(parts, actions, options = {}) {
       if (statusKey(e, { inField, inSession: Boolean(onSessionScreen), hasStatus: !nodes.status.hidden, inRequest }) !== "to-status") return false;
       toggleStatus();
       return true;
+    },
+    /** The request is in sight again, where something else was: for a moment nothing answers it, as when it came. */
+    requestBack() {
+      guard.again();
+      armed();
     },
     /** The answer did not go through: the buttons and keys work again. */
     answerFailed(requestId) {

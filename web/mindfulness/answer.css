@@ -6,6 +6,8 @@
 .session[data-asking] .request { flex: 1 1 0; }
 .session[data-reading-back] .request-body, .session[data-reading-back] :is(.request-foot > :not(.actions), .actions > :not(.readback)) { display: none !important; }
 .session[data-reading-back] .request { flex: none; }
+/* what is over the project's screen has all of it for its room, though the request has taken the conversation's row */
+@media (min-height: 380.02px) { .session[data-asking]:not([data-reading-back]) > .elsewhere-note { grid-row: 1 / 3; } }
 .request { min-height: 0; display: flex; flex-direction: column; outline: none; }
 body[data-ready] .request:not([hidden]) { animation: come var(--fade) var(--ease); }
 .request-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--top) 0 1.4rem; display: flex; flex-direction: column; scrollbar-width: none;

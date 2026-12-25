@@ -140,6 +140,18 @@ body[data-ready] .side:not([hidden]) { animation: come 240ms var(--ease); }
 .chrows .drow.hunk .mark { display: none; }
 .chpath { overflow-wrap: anywhere; }
 
+/* where the two do not fit side by side the file has the panel to itself, its long lines go on under their own first word, and the way back to the names
+   is over it. (Reading the names again would show nothing there.) */
+.side { container: side / inline-size; }
+#files-back { display: none; }
+@container side (max-width: 30rem) {
+  .files:has(#files-view:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .files:has(#files-view:not([hidden])) > #files-tree, .side-head:has(~ .side-body #files-view:not([hidden])) #files-refresh { display: none; }
+  #files-view { grid-column: 1; }
+  #files-back { display: block; align-self: flex-start; flex: none; }
+  .files-text { flex: 1 1 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
+
 @media (min-width: 1100px) {
   /* the line you type on stands at the horizon's height, as every line does; what is so of it is under it */
   #terminal-note { height: calc(var(--line-b) - 2rem); }

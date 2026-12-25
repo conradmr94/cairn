@@ -3,6 +3,14 @@
 /* one sentence to a line, where it fits: a name is never far from what is said of it */
 #ov-title > span { display: inline-block; }
 #ov-title > .then { color: var(--page-ink-quiet); }
+/* where it would leave no project in sight it is set smaller, and at the last says only what comes first (fit.js) */
+#ov-title[data-fit] { letter-spacing: -0.006em; line-height: 1.34; }
+#ov-title[data-fit="1"] { font-size: calc(1.625rem * var(--text)); }
+#ov-title[data-fit="2"] { font-size: calc(1.375rem * var(--text)); }
+#ov-title:is([data-fit="3"], [data-fit="4"], [data-fit="5"]) { font-size: calc(1.1875rem * var(--text)); }
+#ov-title:is([data-fit="2"], [data-fit="3"], [data-fit="4"], [data-fit="5"]) > span { display: inline; }
+#ov-title:is([data-fit="4"], [data-fit="5"]) > .then { display: none; }
+.overview .above:has(> #ov-title[data-fit="5"]) { padding-top: 4rem; }
 .ov-left { margin-top: 0.8rem; color: var(--page-ink-said); }
 .ov-status { margin-top: 0.8rem; color: var(--page-ink-quiet); max-width: 36rem; }
 .ov-left:empty, .ov-status:empty, #ov-title:empty { display: none; }

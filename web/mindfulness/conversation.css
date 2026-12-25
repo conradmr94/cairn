@@ -58,7 +58,7 @@
 .item.step[data-status="failed"], .item.step .why { color: var(--page-ink-warn); }
 .item.step .st { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .item.step[data-status="denied"] .why { color: inherit; } /* you said no: that is not a failure */
-.item.step[data-status="failed"] .st { position: static; width: auto; height: auto; clip-path: none; }
+.item.step[data-status="failed"] .st { position: static; width: auto; height: auto; clip-path: none; flex: none; overflow: visible; } /* beside a long command it is never cut */
 .item.thought .tag, .item.step summary .tag { display: inline; margin: 0; }
 .item .body, .item.thought .capped { margin: 0.6rem 0 0.8rem; display: flex; flex-direction: column; gap: 0.4rem; }
 .item .body h3, .item .body .part .key, .request .part .key { display: block; font-size: var(--t-small); font-weight: var(--w-read); color: var(--page-ink-quiet); }
@@ -91,6 +91,9 @@ body[data-ready] #items > .item:last-child, body[data-ready] .live:not([hidden])
 .queue ol { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 
 @media (max-width: 44rem) {
+  /* what a step was and why it failed are read on as one line of words: side by side each would have a strip */
+  .item.step > summary { display: inline-block; }
+  .item.step > summary > :not(:last-child) { margin-right: 0.6em; }
   .log { padding-top: calc(7.2rem + var(--head-more)); -webkit-mask-image: linear-gradient(to bottom, transparent calc(5.6rem + var(--head-more)), black calc(7.2rem + var(--head-more)), black calc(100% - 2rem), transparent); mask-image: linear-gradient(to bottom, transparent calc(5.6rem + var(--head-more)), black calc(7.2rem + var(--head-more)), black calc(100% - 2rem), transparent); }
 }
 @media (max-height: 520px) and (min-width: 44.01rem) {

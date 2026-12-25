@@ -141,6 +141,13 @@ export function headline({ waiting, working, others, behind = [], failed = [] })
   return out;
 }
 
+/** What the large sentence begins with, without the names, for where they leave no room for the list that has them. null when nothing waits or works. */
+export function headlineShort({ waiting, working }) {
+  const say = (n, one, more) => `${COUNT[n] ?? n} ${n === 1 ? `project ${one}` : `projects ${more}`}.`;
+  if (waiting.length) return say(waiting.length, "needs an answer", "need an answer");
+  return working.length ? say(working.length, "is at work", "are at work") : null;
+}
+
 const TREE = /^(.+?)[\\/](?:\.claude[\\/]worktrees|\.worktrees)[\\/][^\\/]+(?:[\\/].*)?$/;
 
 /** The project a folder belongs to: a git worktree kept inside a repository (.claude/worktrees/x, .worktrees/x) belongs to the repository. */

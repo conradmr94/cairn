@@ -831,6 +831,63 @@ test("output is text, never HTML", async (t) => {
     await settle();
     assert.match(part.node.querySelector("#terminal-status").textContent, /A command is already running\./);
   });
+
+  await t.test("the words of a refusal stay while the page is drawn again, until the next command", async () => {
+    const page = loadPage("<html><body></body></html>");
+    const doc = page.document;
+    let answer = { ok: false, error: "That folder is gone." };
+    let waits = null; // when set, the store's answer comes later
+    const part = createTerminalPart(doc, { run: async () => (await waits, answer), stop: async () => ({ ok: true }) });
+    doc.body.append(part.node);
+    const said = () => part.node.querySelector("#terminal-status").textContent;
+    const line = part.node.querySelector("#terminal-input");
+    const submit = async (text) => {
+      line.value = text;
+      part.node.querySelector("form").dispatchEvent({ type: "submit", bubbles: true });
+      await settle();
+    };
+    part.session("one");
+    await part.open();
+    part.update(null);
+    await submit("ls");
+    part.update(null);
+    assert.equal(said(), "That folder is gone.", "nothing has run: a redraw does not wipe it");
+    assert.equal(line.value, "ls", "and the command is there to try again");
+    const ended = { running: false, command: "pwd", output: [], exit: { code: 0 } };
+    part.update(ended);
+    assert.equal(said(), "That folder is gone.", "nor does the end of the run before it");
+    part.close();
+    await part.open();
+    part.update(ended);
+    assert.equal(said(), "That folder is gone.", "nor closing the panel");
+    await submit(" ");
+    part.update(ended);
+    assert.equal(said(), "Type a command first.", "the newest refusal is the one that stands");
+
+    answer = { ok: true };
+    await submit("ls");
+    part.update({ running: true, command: "ls", output: [], exit: null });
+    assert.equal(said(), "Running...", "the next command takes it away");
+    part.update({ ...ended, command: "ls" });
+    assert.equal(said(), "Finished.", "and it does not come back");
+
+    // A refusal is of the session it was asked in, also when it comes after another one is shown.
+    answer = { ok: false, error: "That folder is gone." };
+    await submit("ls");
+    part.session("two");
+    part.update(null);
+    assert.equal(said(), "");
+    let come;
+    waits = new Promise((r) => (come = r));
+    await submit("make");
+    part.session("one");
+    part.update(null);
+    line.value = "half a comm";
+    come();
+    await settle();
+    part.update(null);
+    assert.deepEqual([said(), line.value], ["", "half a comm"]);
+  });
 });
 
 test("on Windows, where there is no shell to ask yet, a command is refused in words and nothing is started", async (t) => {

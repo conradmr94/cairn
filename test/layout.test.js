@@ -58,7 +58,7 @@ function overlaps() {
   return out;
 }
 
-test("laid out by a browser", { skip, timeout: 240_000 }, async (t) => {
+test("laid out by a browser", { skip, timeout: 480_000 }, async (t) => {
   t.after(() => browser.close());
   const home = tempRoot(t);
   const child = spawn(process.execPath, [path.join(ROOT, "undivided.js"), "--demo", "--no-open", "--foreground", "--port", "0"], { stdio: ["ignore", "pipe", "ignore"], env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, ANTHROPIC_API_KEY: "made-up" } });
@@ -210,6 +210,127 @@ test("laid out by a browser", { skip, timeout: 240_000 }, async (t) => {
       assert.deepEqual([seen.under, seen.bar], ["none", "2px"]);
       assert.ok(seen.left >= 2 && seen.text - seen.left >= 14, JSON.stringify(seen));
       assert.equal(Math.round(seen.text), Math.round(seen.box), "and the words stay on the one left edge");
+    }
+  });
+
+  await t.test("where a panel lies over the conversation it has the room of it, also while a request waits; the way back to the request answers nothing", async (st) => {
+    for (const [width, height, look] of [[390, 844, {}], [390, 844, { face: "dyslexia", size: "larger" }], [820, 1180, {}]]) {
+      const { page, go } = await open(st, width, height, look);
+      const sent = [];
+      await page.route("**/answer", (r) => (sent.push(r.request().postData()), r.fulfill({ status: 500, body: "{}" })));
+      for (const [name, key] of [["#side", "x"], ["#tray", "c"], ...(width === 390 && !look.size ? [["#side", "d"], ["#side", "f"], ["#side", "a"]] : [])]) {
+        await go("request");
+        await page.focus("#log").catch(() => {});
+        await page.evaluate((k) => (k === "c" ? document.getElementById("tray-toggle") : document.querySelector(`.panel-btn[aria-keyshortcuts="${k.toUpperCase()}"]`)).click(), key);
+        await sleep(300);
+        const [panel, foot] = [await box(page, name), await box(page, "#foot")];
+        const what = `${width} ${look.size ?? ""} ${key}: ${Math.round(panel.top)} to ${Math.round(panel.bottom)}`;
+        assert.ok(panel.height > height * 0.4, what);
+        assert.ok(panel.bottom <= foot.top + 1, `${what}, and the foot is under it`);
+        assert.equal(await page.locator("#request button.allow").isVisible(), false, `${what}: no answer beside a request out of sight`);
+        assert.equal(await page.locator("#request-title").isVisible(), false);
+        await page.locator("#request .readback").dblclick({ position: { x: 12, y: 15 } });
+        await sleep(100);
+        assert.deepEqual(sent, [], `${what}: a double click`);
+        assert.equal(await page.locator("#request button.allow").isVisible(), true);
+        assert.equal(await page.locator(name).isVisible(), false);
+      }
+    }
+  });
+
+  await t.test("the note about another session is whole over a request", async (st) => {
+    const { page, go } = await open(st, 1280, 800);
+    await go("request");
+    const note = await page.evaluate(() => {
+      const n = document.getElementById("elsewhere-note");
+      n.hidden = false;
+      return [n.clientHeight, n.scrollHeight];
+    });
+    assert.ok(note[0] >= note[1] && note[0] > 60, JSON.stringify(note));
+  });
+
+  await t.test("a step that failed says so whole, beside a command of any length, and so does its reason", async (st) => {
+    for (const [width, look] of [[390, {}], [390, { face: "dyslexia", size: "larger" }], [1280, {}]]) {
+      const { page, go } = await open(st, width, 844, look);
+      await go("work");
+      const seen = await page.evaluate(() => {
+        // as the kit draws one (session.js)
+        const span = (cls, text) => Object.assign(document.createElement("span"), { className: cls, textContent: text });
+        const step = Object.assign(document.createElement("details"), { className: "item step" });
+        step.dataset.status = "failed";
+        const summary = document.createElement("summary");
+        summary.append(span("st", "Failed:"), span("label", "Running node tools/check.js data/2024-12.csv --strict --report=long --fail-fast --no-colour"), span("why", "Exit code 1"));
+        step.append(summary);
+        document.getElementById("items").append(step);
+        const lines = (n) => new Set([...n.getClientRects()].map((r) => Math.round(r.top))).size;
+        const [st, , why] = summary.children;
+        const words = document.createRange();
+        words.selectNodeContents(st);
+        return { cut: words.getBoundingClientRect().right - st.getBoundingClientRect().right, over: getComputedStyle(st).overflowX, why: Math.max(lines(why), Math.round(why.getBoundingClientRect().height / parseFloat(getComputedStyle(why).lineHeight))) };
+      });
+      assert.ok(seen.cut <= 1, `${width}: ${JSON.stringify(seen)}`);
+      assert.ok(seen.why <= 2, `${width}: the reason is not a strip of letters ${JSON.stringify(seen)}`);
+    }
+  });
+
+  await t.test("a file that is opened on a phone has the width of the panel, none of its lines is cut, and the way back is over it", async (st) => {
+    for (const [width, side] of [[390, null], [1280, 384]]) {
+      const { page, go } = await open(st, width, 844);
+      await go("work");
+      if (side) await page.evaluate((w) => (document.getElementById("session-screen").dataset.sideW = "", document.getElementById("session-screen").style.setProperty("--side-w", `${w}px`)), side);
+      await page.evaluate(() => document.getElementById("panel-files").click());
+      await page.getByRole("button", { name: "README.md" }).click();
+      await page.waitForSelector(".files-line");
+      const [view, body, pane] = [await box(page, "#files-view"), await box(page, "#side-files"), await page.evaluate(() => [document.getElementById("files-view").scrollWidth, document.getElementById("files-view").clientWidth])];
+      assert.ok(view.width >= body.width - 2, `${width}: ${view.width} of ${body.width}`);
+      assert.ok(pane[0] <= pane[1] + 1, `${width}: ${pane}`);
+      assert.equal(await page.locator("#files-tree").isVisible(), false);
+      await page.locator("#files-back").click();
+      assert.equal(await page.locator("#files-tree").isVisible(), true);
+      assert.equal(await page.evaluate(() => document.activeElement.textContent), "README.md");
+    }
+    const { page, go } = await open(st, 1600, 900);
+    await go("work");
+    await page.evaluate(() => document.getElementById("panel-files").click());
+    await page.getByRole("button", { name: "README.md" }).click();
+    await page.waitForSelector(".files-line");
+    assert.deepEqual([await page.locator("#files-tree").isVisible(), await page.locator("#files-back").isVisible()], [true, false], "with room for both, both");
+  });
+
+  await t.test("on the overview the project that waits is in sight under the large sentence, in every face and size and with long names", async (st) => {
+    const { page, go } = await open(st, 390, 844);
+    await go("request"); // it waits by now
+    const long = { "harbor-map": "customer-notifications-gateway-service", "kiln-log": "infrastructure-provisioning-and-billing-reconciliation" };
+    let names = null;
+    await page.route("**/api/sessions", async (r) => {
+      const had = await r.fetch();
+      const rows = await had.json();
+      if (names) for (const s of rows) if (names[path.basename(s.cwd)]) Object.assign(s, { cwd: path.join(path.dirname(s.cwd), names[path.basename(s.cwd)]), phase: "waiting", waiting: 1, ended: false });
+      return r.fulfill({ response: had, json: rows });
+    });
+    for (names of [null, long]) {
+      await go("overview");
+      await page.waitForSelector('li.project[data-stands="waiting"]');
+      for (const [width, height] of [[390, 844], [768, 1024], [1280, 720], [1366, 768], [1440, 900], [1920, 1080]]) {
+        await page.setViewportSize({ width, height });
+        for (const face of ["reading", "system", "dyslexia"]) for (const size of ["small", "medium", "large", "larger"]) for (const [wide, density] of [["narrow", "spacious"], ["medium", "comfortable"]]) {
+          const seen = await page.evaluate(async (look) => {
+            Object.assign(document.documentElement.dataset, look);
+            const drawn = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            await drawn(); // which asks for the face
+            if (document.fonts.status === "loading") await document.fonts.ready.then(drawn);
+            const above = document.querySelector("#ov-col .above");
+            const row = document.querySelector("li.project");
+            const end = Math.max(...[...row.querySelector("a.go").children].map((n) => n.getBoundingClientRect().bottom));
+            const title = document.getElementById("ov-title");
+            return { stands: row.dataset.stands, under: end - (above.getBoundingClientRect().bottom - parseFloat(getComputedStyle(above).paddingBottom)), scrolled: above.scrollTop, title: title.textContent, big: parseFloat(getComputedStyle(title).fontSize) - parseFloat(getComputedStyle(document.body).fontSize) };
+          }, { face, size, width: wide, density });
+          const what = `${width}x${height} ${face} ${size} ${wide} ${density}: ${JSON.stringify(seen)}`;
+          assert.ok(seen.stands === "waiting" && seen.scrolled === 0 && seen.under <= 1, what);
+          assert.ok(seen.big > 0, `and it is still the largest thing there: ${what}`);
+          if (size === "medium" && face === "reading" && !names) assert.match(seen.title, /The rest can wait\.|stopped by an error\./, `where there is room nothing is left out: ${what}`);
+        }
+      }
     }
   });
 

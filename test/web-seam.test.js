@@ -465,6 +465,19 @@ test("a request cannot be answered until it has been on screen a moment, and onl
   assert.equal(guard.take("r2"), false, "the next request is armed afresh");
   t += 500;
   assert.equal(guard.take("r2"), true);
+
+  // It comes back into sight from under something: the second click of a double click must not answer it.
+  guard.show("r9");
+  t += 5000;
+  guard.again();
+  assert.equal(guard.take("r9"), false, "as if it had just appeared");
+  t += 500;
+  assert.equal(guard.take("r9"), true);
+  guard.again();
+  assert.equal(guard.answering, true, "an answer that is on its way stays the one answer");
+  guard.show(null);
+  guard.again();
+  assert.equal(guard.ready(null), false);
 });
 
 test("an answer that failed can be tried again; a request that went away cannot be answered", () => {

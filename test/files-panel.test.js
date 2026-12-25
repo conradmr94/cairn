@@ -435,6 +435,19 @@ test("the files part opens a folder and shows a file", async (t) => {
   assert.equal(doc.activeElement, part.node.querySelector("#files-view-title"), "the focus is on the file");
   assert.match(part.node.querySelector("#files-view-title").textContent, /src\/a\.js/);
 
+  // The way back, for where the file is shown in the tree's place: the file closes, and the focus is on its name again.
+  part.node.querySelector("#files-back").click();
+  assert.equal(view().hidden, true);
+  assert.equal(doc.activeElement, button("a.js"));
+  assert.equal(button("a.js").getAttribute("aria-current"), null);
+  assert.deepEqual(asked.at(-1), ["file", "src/a.js"], "nothing is read again");
+  button("a.js").click();
+  await settle();
+  part.node.querySelector("#files-refresh").click();
+  await settle();
+  part.node.querySelector("#files-back").click();
+  assert.equal(doc.activeElement, button("a.js"), "also when the names have been read again since");
+
   // A file whose name is markup is listed as text, and read as text.
   button(NASTY).click();
   await settle();

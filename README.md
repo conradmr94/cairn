@@ -4,6 +4,15 @@ Undivided is a calm interface for building with Claude Code, on your own compute
 
 ![Waiting in Undivided after twelve minutes: one sentence says what the agent is doing, under it is the line the person wrote for themselves, and there is a light on a dark horizon. The agent and the project in the picture are made up.](docs/images/hero.png)
 
+<details>
+<summary>A silent film of it, 35 seconds long. It starts to move when you open this.</summary>
+
+The page itself, with the made-up projects and agent of `--demo`. Time is left out between the shots: the wait in the quiet view was twelve minutes. The film begins again at its end. Close this to put it away.
+
+![A film in eleven shots. The list of projects: harbor-map and tide-journal are at work. In harbor-map, the agent is running a command. The quiet view, at the start and after three, six, nine and twelve minutes, with the light on the horizon a little higher each time. The agent wants to run a command, and the page shows it and says that it has not run yet. It is allowed, and the agent says what it did. On the way out a line is written for next time: "Look at three charts by eye". The list of projects again, with that line beside harbor-map. The agent and the projects in the film are made up.](docs/images/film.webp)
+
+</details>
+
 You can run as many agents at once as you like, and the more you run, the more ways there are for your attention to go. Undivided is built around noticing that, and beginning again. We call it mindful development. The [guide to the practice](docs/mindful-development.md) is useful with or without this app.
 
 <!-- LAUNCH: once the browser demo is hosted (`node tools/build-site.js <folder>` builds it), put its address in the next line and take the line out of this comment.

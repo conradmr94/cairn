@@ -72,6 +72,7 @@ export function createPanels(page) {
       sn.status.open = true;
     }
     syncSide();
+    page.answer.place(); // in a narrow window a request that waits stands aside for it
     page.lightChanged(); // the column is narrower: the light stands at its edge
     if (focusIn) sideTitle.focus();
     // The terminal takes the cursor to its own line: that is where you type.
@@ -97,6 +98,7 @@ export function createPanels(page) {
     for (const n of Object.keys(PANELS)) panelBtn(n)?.setAttribute("aria-expanded", "false");
     const to = sideFrom && sideFrom.isConnected && !sideFrom.hidden ? sideFrom : narrow?.matches ? $("tray-toggle") : panelBtn(name);
     sideFrom = null;
+    page.answer.place();
     page.lightChanged();
     // The cursor never falls to the page: from there Esc would be the kit's, and could stop a turn.
     if (!had) return;

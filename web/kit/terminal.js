@@ -34,7 +34,8 @@
 //     #terminal-note       p: "Claude does not see what you run here." (the one line the panel says about itself)
 //     #terminal-command    p, hidden until something has run: the last command, as text, with .terminal-prompt ("$") before it
 //     #terminal-output     pre, role=log, tabindex 0: span.terminal-out and span.terminal-err for what came on each stream, in order
-//     #terminal-status     p, role=status: "Running...", "Finished.", "Exited with code 3.", "Stopped (SIGTERM).", why a run could not start or be read
+//     #terminal-status     p, role=status: "Running...", "Finished.", "Exited with code 3.", "Stopped (SIGTERM).", why a run could not start or be read. Why
+//                          a command was refused stays, whatever is drawn meanwhile, until the next command (sent from here, or a run that starts)
 //     #terminal-form       form: label.terminal-label (for #terminal-input), #terminal-input (input), #terminal-run (button, type submit)
 import { displayName, setTextIfChanged } from "./composer.js";
 
@@ -99,6 +100,7 @@ export function createTerminalPart(document, { run, stop, load }) {
   let running = false;
   let last = null; // the shell record last drawn
   let submitting = false;
+  let refused = ""; // why the last command did not start, until the next one: a redraw (there is one with every change on the page) does not take it away
   const histories = new Map(); // session id -> that session's earlier commands, oldest first
   let sessionId = null;
   let history = [];
@@ -128,6 +130,7 @@ export function createTerminalPart(document, { run, stop, load }) {
     const was = running;
     last = shell && typeof shell === "object" ? shell : null;
     running = last?.running === true;
+    if (running) refused = ""; // a run is going now: that is what there is to say
     if (last && typeof last.command === "string") {
       commandText.data = cleanOutput(last.command.replace(/\n/g, " ⏎ "));
       command.hidden = false;
@@ -137,7 +140,7 @@ export function createTerminalPart(document, { run, stop, load }) {
       command.hidden = true;
     }
     draw(last);
-    setTextIfChanged(status, exitWords(last));
+    setTextIfChanged(status, refused || exitWords(last));
     input.readOnly = running; // not disabled: a shut box drops the cursor on nothing, and an Esc from there is about the turn
     runButton.disabled = running;
     stopButton.disabled = !running;
@@ -151,7 +154,9 @@ export function createTerminalPart(document, { run, stop, load }) {
   async function submit() {
     if (running || submitting) return;
     const text = input.value;
-    if (!text.trim()) return setTextIfChanged(status, "Type a command first.");
+    if (!text.trim()) return refuse("Type a command first.");
+    const asked = { id: sessionId, history };
+    if (refused) refuse(""); // the same words, if they come again, are news again
     submitting = true;
     let result;
     try {
@@ -160,14 +165,24 @@ export function createTerminalPart(document, { run, stop, load }) {
       result = { ok: false, error: `The command could not be started: ${e?.message ?? e}` };
     }
     submitting = false;
+    if (asked.id !== sessionId) {
+      // Another session is shown by now: its line and its words are not touched.
+      if (result?.ok && asked.history.at(-1) !== text) asked.history.push(text);
+      return;
+    }
     if (result?.ok) {
       remember(text);
       at = -1;
       draft = "";
       input.value = "";
     } else {
-      setTextIfChanged(status, cleanOutput(typeof result?.error === "string" && result.error ? result.error : "The command could not be started."));
+      refuse(cleanOutput(typeof result?.error === "string" && result.error ? result.error : "The command could not be started."));
     }
+  }
+
+  function refuse(words) {
+    refused = words;
+    setTextIfChanged(status, words);
   }
 
   function older(by) {
@@ -224,6 +239,7 @@ export function createTerminalPart(document, { run, stop, load }) {
     history = histories.get(next);
     at = -1;
     draft = "";
+    refused = "";
     input.value = "";
     if (isOpen && typeof load === "function") await load();
   }

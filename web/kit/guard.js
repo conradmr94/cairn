@@ -2,7 +2,8 @@
 // The guard on answering a request. Allow and Deny, by key or by click, both go through it.
 //
 // A request that has just appeared cannot be answered for `armMs`: a key still on its way, or a click
-// meant for the request before it, must not answer one you have not seen. After one answer is taken, no
+// meant for the request before it, must not answer one you have not seen. The same holds when it comes back into sight (again): the second click of a
+// double click on the way back to it lands where Allow is. After one answer is taken, no
 // second can be, until the answer fails (release) or a different request is shown. It knows nothing of
 // the page, so it can be tested without one.
 export function createAnswerGuard({ now = () => performance.now(), armMs = 500 } = {}) {
@@ -20,6 +21,10 @@ export function createAnswerGuard({ now = () => performance.now(), armMs = 500 }
       shown = id;
       answering = false;
       armedAt = id === null ? 0 : now() + armMs;
+    },
+    /** The request has come back into sight from under something: it is as if it had just appeared. */
+    again() {
+      if (shown !== null) armedAt = now() + armMs;
     },
     /** Whether an answer for this request would be taken now. */
     ready,
