@@ -112,7 +112,7 @@ a { color: inherit; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; border-radius: 2px; }
 h1:focus, h2:focus { outline: none; }
-.sr, .item.prompt:not(.sub) > .tag, .item.reply:not(.sub) > .tag {
+.sr, .item.prompt:not(.sub, .away) > .tag, .item.reply:not(.sub) > .tag {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 kbd { font: inherit; font-weight: var(--w-name); color: var(--page-ink); }

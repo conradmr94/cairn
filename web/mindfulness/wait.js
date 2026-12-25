@@ -40,7 +40,7 @@ export function createWait(page) {
   /** What else waits: said here, because the word for it in the head is out of sight. */
   function under() {
     const others = waitingElsewhere(page.meta, page.meta.handle ?? null);
-    const away = "You can look away. The work comes back here when it needs you, or when it is done.";
+    const away = "You can look away. The work comes back here when it needs you, or when it is done." + (page.state.claudeAi?.stands === "connected" ? " It can also be answered on claude.ai." : "");
     if (!others.length) return away;
     const names = [...new Set(others.map((x) => oneLine(projectName(x.cwd), NAME_MAX)))];
     const here = others.every((x) => rootOf(x.cwd) === rootOf(page.state.cwd));

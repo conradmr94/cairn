@@ -38,6 +38,7 @@
 //                                                 `taskId` is a `state.background[].id`. The server refuses one it does not know
 //                                                 or that has ended, and the store says why in words.
 //                             answer(requestId, { allow: true, answers?, choice?, mode? } | { allow: false, message? })
+//                                                 { ok: false, late: true } when it had its answer already, and no error is set: the page says it
 //                             setMode(mode)  setModel(model, effort?)
 //                             resume(sessionId, { confirm? })   opens a past session as a live one (its log starts with the history)
 //                                                 and attaches to it. If Undivided already has it open, attaches to that
@@ -71,6 +72,15 @@
 //                                                 refreshes the lists. Whether to ask first is the interface's call.
 //                             Each returns a promise of { ok: true } or { ok: false, error: "plain words" }
 //                             (start also gives { id }). None of them throws.
+//   store.claudeAi            A session on claude.ai (a beta), by its id. Each returns a promise and never throws, and none sets meta.error: the page
+//                             says it itself. How the connection stands is the state's `claudeAi`.
+//     look(id)                whether it can be connected: { ok: true, can, why, keys, unread, keysBeside, unreadBeside, agree } (`why` a sentence or null;
+//                             `keys` the names of the saved keys in the conversation; `unread`: it could not be looked for them; `keysBeside` and
+//                             `unreadBeside` the same for what else Claude Code kept of the project; `agree` the number of the text the server means),
+//                             or { ok: false, error, status? }
+//     connect(id, { agree, keys? })   only after a person's confirmed press: { ok: true, url } (null: not known), or { ok: false, error, status?, keys?,
+//                             keysBeside? }: these when there is a saved key that was not named
+//     disconnect(id)          { ok: true, confirmed } or { ok: false, error, status? }. It also stops a connect() that is under way
 //   store.meta                What is around the session, read-only, exposed the same way:
 //     subscribe(fn) / get()   { handle, reading, watching, watchOpening, watchOver, connection, note, attempt, capabilities, sessionCommands, sessions, past,
 //                               pastLoading, pastError, notice, error, silent, restarted }
@@ -695,6 +705,7 @@ export function createStore(deps = {}) {
         body: JSON.stringify(body ?? {}),
       });
       const data = await res.json().catch(() => null);
+      if (res.status === 404 && data?.error === "no such request") return { ok: false, error: data.error, status: 404, late: true }; // it had its answer already: no alarm
       if (!res.ok) return bad(data?.error ?? `The server answered ${res.status}.`, { status: res.status, id: typeof data?.id === "string" ? data.id : null, data });
       return { ...(data && typeof data === "object" ? data : {}), ok: true };
     } catch (e) {
@@ -717,6 +728,7 @@ export function createStore(deps = {}) {
     if (error !== RESTARTED) setMeta({ error }); // that stands on the page already
     return { ok: false, error, ...extra };
   }
+  const names = (list) => (Array.isArray(list) ? list.filter((n) => typeof n === "string") : []);
   /** A refusal that is only returned: the control it belongs to shows it. */
   const refuse = (error, extra = {}) => ({ ok: false, error, ...extra });
 
@@ -1301,6 +1313,28 @@ export function createStore(deps = {}) {
     clearNotice: () => setMeta({ notice: null }),
   };
 
+  // A session on claude.ai (a beta). Not among the commands: it is about the session of the id it is given, and the page says itself what comes of it.
+  const claudeAi = {
+    async look(id) {
+      if (typeof id !== "string" || !id) return refuse("There is no session open.");
+      const r = await lookup(`/api/sessions/${enc(id)}/claude-ai`);
+      if (!r.ok) return r;
+      const { can, why, unread, unreadBeside, agree } = r.body ?? {};
+      return { ok: true, can: can === true, why: typeof why === "string" ? why : null, keys: names(r.body?.keys), unread: unread === true, keysBeside: names(r.body?.keysBeside), unreadBeside: unreadBeside === true, agree: Number.isInteger(agree) ? agree : null };
+    },
+    async connect(id, { agree, keys } = {}) {
+      if (typeof id !== "string" || !id) return refuse("There is no session open.");
+      const r = await post(`/api/sessions/${enc(id)}/claude-ai`, { on: true, agree, ...(keys ? { keys } : {}) }, { quiet: true });
+      if (r.ok) return { ok: true, url: typeof r.url === "string" ? r.url : null };
+      return refuse(r.error, { ...(r.status ? { status: r.status } : {}), ...(Array.isArray(r.data?.keys) ? { keys: names(r.data.keys), keysBeside: names(r.data.keysBeside) } : {}) });
+    },
+    async disconnect(id) {
+      if (typeof id !== "string" || !id) return refuse("There is no session open.");
+      const r = await post(`/api/sessions/${enc(id)}/claude-ai`, { on: false }, { quiet: true });
+      return r.ok ? { ok: true, confirmed: r.confirmed === true } : refuse(r.error, r.status ? { status: r.status } : {});
+    },
+  };
+
   return {
     subscribe(fn) {
       stateSubs.add(fn);
@@ -1309,6 +1343,7 @@ export function createStore(deps = {}) {
     },
     getState: () => state,
     commands,
+    claudeAi,
     meta: metaApi,
     close() {
       closed = true;

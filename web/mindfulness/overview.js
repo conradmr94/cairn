@@ -6,7 +6,7 @@ import { el, put } from "../kit/dom.js";
 import { setTextIfChanged, displayName } from "../kit/composer.js";
 import { projects } from "../kit/portfolio.js";
 import { projectBehind, projectStands } from "../kit/stands.js";
-import { targetOf, hrefOf, projectWords, headline, headlineShort, namesOf, matches, isAside, gather, keyOf, SHOWN } from "./words.js";
+import { capital, gather, headline, headlineShort, hrefOf, isAside, keyOf, matches, namesOf, projectWords, SHOWN, targetOf } from "./words.js";
 import { createWelcome } from "./welcome.js";
 import { createBelow } from "./below.js";
 import { createFit } from "./fit.js";
@@ -217,9 +217,10 @@ export function createOverview(page) {
     // What needs you or is at work says so; a project at rest shows the line you left there, if you left one.
     const next = w.stands === "waiting" || w.stands === "working" || w.behind || li.classList.contains("news") ? "" : lines.next(p.cwd);
     const about = next
-      ? el("span", { class: "about", title: `${next}\n${w.say}` }, el("span", { class: "of", text: "Next time: " }), el("span", { class: "mine", dir: "auto", text: next }))
-      : el("span", { class: "about", title: w.say });
+      ? el("span", { class: "about", title: `${next}\n${w.say}${w.there ?? ""}` }, el("span", { class: "of", text: `${w.there ? `${capital(w.there.slice(2))}. ` : ""}Next time: ` }), el("span", { class: "mine", dir: "auto", text: next }))
+      : el("span", { class: "about", title: `${w.say}${w.there ?? ""}` });
     if (!next) saySentence(about, w.say);
+    if (w.there && !next) about.append(el("span", { class: "of", text: w.there }));
     const go = el("a", { class: "go", href: href ?? "#", tabIndex: -1 }, el("span", { class: "name", text: name, title: p.cwd ?? name }), " ", about);
     go.addEventListener("click", (e) => {
       if (!plainClick(e)) return;

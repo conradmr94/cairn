@@ -122,6 +122,19 @@
 //                                       an unknown request is a 404. Fields that mean nothing are not passed on.
 //   POST /api/sessions/:id/mode         { mode }
 //   POST /api/sessions/:id/model        { model, effort? }
+//   GET  /api/sessions/:id/claude-ai    { can, why?, keys, unread?, keysBeside?, unreadBeside?, agree }: whether this session can be connected to claude.ai (a beta), and if not,
+//                                       why, in a sentence. `keys` are the names, never the values, of the saved keys that stand in the
+//                                       conversation; `unread: true` when it could not be looked for them. `keysBeside` and `unreadBeside` are the
+//                                       same for what else Claude Code kept of the project, which can be read there. `agree` is the number of the
+//                                       text a person agrees to (claude-ai.js: AGREE). Read only: Claude Code is asked nothing and no process
+//                                       is started. Needs `X-Undivided-Token`.
+//   POST /api/sessions/:id/claude-ai    { on: true, agree, keys? } -> { url }: connects it, after a person's confirmed press and never otherwise.
+//                                       `url` is where it is there (null: not known). It is stored at Anthropic from then on. 403 in LAN mode; 400
+//                                       when `agree` is not this server's number; 409 `{ error, keys, keysBeside? }` when a saved key stands
+//                                       in the conversation or beside it that `keys` does not name; 409 in words when it cannot be done, claude.ai refused, or it is
+//                                       being connected already. One that is connected answers with its url, and nothing is done.
+//                                       { on: false } -> { confirmed }: disconnects it, or stops connecting; `confirmed: false` when Claude
+//                                       Code did not say so in time. In LAN mode too.
 //   POST /api/sessions/:id/close        {}  closes the adapter session; it leaves the list and its streams end
 //
 // Session acts. All of them need the token and the same Origin and Host rules as the other routes; a
@@ -186,7 +199,7 @@
 //                                       listens. Undivided reads the transcript through the adapter and never writes to a watched session.
 //   While a session is watched, every route that would change it answers 409 `{ error, watching: true }` in words ("running elsewhere ...
 //   only watching it"), before the adapter is asked anything: POST /api/sessions/:id/(prompt|interrupt|answer|mode|model|close|stop-task|
-//   title|rewind), GET /api/sessions/:id/rewind, POST /api/past/:id/title, POST /api/sessions { fork } and { resume } of that id.
+//   title|rewind|claude-ai), GET /api/sessions/:id/(rewind|claude-ai), POST /api/past/:id/title, POST /api/sessions { fork } and { resume } of that id.
 //   POST /api/sessions { resume, confirm? }  a session another process seems to hold (GET /api/past says `heldElsewhere: true`) is
 //                                       refused with 409 `{ error, heldElsewhere: true, heldStatus?, needsConfirm: true }` in words
 //                                       (two writers lose a turn) unless the body has `confirm: true` (400 for any other `confirm`); with it
@@ -291,6 +304,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createSessionService, SessionEnded, TooManySessions, TooManyWatched, AlreadyLive, BadSessionId, PastNotFound, NotSupported, UnknownTask, TaskEnded, SessionBusy, NoSuchPrompt, CannotRewind, RewindChanged, ActFailed, RunningElsewhere, HeldElsewhere } from "./service.js";
+import { AGREE, ClaudeAiRefused, LAN_WORDS } from "./claude-ai.js";
 import { ChangePathRefused, createChanges } from "./changes.js";
 import { ActRefused, BadTitle } from "../adapter/acts.js";
 import { AnswerRefused, cleanAnswer, resolveAnswer } from "../adapter/answers.js";
@@ -759,7 +773,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
     if (change) return connectionPost(req, res, change[1] ?? "add");
     const sh = /^\/api\/sessions\/([^/]+)\/shell(?:\/([^/]+)\/stop)?$/.exec(url.pathname);
     if (sh) return shellPost(req, res, sh[1], sh[2]);
-    const m = /^\/api\/sessions(?:\/([^/]+)\/(prompt|interrupt|answer|mode|model|close|stop-task|title|rewind|drop))?$/.exec(url.pathname);
+    const m = /^\/api\/sessions(?:\/([^/]+)\/(prompt|interrupt|answer|mode|model|close|stop-task|title|rewind|drop|claude-ai))?$/.exec(url.pathname);
     if (!m) return fail(res, 404, "not found");
     const [, id, action] = m;
     const body = await readJson(req, res, action === "prompt" || action === "drop" ? maxPromptBodyBytes : maxBodyBytes);
@@ -848,6 +862,16 @@ export async function startSessionServer({ adapter, connections = null, fake = f
           if (more !== undefined && !(Number.isInteger(more) && more >= 0)) return fail(res, 400, "more must be a whole number");
           return json(res, 200, await live.rewind({ to, files: files === true, conversation: conversation === true, expect, more }));
         }
+        case "claude-ai": {
+          const { on, agree, keys = [] } = body;
+          if (typeof on !== "boolean") return fail(res, 400, "on must be true or false");
+          if (!on) return json(res, 200, await live.claudeAi.disconnect());
+          // Over the network the page is plain http, and whoever reads it could agree for the person.
+          if (lan) return fail(res, 403, LAN_WORDS);
+          if (agree !== AGREE) return fail(res, 400, "This page shows an older text than the one there is to agree to. Reload it, and read it again.");
+          if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) return fail(res, 400, "keys must be the names of the keys you were shown");
+          return json(res, 200, await live.claudeAi.connect({ keys }));
+        }
         case "mode":
           if (typeof body.mode !== "string" || !body.mode) return fail(res, 400, "mode is required");
           await live.setMode(body.mode);
@@ -859,6 +883,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
           break;
       }
     } catch (e) {
+      if (e instanceof ClaudeAiRefused && e.found) return json(res, 409, { error: e.message, ...e.found });
       if (action !== "mode" && action !== "model" && actFailure(res, e)) return;
       if (e instanceof SessionEnded) return fail(res, 409, "the session has ended");
       if (e instanceof UnknownTask) return fail(res, 404, "no such task");
@@ -1212,13 +1237,13 @@ export async function startSessionServer({ adapter, connections = null, fake = f
       if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       return shellGet(req, res, shellRoute[1], shellRoute[2]);
     }
-    const per = /^\/api\/sessions\/([^/]+)\/(files|file|tree|commands|rewind|changes(?:\/file)?)$/.exec(url.pathname);
+    const per = /^\/api\/sessions\/([^/]+)\/(files|file|tree|commands|rewind|claude-ai|changes(?:\/file)?)$/.exec(url.pathname);
     if (per) {
       // File names, their contents, a project's commands and its changes: not for a page that has no token. Nothing is looked up before this.
       if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       const live = service.get(per[1]);
       if (!live) {
-        if (per[2] === "rewind" && service.isWatching(per[1])) return pastFailure(res, new RunningElsewhere());
+        if ((per[2] === "rewind" || per[2] === "claude-ai") && service.isWatching(per[1])) return pastFailure(res, new RunningElsewhere());
         return fail(res, 404, "no such session");
       }
       if (per[2] === "tree" || per[2] === "file") return treeRoute(res, live.cwd, per[2], url);
@@ -1229,6 +1254,14 @@ export async function startSessionServer({ adapter, connections = null, fake = f
         } catch (e) {
           if (e instanceof SessionEnded) return fail(res, 409, "the session has ended");
           return fail(res, 502, "Undivided could not read the session's commands");
+        }
+      }
+      if (per[2] === "claude-ai") {
+        try {
+          return json(res, 200, { ...(lan ? { can: false, why: LAN_WORDS, keys: [] } : await live.claudeAi.check()), agree: AGREE });
+        } catch (e) {
+          if (e instanceof SessionEnded) return fail(res, 409, "the session has ended");
+          return fail(res, 502, "Undivided could not look at whether this session can be connected");
         }
       }
       if (per[2] === "rewind") {

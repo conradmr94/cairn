@@ -82,7 +82,9 @@ test("an image goes with the prompt", async (t) => {
   session.send(IMAGE_TEXT, { images: [GOOD] });
   await w.kind("turn_end");
 
-  assert.deepEqual(query.calls[0].query.log.sent, [{ type: "user", message: imageUser.message, parent_tool_use_id: null }], "the image block, then the text block, as recorded");
+  const [{ uuid, ...first }, ...more] = query.calls[0].query.log.sent;
+  assert.match(uuid, /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/, "it is known again by its uuid");
+  assert.deepEqual([first, ...more], [{ type: "user", message: imageUser.message, parent_tool_use_id: null }], "the image block, then the text block, as recorded");
   const prompt = w.events.find((e) => e.kind === "prompt");
   assert.equal(prompt.text, IMAGE_TEXT);
   assert.deepEqual(prompt.images, [{ mediaType: "image/png", bytes: IMAGE_BYTES }]);

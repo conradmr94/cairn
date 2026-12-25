@@ -83,11 +83,13 @@ export function createDay(page) {
       working.length ? `${namesOf(working, 3)} ${working.length === 1 ? "is" : "are"} still at work, and ${working.length === 1 ? "goes" : "go"} on without you.` : "",
       behind.length ? `${namesOf(behind, 3)} still ${behind.length === 1 ? "has" : "have"} a background task running.` : "",
     ].filter(Boolean).join("\n");
+    const there = page.overview.all.filter((p) => p.sessions.some((r) => r.claudeAi)).map((p) => displayName(p.name)); // wherever it is, not only today's
+    const still = there.length ? `${namesOf(there, 3)} ${there.length === 1 ? "is" : "are"} still on claude.ai.` : "";
     moments.show({
       kind: "day-over",
       land: false,
       say: "That is all for today.",
-      lead: isUnheard(page.meta) ? "Undivided is not answering, so whether anything still runs is not known." : running || "Nothing is running, and nothing needs you.",
+      lead: isUnheard(page.meta) ? "Undivided is not answering, so whether anything still runs is not known." : [running || "Nothing is running, and nothing needs you.", still].filter(Boolean).join("\n"),
       press: "Back to the projects",
       under: "You can close this window.",
       enter: () => moments.close(),

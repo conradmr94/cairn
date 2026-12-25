@@ -103,7 +103,7 @@ export function sessionRows({ live = [], past = [] } = {}) {
       key: liveId ? `live:${liveId}` : `past:${p.sessionId}`,
       live: liveId !== null, ended: summary?.ended === true, liveId, sessionId: p.sessionId,
       title: clean(p.title) || clean(summary?.title), cwd: p.cwd ?? summary?.cwd ?? null,
-      updatedAt: timeOf(p.updatedAt), phase: summary ? summaryWords(summary) : null, stands: standsOf(summary), ...behindOf(summary),
+      updatedAt: timeOf(p.updatedAt), phase: summary ? summaryWords(summary) : null, stands: standsOf(summary), ...behindOf(summary), ...thereOf(summary),
       // Whether another program has this past session open: true, false, or not known (null: the entry did not say). A session Undivided
       // has open itself is Undivided's, and nothing is said of it.
       ...(liveId === null ? heldOf(p) : {}),
@@ -113,7 +113,7 @@ export function sessionRows({ live = [], past = [] } = {}) {
     if (used.has(s.id)) continue;
     rows.push(makeRow({
       key: `live:${s.id}`, live: true, ended: s.ended === true, liveId: s.id, sessionId: s.sessionId ?? null,
-      title: clean(s.title), cwd: s.cwd ?? null, updatedAt: null, phase: summaryWords(s), stands: standsOf(s), ...behindOf(s),
+      title: clean(s.title), cwd: s.cwd ?? null, updatedAt: null, phase: summaryWords(s), stands: standsOf(s), ...behindOf(s), ...thereOf(s),
     }));
   }
   return rows;
@@ -121,6 +121,9 @@ export function sessionRows({ live = [], past = [] } = {}) {
 
 /** The background tasks that still run in a session, on its row only when there are any. */
 const behindOf = (s) => (runningBehind(s) ? { background: runningBehind(s) } : {});
+
+/** That a session is on claude.ai, on its row only when it is. */
+const thereOf = (s) => (s?.claudeAi && !s.ended ? { claudeAi: s.claudeAi } : {});
 
 /** The held state of a past entry as the row carries it: `heldElsewhere` is true, false or null (not known), `heldStatus` only with true. */
 function heldOf(p) {

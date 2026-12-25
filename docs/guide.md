@@ -7,6 +7,7 @@ How to set Undivided up, use it, and know what it does with your keys and your c
 - [The `undivided` command](#the-undivided-command)
 - [Connections](#connections): what a session runs on, and where your key goes
 - [Using Undivided from another device](#using-undivided-from-another-device)
+- [Continue on claude.ai (beta)](#continue-on-claudeai-beta)
 - [Privacy](#privacy)
 - [Development](#development)
 
@@ -44,11 +45,11 @@ undivided
 
 What to expect on the new computer:
 
-- **Sessions are that computer's own.** Undivided lists the Claude Code sessions stored under `~/.claude/projects/` on the machine it runs on, for whoever is signed in there. Sessions do not travel between computers or accounts, so the list starts with whatever Claude Code has already done on that machine.
+- **Sessions are that computer's own.** Undivided lists the Claude Code sessions stored under `~/.claude/projects/` on the machine it runs on, for whoever is signed in there. Sessions do not travel between computers or accounts by themselves, so the list starts with whatever Claude Code has already done on that machine.
 - **It uses the Claude Code login until you choose something else.** A key in your shell is never used by accident: Undivided says that it is there, and uses it only when you add it. See [Connections](#connections).
 - **Claude Code's own setup applies.** Settings, hooks, MCP servers and skills come from that computer's `~/.claude` and from each project, as they do in the terminal.
 - **The settings are kept per browser.** Light or dark, the typeface, text size, width, spacing, the bell and the pauses are remembered in the browser, so they are chosen again on a new machine. The lines you write for yourself are kept on the computer Undivided runs on.
-- **It stays on that computer by default.** Undivided listens on 127.0.0.1 only. To open it from another device, see [Using Undivided from another device](#using-undivided-from-another-device).
+- **It stays on that computer by default.** Undivided listens on 127.0.0.1 only. To open it from another device, see [Using Undivided from another device](#using-undivided-from-another-device). A session goes to claude.ai only if you [connect it](#continue-on-claudeai-beta).
 
 ### The first time
 
@@ -337,6 +338,66 @@ Open one of them in the other device's browser. Undivided shows a sign-in page; 
 
 `undivided status` and `undivided stop` also work when Undivided was started with `--host`; pass the same `--port` if it is not the default. Windows Firewall may ask whether to allow Node.js on your network the first time. Allow it for private networks only.
 
+## Continue on claude.ai (beta)
+
+You can connect one session to claude.ai, and go on with it in a browser or in the Claude app. The work still runs on this computer. Undivided asks Claude Code to do it, with the feature that Claude Code calls Remote Control. This is a beta: it is tested with the real Claude Code against stand-in servers, and has not been tried with the real claude.ai.
+
+It is off for every session until you switch it on, and nothing but your own press does that. Open **More**, press **Continue elsewhere**, read the page, and press **Connect**. You need the Claude login, so a session that runs on a key, a gateway or a cloud cannot do it. Neither can any session while Undivided is started with `--host`. If a session cannot be connected, the page says why.
+
+While it is connected, **On claude.ai** stands under the message box. It has the link, and **Disconnect**. A message from there is marked "From claude.ai", and a request that was answered there says so on its step. If the connection is lost, Undivided says so and does not connect again by itself. An outage can go unnoticed for some minutes, because Claude Code does not report it at once.
+
+### What is stored there
+
+Anthropic stores a copy under your Claude account: the conversation so far, and everything in it while it is connected. That is your messages, the replies, what commands printed and what was read from files, with the folder's path, its git address and its branch. Of a long conversation, Claude Code sent the last 200 messages in our tests. An organization with Zero Data Retention cannot use this.
+
+If a key you saved in Undivided is in the conversation, or in something else that can be read there, the page names it before you connect. It can find only the keys it saved itself. Any other secret goes there without a warning.
+
+The copy stays on claude.ai until you delete it there. When you disconnect, or close the session, Claude Code asks claude.ai to archive it. Claude Code does not say whether that worked, so look for the copy in your list and among your archived sessions.
+
+If claude.ai does not answer in 30 seconds, Undivided tells Claude Code to stop. An entry with the session's name and the folder's path may still be left in your list there. In our tests nothing of the conversation was in it.
+
+### What can be done from there
+
+Anyone signed in to your Claude account can:
+
+- write to Claude in this session, and stop it;
+- answer its requests. The first answer counts, from there or from here;
+- change the mode, the model and the effort. Undivided writes a line about it in the conversation;
+- read any file in the session's folder, `.env` files too, and see what has changed since the last commit. Undivided cannot tell when that happens;
+- read what Claude Code keeps of this project under `~/.claude/projects/`: your earlier conversations in this folder, the ones from before a `/clear`, long outputs of commands, and Claude's notes. They are not sent by themselves, but each can be read from there while a session of the project is connected.
+
+Other files outside the folder, the conversations of other projects, your Claude login and Undivided's saved keys could not be read from there in our tests. If you answer a request there and let Claude into another folder for good, it can read that folder from then on, here too. Claude can also send a file of the folder to claude.ai, but only after you allow it: Undivided has it ask every time.
+
+To keep `.env` files from being read there, deny them in Claude Code's settings, in `~/.claude/settings.json` for every project:
+
+```json
+{ "permissions": { "deny": ["Read(.env)", "Read(.env.*)"] } }
+```
+
+Claude cannot read them here either, then.
+
+To keep the earlier conversations from being read there, add `Read(~/.claude/projects/**)` to the same list. Claude then cannot go back to a long output that Claude Code kept there.
+
+### Into a project
+
+Undivided cannot send a session to a Claude project. You do it on claude.ai: in the list at claude.ai/code, open the session's menu and choose Move, then Continue in project. Claude Code's documentation says this is there on Pro, Max and Ultra, where Projects have arrived, and not on Team and Enterprise. There, start a project on claude.ai and describe the work.
+
+If your account has "Require trusted devices" switched on, a project cannot read a session that was connected while it was on. With it, claude.ai also asks for a verified device before a session can be seen or steered.
+
+### When it stops, and when you connect again
+
+- When you close the session, it is disconnected, and Claude Code asks claude.ai to archive the copy.
+- When Undivided stops, or Claude Code starts again because a setting changed, the session is no longer connected. After a crash claude.ai is told nothing, and may show the session as if it still ran.
+- When you resume a session, it is not connected until you connect it again. Then the same session on claude.ai goes on. What was said here in between may be missing in the copy there.
+- When you disconnect and connect again without closing it, that makes a new session on claude.ai, with the conversation so far, including what was said while it was off.
+- Messages that were written on claude.ai while it was off are run when you connect again.
+- When you fork it, the fork is not connected. The first session stays connected.
+- When you type `/clear` here, it is disconnected first, so that the next conversation does not go there. Typed on claude.ai, `/clear` leaves it connected.
+
+### Making it impossible
+
+Set `"disableRemoteControl": true` in Claude Code's settings: your own, a project's, or your organization's. Then no session under them can be connected, and the page says that a setting stops it.
+
 ## Privacy
 
 By default Undivided runs on your computer and listens on 127.0.0.1 only, so it is not reachable from another machine, and it asks for no login. Every request that changes anything needs a secret made at launch and an origin that matches the server, so another page in your browser cannot drive a session. Requests whose `Host` is not the local address are refused.
@@ -350,7 +411,7 @@ With `--host` on a non-loopback address the rules above still apply, and Undivid
 
 This does not protect against a program already running as you on the same machine: it could read that secret from the page, and it could already run `claude` with your login. Nor does it protect against another user of the same computer: without `--host` there is no login, and anyone who can open 127.0.0.1 there can use the page as you.
 
-Undivided has no account of its own and sends nothing anywhere itself. The login for `--host` is a password kept on this computer. Your sessions go where Claude Code sends them: to Anthropic with the Claude login or an Anthropic API key, and to the gateway or cloud you chose with any other [connection](#connections). A gateway sees everything a session says, and the key you gave it.
+Undivided has no account of its own and sends nothing anywhere itself. If you [connect a session to claude.ai](#continue-on-claudeai-beta), Claude Code also stores that conversation there. That is off until you switch it on, one session at a time. The login for `--host` is a password kept on this computer. Your sessions go where Claude Code sends them: to Anthropic with the Claude login or an Anthropic API key, and to the gateway or cloud you chose with any other [connection](#connections). A gateway sees everything a session says, and the key you gave it.
 
 What Undivided keeps is in `~/.undivided`, on the computer it runs on:
 

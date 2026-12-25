@@ -53,7 +53,7 @@
 .folded { display: none; }
 /* what a step was and why it failed are read on as one line of words: side by side each would have a strip. The reason is whole on a line where it fits */
 .item.step > summary { display: inline-block; max-width: 100%; list-style: none; cursor: pointer; overflow-wrap: anywhere; }
-.item.step > summary > :not(:last-child) { margin-right: 0.6em; }
+.item.step > summary > :not(:last-child) { margin-right: 0.35em; } /* and the space between them */
 .item.step > summary > .why { display: inline-block; max-width: 100%; }
 .item.thought > summary, .item.unknown > summary { display: inline-flex; align-items: baseline; gap: 0.5rem; max-width: 100%; list-style: none; cursor: pointer; overflow-wrap: anywhere; }
 .item > summary::-webkit-details-marker { display: none; }

@@ -59,7 +59,7 @@ export function sessionActions(store, view) {
     async answer(requestId, answer) {
       // Only the kit's request part calls this, and only after its guard has let the answer through.
       const r = await store.commands.answer(requestId, answer);
-      if (!r.ok) view().answerFailed(requestId);
+      if (!r.ok) view().answerFailed(requestId, r.late === true);
     },
 
     async setMode(mode) {

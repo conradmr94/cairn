@@ -103,6 +103,21 @@
 //   the rest, as a second writer that branched the chain does: what history() returned before is no longer a prefix of what it returns.
 // None of these is something Undivided's code can call: they are for a test or a hand-driven demo.
 //
+// On claude.ai (a beta): the three methods of the Claude adapter's session, over a made-up Claude Code, with everything that is decided and said
+// about it as it is there (claude-ai.js). Nothing is sent. connect() answers after 300 ms with MADE_UP_LINK, which leads nowhere.
+// - createAdapter({ claudeAi: { refuse, never, offFails, onMs, offMs, unread } }), for tests: `refuse` is an error Claude Code would give
+//   ({ message?, refusalCause?, errorCode? }, or its message alone), `never` gives no answer, `offFails` does not confirm that it is off, `onMs` and
+//   `offMs` are how long is waited, and `unread` says that the transcript could not be read.
+// - A saved key is looked for in what the session said, as it was said, and in what the other sessions of its folder said (check()).
+// - adapter.fromClaudeAi(sessionId, act) does what someone does there, to a session that is connected; `sessionId` is the one it was opened with, or
+//   the one it has now. One act at a time:
+//     { say: text }              a message: a `prompt` with sentFrom "claude.ai" (or { say, from: "session" }: another Claude session), read as one from here is
+//     { answer: "allow" | "deny" }   answers the first request that waits: `request_closed` with allowed null, then a `tool_result` that says how.
+//                                { answer: "allow", fails: true }: the step then fails. A question gets its first option, a plan the mode before it.
+//     { mode }, { model }, { effort }   changes it: a `session` with setFrom "claude.ai"
+//     { stop: true }             stops the turn
+//     { state: "reconnecting" | "connected" | "failed" }   what Claude Code says of the connection ({ state: "failed", taken: true }: another program has it)
+//
 // Behaviour worth knowing when driving it by hand:
 // - interrupt() ends the turn at once with `turn_end { ok: false, stopped: true }`; a pending request is closed.
 // - answer() is checked the way the Claude adapter checks it (answers.js): an answer that does not fit
@@ -133,6 +148,7 @@ import { checkImages, describeImages } from "./images.js";
 import { checkCommand, offeredCommands, slashName } from "./commands.js";
 import { ActRefused, checkTitle } from "./acts.js";
 import { describeChosen, describeReport } from "../connections.js";
+import { WORDS, createClaudeAi, refusalHere } from "./claude-ai.js";
 
 const MODES = ["default", "acceptEdits", "plan"];
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
@@ -142,6 +158,8 @@ const MODELS = [
   { id: "opus", label: "Opus (fake)", efforts: EFFORTS },
 ];
 const ABORT = Symbol("abort");
+export const MADE_UP_LINK = "https://claude.ai/code/session_madeup";
+const CONNECT_MS = 300;
 
 /** What the fake's `supportedCommands()` would say, in the SDK's shape (aliases included, as the SDK does). */
 const FAKE_COMMANDS = [
@@ -272,7 +290,7 @@ const lineCount = (text) => (text == null || text === "" ? 0 : text.split("\n").
 // Not globalThis itself: in a browser that has a property for every element with an id.
 const CLOCK = { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (timer) => clearTimeout(timer) };
 
-export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true, demo = null, clock = CLOCK } = {}) {
+export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true, demo = null, clock = CLOCK, claudeAi: madeUp = {} } = {}) {
   const stepMs = delayMs * 20;
   const slowMs = delayMs * 8;
   const nowIso = () => new Date(clock.now?.() ?? Date.now()).toISOString();
@@ -312,7 +330,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
   /** Remembers a durable event of a session (as history() will give it). */
   function remember(event, cwd, model) {
     if (!DURABLE.has(event.kind) || event.kind === "session" || (event.kind === "prompt" && event.source)) return;
-    const { queueId, usage, ...rest } = event;
+    const { queueId, usage, sentFrom, answeredAt, allowed, ...rest } = event; // a transcript does not say these
     recordFor(event.sessionId, cwd, model)?.entries.push({ mid: newMessageId(), event: rest });
   }
 
@@ -430,7 +448,16 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
     }
   }
 
+  const open = new Set(); // the sessions that run: { is(sessionId), there(act) }
+
   return {
+    /** What someone does to a session on claude.ai (test and demo seam; see the header). */
+    fromClaudeAi(sessionId, act) {
+      const found = [...open].find((s) => s.is(sessionId));
+      if (!found) throw new Error("no such running session");
+      return found.there(act ?? {});
+    },
+
     // ---- what another process does (test and demo seams; see the header) ----
     hold(sessionId, status = "busy") {
       assertSessionId(sessionId);
@@ -559,6 +586,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       const decisions = []; // what the SDK would have been given back, for a test
       let modeBeforePlan = mode0 === "plan" ? "default" : mode0;
       let stopped = false; // the user interrupted the running turn
+      let stoppedThere = false; // and that was on claude.ai
       let busy = false;
       let closed = false;
       let ac = null;
@@ -578,8 +606,34 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
         events.push(e);
         remember(e, cwd, info.model);
       };
+      // On claude.ai: what stands in for Claude Code's own switch, and the rest as in the Claude adapter.
+      const program = {
+        enableRemoteControl(on) {
+          return new Promise((resolve, reject) => {
+            if (on ? madeUp.never : madeUp.offFails) return;
+            if (!on) return resolve();
+            clock.setTimeout(() => {
+              if (madeUp.refuse) reject(typeof madeUp.refuse === "string" ? new Error(madeUp.refuse) : Object.assign(new Error(madeUp.refuse.message ?? ""), madeUp.refuse));
+              else resolve({ session_url: MADE_UP_LINK });
+            }, CONNECT_MS);
+          });
+        },
+      };
+      const refusal = (query) => refusalHere({ connection: connection ?? { kind: "login" }, query });
+      const say = (message) => emit("notice", { message });
+      const claudeAi = createClaudeAi({
+        start: async () => program,
+        running: () => program,
+        refuse: refusal,
+        emit: (fields) => emit("claude_ai", fields),
+        say,
+        redact: connections?.redact,
+        folder: path.basename(cwd),
+        ...(madeUp.onMs ? { onMs: madeUp.onMs } : {}),
+        ...(madeUp.offMs ? { offMs: madeUp.offMs } : {}),
+      });
       let turnPrompt = null; // the promptId of the turn that is running: what its file changes belong to
-      const announce = () => emit("session", { ...info });
+      const announce = (setFrom = null) => emit("session", { ...info, ...(setFrom ? { setFrom } : {}) });
       announce();
       let saidConnection = "";
       const sayConnection = (report) => {
@@ -653,18 +707,25 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
               ac.signal.addEventListener("abort", () => reject(ABORT), { once: true });
             });
           } catch (e) {
-            if (pending.delete(requestId)) emit("request_closed", { requestId, allowed: false }, agentId, parent);
+            // Stopped on claude.ai: Claude Code says only that it is not asked any more, and gives the step no answer.
+            if (pending.delete(requestId)) emit("request_closed", { requestId, allowed: stoppedThere ? null : false }, agentId, parent);
             throw e;
           }
-          emit("request_closed", { requestId, allowed: decision.behavior === "allow" }, agentId, parent);
+          emit("request_closed", { requestId, allowed: decision.there ? null : decision.behavior === "allow" }, agentId, parent);
         }
+        const there = decision.there ? { answeredAt: "claude.ai", allowed: decision.behavior === "allow" } : {};
         if (decision.behavior !== "allow") {
-          emit("tool_result", { callId, ok: false, result: decision.message }, agentId, parent);
+          emit("tool_result", { callId, ok: false, result: decision.message, ...there }, agentId, parent);
           return { ran: false, callId, decision };
+        }
+        if (decision.fails) {
+          await wait(ms);
+          emit("tool_result", { callId, ok: false, result: "Exit code 1", ...there }, agentId, parent);
+          return { ran: true, callId, decision };
         }
         onAllow?.(decision);
         await wait(ms);
-        emit("tool_result", { callId, ok, result: allowResult ? allowResult(decision) : result }, agentId, parent);
+        emit("tool_result", { callId, ok, result: allowResult ? allowResult(decision) : result, ...there }, agentId, parent);
         return { ran: true, callId, decision };
       }
 
@@ -685,7 +746,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
         // What Claude Code makes a turn of its own about (an `auto` entry) waits for the turn to end.
         for (const q of queue.filter((x) => !x.auto)) {
           queue.splice(queue.indexOf(q), 1);
-          emit("prompt", { text: q.text, queueId: q.queueId, ...(q.images?.length ? { images: describeImages(q.images) } : {}) });
+          emit("prompt", { text: q.text, queueId: q.queueId, ...(q.sentFrom ? { sentFrom: q.sentFrom } : {}), ...(q.images?.length ? { images: describeImages(q.images) } : {}) });
         }
       }
 
@@ -853,9 +914,9 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
         else run(entry);
       }
 
-      async function turn(text, queueId = null, images = [], auto = false) {
+      async function turn({ text, queueId = null, images = [], auto = false, sentFrom = null }) {
         ac = new AbortController();
-        stopped = false;
+        stopped = stoppedThere = false;
         try {
           const name = slashName(text);
           if (auto) {
@@ -863,6 +924,14 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
             await stream("The background command finished.");
             endTurn(true);
             return;
+          }
+          // Sent from here, it disconnects first: the next conversation would go up under the same session. Asked for there, it stays connected.
+          if (name === "clear" && !sentFrom && claudeAi.on) {
+            if (!(await claudeAi.disconnect()).confirmed) {
+              if (queueId) emit("unqueued", { text, queueId, reason: "The session may still be connected to claude.ai" });
+              return emit("turn_error", { message: `Not sent: ${text.trim()}` });
+            }
+            say(WORDS.cleared);
           }
           if (name === "clear") {
             // No prompt row, as in the real thing: the old conversation ends and a new session id begins.
@@ -888,7 +957,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
             trackOf(id).prompts.push(promptId);
             turnPrompt = promptId;
           }
-          emit("prompt", { text, queueId, ...(promptId ? { promptId } : {}), ...(images.length ? { images: describeImages(images) } : {}) });
+          emit("prompt", { text, queueId, ...(promptId ? { promptId } : {}), ...(sentFrom ? { sentFrom } : {}), ...(images.length ? { images: describeImages(images) } : {}) });
           if (name === "compact") {
             const before = contextUsed;
             contextUsed = Math.round(before * 0.3);
@@ -925,7 +994,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
         try {
           let next = first;
           while (next !== undefined && !closed) {
-            await turn(next.text, next.queueId, next.images, next.auto === true);
+            await turn(next);
             next = queue.shift();
           }
         } finally {
@@ -933,8 +1002,62 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
         }
       }
 
+      const firstId = id;
+      /** See fromClaudeAi() in the header. */
+      function there({ say: text, from = "claude.ai", answer, fails = false, mode, model, effort, stop, state, taken = false }) {
+        if (closed || !claudeAi.open) throw new Error("the session is not connected to claude.ai");
+        if (typeof text === "string") {
+          const entry = { text, queueId: null, images: [], sentFrom: from };
+          if (busy) queue.push(entry);
+          else run(entry);
+        } else if (answer === "allow" || answer === "deny") {
+          const [requestId, p] = pending.entries().next().value ?? [];
+          if (!p) throw new Error("no request waits");
+          pending.delete(requestId);
+          const answers = p.spec.questions ? { answers: Object.fromEntries(p.spec.questions.map((q) => [q.question, q.options[0].label])) } : {};
+          const decision = answer === "allow" ? resolveAnswer(p.spec, { allow: true, ...answers }) : { behavior: "deny", message: "The user doesn't want to proceed with this tool use." };
+          p.resolve({ ...decision, there: true, fails });
+        } else if (mode !== undefined) {
+          checkMode(mode);
+          if (mode === info.mode) return;
+          if (mode === "plan") modeBeforePlan = info.mode;
+          info.mode = mode;
+          announce();
+          announce("claude.ai"); // as Claude Code does it: the mode, and then that it was set there
+        } else if (model !== undefined || effort !== undefined) {
+          Object.assign(info, model !== undefined ? { model } : {}, effort !== undefined ? { effort } : {});
+          announce("claude.ai");
+        } else if (stop === true) {
+          stopped = stoppedThere = true;
+          ac?.abort();
+        } else if (state === "reconnecting" || state === "connected") claudeAi.saw({ stands: state });
+        else if (state === "failed") claudeAi.saw({ stands: "lost", ...(taken ? { why: WORDS.taken } : {}) });
+        else throw new Error("fromClaudeAi takes one of say, answer, mode, model, effort, stop and state");
+      }
+      const running = { is: (x) => x === id || x === firstId, there };
+      open.add(running);
+
       return {
         events,
+
+        claudeAi: {
+          /** As the Claude adapter says it: whether it can be done, and the names of the saved keys that stand in what was said. */
+          check() {
+            const why = refusal(program);
+            if (why) return { can: false, why };
+            const named = (list) => {
+              const finder = connections?.keyFinder?.();
+              finder?.push(JSON.stringify(list.map((r) => r.entries.map((x) => x.event))));
+              return finder?.found() ?? [];
+            };
+            const keys = named([records.get(id)].filter(Boolean));
+            const keysBeside = named([...records.values()].filter((r) => r.cwd === cwd && r.sessionId !== id)).filter((name) => !keys.includes(name));
+            return { can: true, keys, ...(keysBeside.length ? { keysBeside } : {}), ...(madeUp.unread ? { unread: true } : {}) };
+          },
+          connect: (options) => claudeAi.connect(options),
+          disconnect: () => claudeAi.disconnect(),
+        },
+
         get sessionId() {
           return id;
         },
@@ -1009,8 +1132,10 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
 
         async close() {
           if (closed) return;
-          for (const q of queue.splice(0)) if (!q.auto) emit("unqueued", { text: q.text, queueId: q.queueId, reason: "The session was closed" });
+          for (const q of queue.splice(0)) if (!q.auto && !q.sentFrom) emit("unqueued", { text: q.text, queueId: q.queueId, reason: "The session was closed" });
           for (const b of bgTasks.values()) clearTimeout(b.timer);
+          claudeAi.ended();
+          open.delete(running);
           closed = true;
           ac?.abort();
           await new Promise((r) => setImmediate(r)); // let an aborted turn close its request

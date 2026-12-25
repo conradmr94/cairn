@@ -14,6 +14,7 @@
 //   privatePlaces(of) -> [folder, pattern][]                      where these files are, and a regular expression for their names there
 //   claudeFolder(env) -> string                    the person's own Claude folder
 //   COMMANDS                                       the tools that run a command
+//   SENDS                                          the tools that send a file of the folder to claude.ai
 //
 // - deny: Read and Edit of each file, and of what stands beside it with its name in its own (a copy being written, a backup). Claude Code holds
 //   to that in its own tools and in the commands it can read a file name in (`cat`, `sed`, a redirect), by whatever link leads there. Edit too:
@@ -24,6 +25,8 @@
 // - A link in the project that leads to one of these folders takes a command there that goes through everything (`grep -R x .`), and Claude Code
 //   runs that unasked. No rule can say it: private-links.js looks for such a link before each command. Nor do these rules hold for what Claude Code
 //   loads from a .claude folder as instructions (skills, commands, output styles): it looks at those too.
+// - ask, in every session: SendUserFile. Claude Code has it only while a session is connected to claude.ai, and uploads a file of the folder with it
+//   without a question, also when a setting allows it (test/claude-ai-proof.test.js).
 // Shown with the real Claude Code in test/connections-proof.test.js. Not covered: a command the person allows, by a rule of theirs or an answer,
 // reads what they can read (in such a folder their rules do not count, and each is asked about); and a hard link, which git cannot carry.
 import fs from "node:fs";
@@ -37,6 +40,7 @@ export const HOME_WORDS = "This session can reach the files that hold your Claud
 export const BYPASS_WORDS = "Your Claude Code settings start sessions in bypass mode, which asks about nothing. Undivided does not use that mode, so this session asks as usual.";
 
 export const COMMANDS = ["Bash", "PowerShell", "Monitor"]; // the tools that run one
+export const SENDS = ["SendUserFile"];
 
 const homeOf = (env) => env.HOME || env.USERPROFILE || os.homedir();
 /** The person's own Claude folder, where Claude Code keeps its login. */
@@ -100,5 +104,5 @@ export function holdsPrivate({ cwd, folders, ...of }) {
 export function privateRules({ cwd, ...of }) {
   const home = homeOf(of.env);
   const paths = [...new Set(privateFiles(of).map(([dir, name]) => rulePath(dir, name, home)))];
-  return { deny: paths.flatMap((p) => [`Read(${p})`, `Edit(${p})`]), ask: holdsPrivate({ cwd, ...of }) ? COMMANDS : [] };
+  return { deny: paths.flatMap((p) => [`Read(${p})`, `Edit(${p})`]), ask: [...SENDS, ...(holdsPrivate({ cwd, ...of }) ? COMMANDS : [])] };
 }

@@ -3,6 +3,7 @@
 .moment .sill > input { font-size: calc(1.1875rem * var(--text)); }
 .moment .sill > input:placeholder-shown { font-size: var(--t-read); }
 .moment .sill > .press { white-space: nowrap; }
+.moment button:disabled { opacity: 1; font-weight: var(--w-read); color: var(--page-ink-quiet); } /* it is read before it can be pressed */
 /* nothing to write and nothing to press: the horizon is only the horizon */
 .moment .sill.bare { visibility: hidden; }
 .moment .under { color: var(--page-ink-said); overflow-y: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent, black 0.5rem); mask-image: linear-gradient(to bottom, transparent, black 0.5rem); } /* what is more than there is room for, in large words or a low window, is a scroll away */
@@ -11,6 +12,8 @@
 .moment .under-say { text-wrap: balance; white-space: pre-line; } /* two things that are so are two lines */
 .moment .under button { color: var(--page-ink-said); }
 .moment .under button:hover { color: var(--page-ink); }
+/* what is agreed to begins higher, so that all of it is in sight where there is room */
+.moment[data-kind="connect"] .above { padding-top: min(var(--top), 4rem); }
 /* a sentence you wrote may be long: it is read, not shouted */
 .moment .lines .mine { font-size: calc(1.1875rem * var(--text)); line-height: 1.5; }
 /* the picture that was there gives way to the next one (scene.js puts it over it, and takes it away) */

@@ -7,7 +7,7 @@ import path from "node:path";
 import { commandHooks, createLinkGuard, createWaiting, LINK_NOTICE, loadedWords, MOVE_WORDS, moves, openedByRules, openedFolders, PAIR_WORDS, plain, sessionHooks, touched, TREE_WORDS, UNSEARCHED_WORDS, WAIT_WORDS } from "../src/adapter/private-links.js";
 import { brings, leaves, reads, settled } from "../src/adapter/command-text.js";
 import { loadedInTree, search } from "../src/adapter/private-links-search.js";
-import { BYPASS_WORDS, COMMANDS, HOME_WORDS, privatePlaces } from "../src/adapter/private-rules.js";
+import { BYPASS_WORDS, COMMANDS, HOME_WORDS, privatePlaces, SENDS } from "../src/adapter/private-rules.js";
 import { createAdapter } from "../src/adapter/claude.js";
 import { sleep, tempRoot, waitFor } from "./helpers.js";
 
@@ -499,7 +499,7 @@ test("what is pinned: where the memory is, as the person says or nowhere, and no
   assert.deepEqual((await open(bypass, { mode: "default" })).said, []);
   const wide = await open({ autoMemoryDirectory: "~/.." });
   assert.equal(wide.settings.autoMemoryDirectory, "~/..");
-  assert.deepEqual([wide.said, wide.settings.permissions.ask], [[HOME_WORDS], COMMANDS], "a memory that has the private files in it opens these to commands");
+  assert.deepEqual([wide.said, wide.settings.permissions.ask], [[HOME_WORDS], [...SENDS, ...COMMANDS]], "a memory that has the private files in it opens these to commands");
 });
 
 test("a look that fails ends the session, since Claude Code would go on without it", async () => {

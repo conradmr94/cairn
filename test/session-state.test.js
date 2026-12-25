@@ -574,3 +574,57 @@ test("thinking and a stop are kept when a recorded session is reduced", {
   assert.equal(state.items.at(-1), stops[0]);
   assert.equal(state.turnOk, false);
 });
+
+// ---- claude.ai ------------------------------------------------------------------------------------------
+
+test("claude.ai: how it stands follows the events, and off is null", () => {
+  let s = initialState({});
+  assert.equal(s.claudeAi, null);
+  const see = (fields) => (s = reduce(s, { kind: "claude_ai", ...fields })).claudeAi;
+  const url = "https://claude.ai/code/session_madeup";
+  assert.deepEqual(see({ stands: "connecting" }), { stands: "connecting", url: null, why: null });
+  assert.deepEqual(see({ stands: "connected", url }), { stands: "connected", url, why: null });
+  assert.deepEqual(see({ stands: "reconnecting" }), { stands: "reconnecting", url, why: null }, "the link was said once");
+  assert.deepEqual(see({ stands: "lost", why: "Because." }), { stands: "lost", url, why: "Because." });
+  assert.deepEqual(see({ stands: "somewhere" }), { stands: "lost", url, why: "Because." }, "what it does not know changes nothing");
+  assert.deepEqual(see({ stands: "connecting" }), { stands: "connecting", url: null, why: null }, "a new connection has a new link");
+  assert.equal(see({ stands: "off", why: "No answer." }), null);
+  assert.equal(s.claudeAiRefused, "No answer.", "why it came to nothing");
+  see({ stands: "connecting" });
+  assert.ok(!("claudeAiRefused" in s), "until the next try");
+  see({ stands: "off" });
+  assert.ok(!("claudeAiRefused" in s));
+  assert.equal(s.items.length, 0);
+});
+
+test("claude.ai: who sent a prompt is kept, and it takes no message out of the queue here", () => {
+  let s = reduce(initialState({}), { kind: "queued", text: "same", queueId: "q1" });
+  s = reduce(s, { kind: "prompt", text: "same", sentFrom: "claude.ai" });
+  assert.deepEqual(s.queue, ["same"]);
+  s = reduce(s, { kind: "prompt", text: "same", queueId: "q1" });
+  s = reduce(s, { kind: "prompt", text: "same", queueId: null, sentFrom: "somewhere" });
+  assert.deepEqual(s.queue, []);
+  assert.deepEqual(s.items.map((i) => [i.sentFrom, i.source]), [["claude.ai", undefined], [undefined, undefined], [undefined, undefined]]);
+});
+
+test("claude.ai: a request that went away claims nothing until the result says what was answered", () => {
+  const asked = [
+    { kind: "tool", callId: "c1", name: "Write", input: {} },
+    { kind: "request", requestId: "r1", callId: "c1", type: "tool", tool: "Write", input: {} },
+    { kind: "request_closed", requestId: "r1", allowed: null },
+  ].reduce(reduce, initialState({}));
+  assert.deepEqual(asked.requests, []);
+  assert.equal("denied" in asked.items[0], false);
+  const after = (fields) => {
+    const { ok, denied, answeredAt } = reduce(asked, { kind: "tool_result", callId: "c1", result: "x", ...fields }).items[0];
+    return [ok, denied, answeredAt];
+  };
+  assert.deepEqual(after({ ok: false, answeredAt: "claude.ai", allowed: false }), [false, true, "claude.ai"]);
+  assert.deepEqual(after({ ok: false, answeredAt: "claude.ai", allowed: true }), [false, undefined, "claude.ai"], "allowed, and it failed");
+  assert.deepEqual(after({ ok: true, answeredAt: "claude.ai", allowed: true }), [true, undefined, "claude.ai"]);
+  assert.deepEqual(after({ ok: false }), [false, undefined, undefined], "it was not answered");
+  const no = reduce(reduce(asked, { kind: "request", requestId: "r2", callId: "c1", type: "tool", tool: "Write", input: {} }), { kind: "request_closed", requestId: "r2", allowed: false });
+  assert.equal(no.items[0].denied, true);
+  const both = reduce(no, { kind: "tool_result", callId: "c1", result: "x", ok: true, answeredAt: "claude.ai", allowed: true }).items[0];
+  assert.deepEqual([both.ok, "denied" in both, both.answeredAt], [true, false, "claude.ai"], "a no from here that came second is not what was done");
+});

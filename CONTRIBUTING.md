@@ -27,7 +27,7 @@ npm run ci
 This runs every test, then packs Undivided, installs it into an empty folder and starts it there. It all happens on your computer. Nothing runs on GitHub, so please run it before you send a change, and say in the pull request that it passed and on which system.
 
 - `npm test -- test/kit.test.js` runs one file.
-- `test/layout.test.js` looks at the page in a real browser. It needs [Playwright](https://playwright.dev) with its Chromium on your computer, and is passed over without it. If you change a stylesheet, please have it run.
+- `test/layout.test.js` and `test/layout-overlap.test.js` look at the page in a real browser. They need [Playwright](https://playwright.dev) with its Chromium on your computer, and are passed over without it. If you change a stylesheet, please have them run.
 - A change in behaviour comes with a test that fails without it.
 - Do not weaken or skip a test to make it pass. If the rule itself has changed, rewrite the test to prove the new one, and say so.
 - Tests use made-up keys and servers on 127.0.0.1. They never use a real login or send a real prompt. Yours should not either.
@@ -59,7 +59,7 @@ These are not up for change in a pull request. They are what the project is.
 5. **Text has a contrast of at least 7:1** against whatever is behind it.
 6. **Everything works from the keyboard.**
 7. **Nothing loops.** Light may change over minutes. With reduced motion, nothing moves.
-8. **No network calls of its own.** No telemetry, no fonts or scripts from elsewhere, no update check.
+8. **No network calls of its own.** No telemetry, no fonts or scripts from elsewhere, no update check. Nothing connects a session to claude.ai except a person's confirmed press.
 9. **No new runtime dependencies, and no build step.** What is served is what is in the repository.
 10. **The content policy stays strict,** and the page is made with `createElement` and `textContent`, never from strings of markup.
 11. **What a person writes for themselves is theirs.** It stays on their computer and is never sent to the agent.

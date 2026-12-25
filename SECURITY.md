@@ -56,6 +56,15 @@ Undivided is a web server on your own computer whose page can start an agent, an
 - A command that you allowed for good, and that can bring in or move links, such as `git checkout` or `mv`, is asked about again where it could make such a link and a command read through it.
 - No session runs while a Markdown file in a `.claude` folder is a link to those files. Claude Code would load a skill, a command or an output style from there and send it to the model. This goes for the `.claude` folder of the project, for one in any folder of the project, for those of the folders the project is in, and for the first working tree when the project is a second one. It also goes for those near a file that a message, a tool or a command's text names. A session that is open is ended when such a link appears.
 
+### A session on claude.ai (beta)
+
+- No session is connected to claude.ai except by a person's press, on a page that says what will be stored and what can then be done there. That page is shown each time. No setting, start, resume, fork or answer connects one, and what was lost is not connected again by itself.
+- It cannot be switched on while Undivided is open to the network. Switching it off always works.
+- A saved key that is in the conversation, or in what Claude Code kept of the project's other conversations, is named before you connect. Only the name is sent to the page.
+- An answer given on claude.ai counts like one given here: a folder that it let Claude into is looked through for links to the private files too.
+- Claude's tool that sends a file to claude.ai is asked about every time, also when your settings allow it.
+- `/clear` typed in Undivided disconnects first. If that cannot be confirmed, nothing is cleared.
+
 ### Answering by accident
 
 A request is answered only by a person, on purpose. No timer answers one, typing does not, and a request that has just appeared takes no answer for a moment. A way to make the page say yes that the person did not mean is a security problem, and we want to know of it.
@@ -80,6 +89,7 @@ These are known, and mostly the same as using Claude Code in a terminal:
   - A `.claude` folder further down when the session has your key files inside its folder, as one in your home folder has. There Undivided looks near the files that a message or a tool names, and in the folders above them, and not in every folder.
 - **A very large project.** When it cannot be looked through for links in four seconds, or has more than about 300,000 folders and links, commands are asked about. Those that are known to follow no link, such as `ls` and `git status`, go on as before. With `.claude` folders that are too large to look through, no session runs. When the folders of a project cannot all be looked through for `.claude` folders in 25 seconds, the session goes on and says so. In a project of more than about 300,000 folders, a new `.claude` folder can go unseen for a minute, unless a message or a tool names a file near it.
 - **A key in another form.** One that is broken up by other characters, or encoded, may still show. Claude Code's own transcripts are not cleaned.
+- **A session you connected to claude.ai.** Anthropic stores a copy of the conversation, with everything commands printed and files that were read. Anyone signed in to your Claude account can write to Claude in it, answer its requests, change its mode, and read any file in its folder, `.env` files too. They can also read what Claude Code keeps of the project: your earlier conversations in it, long outputs, and Claude's notes. Undivided cannot see a file being read from there, and cannot take a secret out of what Claude Code uploads. The copy stays until you delete it on claude.ai. The [guide](docs/guide.md#continue-on-claudeai-beta) has the rest.
 - **Settings managed by an administrator.** They stand above everything Undivided sets.
 - **What Claude Code, a gateway or a cloud does** with what a session sends them.
 - **The key file is not encrypted**, and is not in the system's keychain.

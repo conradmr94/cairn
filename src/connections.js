@@ -46,6 +46,7 @@
 //   store.variables()     -> the environment variables that hold keys (for the terminal panel and the agent to go without)
 //   store.redact(value)   -> the same text or object with every saved key taken out, also one removed since this process first saw it
 //   store.keyStream()     -> createKeyStream() for them: the same for a text that arrives in pieces
+//   store.keyFinder()     -> createKeyFinder() for them: which of them are in a text, by the names they were saved under
 //   store.file            -> the path of the file
 //   connectCommand(argv)  -> the exit code of `undivided connect`
 import fs from "node:fs";
@@ -494,6 +495,27 @@ export function createKeyStream(keys) {
   };
 }
 
+/**
+ * Says which keys are in a text that comes in pieces, by name and never by value. `named()` is a map of the keys to their names. It looks for
+ * whole keys, in every way redact() knows them.
+ *   push(piece)      found() -> the names, each once      wants: whether there is any key to look for
+ */
+export function createKeyFinder(named) {
+  const wanted = [...named()].map(([key, name]) => ({ name, forms: spellings([key]) }));
+  const longest = Math.max(1, ...wanted.flatMap((w) => w.forms.map((f) => f.length)));
+  const names = new Set();
+  let end = ""; // of the text so far: a key may have begun in it
+  return {
+    push(piece) {
+      const text = end + piece;
+      for (const w of wanted) if (!names.has(w.name) && w.forms.some((f) => text.includes(f))) names.add(w.name);
+      end = text.slice(Math.max(0, text.length - longest + 1));
+    },
+    found: () => [...names],
+    wants: wanted.length > 0,
+  };
+}
+
 export const connectionsPath = () => path.join(os.homedir(), ".undivided", "connections.json");
 
 /** One saved entry as this version can use it, or null. */
@@ -509,7 +531,7 @@ function savedEntry(e) {
   }
 }
 
-const keysOf = new WeakMap(); // a store -> its keys, for a store that covers it too: never a property anyone could send
+const keysOf = new WeakMap(); // a store -> its keys and their names, for a store that covers it too: never a property anyone could send
 
 export function createConnections({ file = connectionsPath(), env = process.env, others = [] } = {}) {
   const UNREADABLE = `The saved connections in ${file} could not be read. Mend the file, or remove it and add them again.`;
@@ -619,24 +641,25 @@ export function createConnections({ file = connectionsPath(), env = process.env,
     if (problem) throw new ConnectionRefused(`${c.name}: ${problem[0].toLowerCase()}${problem.slice(1)}`, "variable");
     if (c.kind === "login" || c.kind === "cloud") return c;
     const key = c.keyFrom ? checkKey(env[c.keyFrom]) : c.key;
-    seen.add(key);
+    seen.set(key, c.name);
     return { ...c, key };
   }
 
-  // Every key this process has seen in the file, and those of the other stores. The file is read again only when it is not the one looked at last.
-  const seen = new Set();
+  // Every key this process has seen in the file, with the name it was saved under, and those of the other stores. The file is read again only when it is not the one looked at last.
+  const seen = new Map();
   let looked = null;
-  function keys() {
+  function named() {
     try {
       const st = fs.statSync(file);
       const now = `${st.ino} ${st.size} ${st.mtimeMs}`;
       if (now !== looked) {
-        for (const c of read().saved) seen.add(c.key ?? env[c.keyFrom]);
+        for (const c of read().saved) seen.set(c.key ?? env[c.keyFrom], c.name);
         looked = now;
       }
     } catch { /* not there, or not readable now: what was seen stays */ }
-    return [...seen, ...others.flatMap((o) => keysOf.get(o)?.() ?? [])];
+    return new Map([...others.flatMap((o) => [...(keysOf.get(o)?.() ?? [])]), ...seen]);
   }
+  const keys = () => [...named().keys()];
 
   const quiet = () => {
     try {
@@ -687,9 +710,10 @@ export function createConnections({ file = connectionsPath(), env = process.env,
     },
     variables: () => [...new Set([...quiet().map((c) => c.keyFrom).filter(Boolean), ...others.flatMap((o) => o.variables())])],
     redact: (value) => redact(value, keys()),
+    keyFinder: () => createKeyFinder(named),
     keyStream: (more = []) => createKeyStream(() => [...keys(), ...more]),
   };
-  keysOf.set(store, keys);
+  keysOf.set(store, named);
   return store;
 }
 

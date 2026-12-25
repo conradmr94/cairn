@@ -18,6 +18,7 @@
 //   elsewhere.js     another session needs an answer                                     (elsewhere.css)
 //   wait.js, read.js the quiet view, and something to read in it                         (read.css)
 //   bell.js          a sound when a session needs you and you are not looking
+//   connect.js       going on with this session on claude.ai: the word for it, and the page before it
 //   again.js         after ten minutes away
 //   leave.js         the way out and back in
 //   day.js           the end of the day                                                  (day.css)
@@ -50,6 +51,7 @@ import { createElsewhere } from "./elsewhere.js";
 import { createPanels } from "./panels.js";
 import { createControls } from "./controls.js";
 import { createBox } from "./box.js";
+import { createConnect } from "./connect.js";
 import { createWait, isUnheard } from "./wait.js";
 import { createRead } from "./read.js";
 import { createBell } from "./bell.js";
@@ -76,7 +78,7 @@ import { keepWritten, takeWritten } from "./common.js";
  * @property {() => void} lit a moment opened or closed: the light and the skyline are told at once
  * @property {() => void} lightChanged the look changed, or the column is narrower or wider: the light is drawn again where it now stands
  * And each concern under its own name: lines, moments, settings, arrive, now, conversation, answer, leave, overview, pages, elsewhere, panels, controls,
- * box, wait, read, bell, again, day.
+ * box, connect, wait, read, bell, again, day.
  */
 
 /**
@@ -139,6 +141,7 @@ export function createView(actions, kit, own) {
   const conversation = (page.conversation = createConversation(page));
   const answer = (page.answer = createAnswer(page));
   const controls = (page.controls = createControls(page));
+  const connect = (page.connect = createConnect(page));
   const elsewhere = (page.elsewhere = createElsewhere(page));
   const panels = (page.panels = createPanels(page));
   const wait = (page.wait = createWait(page));
@@ -259,6 +262,7 @@ export function createView(actions, kit, own) {
       answer.render();
       now.render();
       controls.render();
+      connect.render();
       panels.sync();
       leave.render();
     } else if (changed) controls.close(false);

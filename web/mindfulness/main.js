@@ -89,6 +89,7 @@ const actions = {
     if (r.ok && r.moved) follow(r.id);
     return r;
   },
+  claudeAi: store.claudeAi,
   dismissError: () => store.meta.clearError(),
   dismissNotice: () => store.meta.clearNotice(),
   readSessions: () => store.meta.refreshSessions({ quiet: true }),

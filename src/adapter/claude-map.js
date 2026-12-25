@@ -62,7 +62,14 @@
 // first user message is not turned into a `prompt` event; `spawn.prompt` carries it. The Agent
 // tool call itself is also a `tool` step, so its result has something to attach to.
 //
-// Dropped on purpose (known noise): system status without a mode change, hook_*, thinking_tokens,
+// While the session is connected to claude.ai (claude-ai.js):
+//   claude_ai {stands, why?}             how the connection stands, as Claude Code says: "connected", "reconnecting" or "lost". The adapter puts
+//                                        the link to it, and says "connecting" and "off" itself
+//   session {setFrom: "claude.ai"}       when a mode, a model or an effort was set there, also when `status` has told of the mode already
+// Two things of a message are the adapter's to read, which takes them off again: `origin` on a `prompt` ("human" or "peer": it was not said here)
+// and `decision` on a `tool_result` ({allowed, by}: what the request for the call was answered with).
+//
+// Dropped on purpose (known noise): command_lifecycle, system status without a mode change, hook_*, thinking_tokens,
 // commands_changed, task_progress, task_summary and post_turn_summary (Claude Code
 // 2.1.337 sends one per step and one per turn; the steps themselves already show), rate_limit_event while it says "allowed", the SDK's echo of a slash
 // command (`<local-command-stdout>`), and "[Request interrupted by user]". Everything else the
@@ -72,11 +79,19 @@
 // The structured data a local command's row carries (`context_usage`, `usage_report`) is left alone here: the adapter asks the SDK for the numbers.
 import { basename, clip, commandWord } from "../events.js";
 import { base64Bytes } from "./images.js";
+import { bridgeEvent } from "./claude-ai.js";
 import { commandPrompt } from "./commands.js";
 
 const QUIET_SYSTEM = new Set(["hook_started", "hook_progress", "hook_response", "thinking_tokens", "commands_changed", "task_progress", "task_summary", "post_turn_summary"]);
 /** The id of a prompt a fork or a rewind names: the row's own uuid, which is also its id in the transcript. */
 const promptIdOf = (m) => (typeof m.uuid === "string" && m.uuid ? { promptId: m.uuid } : {});
+/** Who said a message that was not said here: a person on claude.ai, or another session. */
+const originOf = (m) => (m.origin?.kind === "human" || m.origin?.kind === "peer" ? { origin: m.origin.kind } : {});
+/** What a request for permission was answered with, by whomever. Nothing when the call was not asked about, or the turn was stopped first. */
+function decisionOf(m, callId) {
+  const said = (Array.isArray(m.tool_result_meta) ? m.tool_result_meta : []).find((x) => x?.id === callId)?.permission_decision;
+  return said?.decision === "accept" || said?.decision === "reject" ? { decision: { allowed: said.decision === "accept", by: said.source ?? null } } : {};
+}
 const INTERRUPTED = /^\s*\[Request interrupted by user/;
 const SUMMARY_PREFIX = "This session is being continued from a previous conversation";
 /** Claude Code's notice that a background task ended, as a whole: only this exact envelope is the harness's, not text that mentions the tag. */
@@ -189,14 +204,15 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
     return null;
   }
 
-  function sessionEvents(msg) {
+  function sessionEvents(msg, setFrom = null) {
     const now_ = { cwd: state.cwd, mode: state.mode, model: state.model, effort: state.effort, plan: state.plan };
     // A session id Claude Code already named that changes (a /clear began a new one) is announced too.
     const idMoved = announced !== null && state.reported && announced.id !== state.sessionId;
-    if (announced && !idMoved && announced.cwd === now_.cwd && announced.mode === now_.mode && announced.model === now_.model && announced.effort === now_.effort && announced.plan === now_.plan) return [];
+    if (!setFrom && announced && !idMoved && announced.cwd === now_.cwd && announced.mode === now_.mode && announced.model === now_.model && announced.effort === now_.effort && announced.plan === now_.plan) return [];
     const fields = { cwd: now_.cwd, mode: now_.mode, model: now_.model };
     if (now_.effort != null) fields.effort = now_.effort; // only once Undivided has set one
     if (now_.plan != null) fields.plan = now_.plan;
+    if (setFrom) fields.setFrom = setFrom;
     const out = event("session", fields, null, msg);
     announced = { ...now_, id: state.sessionId };
     return [out];
@@ -309,7 +325,7 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
     if (typeof content === "string") {
       if (m.isReplay && agentId === null) {
         if (content.startsWith("<local-command")) return [];
-        return [event("prompt", { text: commandPrompt(content) ?? content, ...promptIdOf(m) }, null, m)];
+        return [event("prompt", { text: commandPrompt(content) ?? content, ...promptIdOf(m), ...originOf(m) }, null, m)];
       }
       return [event("unknown", { raw: m }, null, m)];
     }
@@ -321,7 +337,7 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
       if (b?.type === "tool_result") {
         const ok = b.is_error !== true;
         const result = resultText(b.content);
-        out.push(event("tool_result", { callId: b.tool_use_id ?? null, ok, result }, agentId, m));
+        out.push(event("tool_result", { callId: b.tool_use_id ?? null, ok, result, ...decisionOf(m, b.tool_use_id) }, agentId, m));
         const call = taskCalls.get(b.tool_use_id);
         if (call) {
           taskCalls.delete(b.tool_use_id);
@@ -341,7 +357,7 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
     if (!texts.length && !images.length && !out.length && agentId === null) return [event("unknown", { raw: m }, null, m)];
     if ((texts.length || images.length) && !INTERRUPTED.test(text)) {
       if (m.isReplay && agentId === null) {
-        if (!text.startsWith("<local-command")) out.push(event("prompt", { text: commandPrompt(text) ?? text, ...(images.length ? { images } : {}), ...promptIdOf(m) }, null, m));
+        if (!text.startsWith("<local-command")) out.push(event("prompt", { text: commandPrompt(text) ?? text, ...(images.length ? { images } : {}), ...promptIdOf(m), ...originOf(m) }, null, m));
       } else if (agentId === null) {
         out.push(event("unknown", { raw: m }, null, m));
       } // else: a subagent's own task text, carried by `spawn.prompt`
@@ -391,6 +407,18 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
           return sessionEvents(m);
         }
         return [];
+      case "bridge_state": {
+        const said = bridgeEvent(m);
+        return said ? [event("claude_ai", { stands: said.stands, ...(said.why ? { why: said.why } : {}) }, null, m)] : [];
+      }
+      case "session_metadata": {
+        // Claude Code says this only of what was set on claude.ai. (It follows the `status` that tells of a mode, whoever set it.)
+        const { permission_mode: mode, model, effort_level: effort } = m.metadata ?? {};
+        if (typeof mode === "string" && mode) state.mode = mode;
+        if (isRealModel(model)) state.model = model;
+        if (typeof effort === "string" && effort) state.effort = effort;
+        return mode || model || effort ? sessionEvents(m, "claude.ai") : [];
+      }
       case "task_started": {
         const id = m.task_id;
         if (typeof id !== "string") return [event("unknown", { raw: m }, null, m)];
@@ -496,6 +524,7 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
           case "system": return mapSystem(m);
           case "rate_limit_event": return mapLimit(m);
           case "conversation_reset": return mapReset(m);
+          case "command_lifecycle": return [];
           default: return [event("unknown", { raw: m }, null, m)];
         }
       } catch {

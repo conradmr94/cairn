@@ -10,7 +10,7 @@
 // read.js, again.js, leave.js, day.js. This draws them and hands back what was pressed or written. Its look is style.css's (the three
 // places) and moments.css's.
 //
-//   show({ kind, say, mine?, lead?, lines?, body?, write?, press?, under?, buttons?, enter?, escape?, key?, land?, focus? })
+//   show({ kind, say, mine?, lead?, lines?, body?, write?, press?, long?, whole?, shut?, tell?, under?, buttons?, enter?, escape?, key?, land?, focus? })
 //     kind       its name, on the page as body[data-moment]
 //     say        the sentence. `mine`: it is a line you wrote
 //     lead       one line under it
@@ -18,6 +18,10 @@
 //     body       more nodes, after the lines
 //     write      { label, placeholder, value, changed? }: the box on the sill. `changed(text)` with every change of it
 //     press      the word on the sill: beside the box, or alone
+//     long       "There is more below" is said while some of it is out of sight
+//     whole      that too, and the press takes nothing before the last of what stands over it has been in sight, and nothing in its first half second
+//     shut       the press takes nothing
+//     tell       a screen reader is told when the line under the sentence changes
 //     under      words, or [words and nodes]
 //     buttons    [{ text, title, key?, node?, run(text) }], or a node of your own
 //     enter(text), escape(text)   what Enter on the sill (or its word) and Esc do
@@ -31,6 +35,8 @@
 //   foot                while you only wait: how far down the words over the horizon go (the light is free under them, scene.js); else null
 import { el } from "../kit/dom.js";
 import { setTextIfChanged } from "../kit/composer.js";
+import { createAnswerGuard } from "../kit/guard.js";
+import { createBelow } from "./below.js";
 import { LINE_MAX } from "./lines.js";
 import { plainKey, saySentence } from "./common.js";
 
@@ -40,7 +46,7 @@ export function createMoments(page) {
   const node = document.getElementById("moment");
   const say = el("h1", { id: "moment-say", class: "say", tabIndex: -1, dir: "auto" });
   const lead = el("p", { id: "moment-lead", class: "lead", dir: "auto" });
-  const lines = el("div", { class: "lines" });
+  const lines = el("div", { id: "moment-lines", class: "lines" });
   const body = el("div", { class: "moment-body" });
   const above = el("div", { class: "above" }, say, lead, lines, body);
   const label = el("label", { class: "sr" });
@@ -53,6 +59,26 @@ export function createMoments(page) {
   const underDo = el("div", { class: "under-do" });
   node.append(above, sill, el("div", { class: "under" }, underSay, underDo));
 
+  // What has to be read before the press takes anything: there is more below, on the line, until the end of it was in sight.
+  const guard = createAnswerGuard();
+  const below = createBelow(above, () => say.focus({ preventScroll: true })); // the end stays in sight, and the press is one Tab away
+  let nth = 0;
+  let read = false;
+  let arming = null;
+  const bottom = (n) => n.getBoundingClientRect?.().bottom ?? 0;
+  function open() {
+    if (!shown?.whole) return;
+    if (!read) {
+      below.check();
+      const last = Math.max(...[...above.children].filter((n) => !n.hidden && n.textContent).map(bottom));
+      read = below.node.hidden && last <= bottom(node) + 2; // in the lowest window the whole page scrolls, not only the words
+    }
+    press.disabled = !(read && guard.ready(nth));
+  }
+  above.addEventListener("scroll", open);
+  node.addEventListener("scroll", open);
+  globalThis.addEventListener?.("resize", open);
+
   let shown = null;
   const lit = () => queueMicrotask(() => page.lit()); // after the render this may be part of
   // On a phone a box that has the cursor brings up the keyboard, over half of the page. There you begin with the words, and touch the line to write.
@@ -61,7 +87,10 @@ export function createMoments(page) {
     e.preventDefault();
     shown?.enter?.(write.value);
   });
-  press.addEventListener("click", () => shown?.enter?.(shown.write ? write.value : ""));
+  press.addEventListener("click", () => {
+    if (shown?.shut || (shown?.whole && !(read && guard.take(nth)))) return;
+    shown?.enter?.(shown.write ? write.value : "");
+  });
   write.addEventListener("input", () => shown?.write?.changed?.(write.value));
 
   function fill(box, list) {
@@ -110,13 +139,30 @@ export function createMoments(page) {
         write.value = m.write.value ?? "";
       }
       press.textContent = m.press ?? "";
+      press.disabled = Boolean(m.shut || m.whole);
+      if (m.whole) press.setAttribute("aria-describedby", "moment-lines"); // what has to be read is said with it, to one who goes straight to it
+      else press.removeAttribute("aria-describedby");
+      below.node.remove();
+      clearTimeout(arming);
+      guard.show(m.whole ? ++nth : null);
+      read = false;
+      if (m.tell) lead.setAttribute("role", "status");
+      else lead.removeAttribute("role");
       if (typeof m.under === "object") fill(underSay, m.under ?? []);
       fill(underDo, (m.buttons ?? []).filter(Boolean).map(button));
       node.hidden = false;
       above.scrollTop = 0;
       page.reach();
       const at = m.focus ?? (m.write ? write : m.press ? press : say);
-      (touch() && at.tagName === "INPUT" ? say : at).focus();
+      (touch() && at.tagName === "INPUT" ? say : at).focus({ preventScroll: above.contains(at) }); // the sentence stays in sight: it is what is new
+      if (m.long || m.whole) {
+        sill.append(below.node);
+        below.check();
+      }
+      if (m.whole) {
+        open();
+        arming = setTimeout(open, guard.armMs + 10);
+      }
       lit();
     },
     update(words) {
@@ -125,6 +171,8 @@ export function createMoments(page) {
     close(back = true) {
       if (!shown) return;
       shown = null;
+      below.node.remove();
+      clearTimeout(arming);
       node.hidden = true;
       delete node.dataset.kind;
       delete document.body.dataset.moment;

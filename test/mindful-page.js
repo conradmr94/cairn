@@ -102,7 +102,8 @@ export async function mindful(t, { search = "", sessions = [], past = [], states
           return json(400, { error: e.message, reason: e.code });
         }
       }
-      return json(200, answers.post?.(u, body) ?? {});
+      const said = (await answers.post?.(u, body)) ?? {}; // { status, body } for a refusal
+      return Number.isInteger(said.status) ? json(said.status, said.body) : json(200, said);
     }
     if (connections && u === "/api/connections") return json(200, { ...connections.list(), canChange });
     const capsOf = /^\/api\/capabilities\?connection=(.*)$/.exec(u);
@@ -122,6 +123,7 @@ export async function mindful(t, { search = "", sessions = [], past = [], states
       commandAsks.push(cwd);
       return json(200, { commands: await answers.commands(cwd) });
     }
+    if (/^\/api\/sessions\/[^/]+\/claude-ai$/.test(u) && answers.claudeAi) return json(200, await answers.claudeAi(u)); // whether it can be connected
     if (/^\/api\/sessions\/[^/]+\/commands$/.test(u)) return json(200, { commands: caps.commands });
     return json(404, { error: "not here" });
   };

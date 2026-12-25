@@ -57,6 +57,7 @@ const DOING = {
   WebFetch: () => "It is reading a page on the web.",
   WebSearch: () => "It is searching the web.",
   Agent: (x) => (x ? `It has asked a subagent: ${quoted(one(x), 50)}.` : "It is waiting for a subagent."),
+  SendUserFile: () => "It is sending a file to claude.ai.",
   Task: (x) => (x ? `It has asked a subagent: ${quoted(one(x), 50)}.` : "It is waiting for a subagent."),
   TodoWrite: () => "It is keeping its list of tasks.",
   TaskCreate: () => "It is keeping its list of tasks.",
@@ -78,7 +79,7 @@ export const stepWords = (tool, about = "") => (DOING[tool] ?? (() => `It is usi
 const LINE = { Read: ["Read", "Reading"], Edit: ["Changed", "Changing"], MultiEdit: ["Changed", "Changing"], NotebookEdit: ["Changed", "Changing"], Write: ["Wrote", "Writing"], Bash: ["Ran", "Running"], Grep: ["Searched for", "Searching for"], Glob: ["Looked for", "Looking for"], WebFetch: ["Read", "Reading"], WebSearch: ["Searched the web for", "Searching the web for"], Agent: ["Asked a subagent:", "Asking a subagent:"], Task: ["Asked a subagent:", "Asking a subagent:"] };
 /**
  * One step in words, from its label ("Bash npm test"): what it did, or is doing. One that failed did not do it: it is said as what it was doing.
- * `how`: "unfinished", its turn was over before it was; "denied", you said no to it.
+ * `how`: "unfinished", its turn was over before it was; "denied", you said no to it, here or on claude.ai.
  */
 export function stepLine(item, how = null) {
   const [word, ...rest] = one(item.label).split(" ");
@@ -86,7 +87,7 @@ export function stepLine(item, how = null) {
   const say = Object.hasOwn(LINE, word) && about ? LINE[word] : null;
   const words = /^mcp__/.test(word) ? (about ? `${toolName(word)}: ${about}` : toolName(word)) : say ? `${say[item.ok === true ? 0 : 1]} ${about}` : one(item.label);
   const inside = say ? words[0].toLowerCase() + words.slice(1) : words;
-  if (how === "denied") return `You said no: ${inside}`;
+  if (how === "denied") return `${item.answeredAt === "claude.ai" ? "Refused on claude.ai" : "You said no"}: ${inside}`;
   if (how === "unfinished") return say ? `Was ${inside}, not finished` : `${words}, not finished`;
   return words;
 }
@@ -171,6 +172,7 @@ export function wantsWords(waitingFor) {
   if (tool === "Bash") return "wants to run a command";
   if (tool === "WebFetch") return "wants to read a page on the web";
   if (tool === "WebSearch") return "wants to search the web";
+  if (tool === "SendUserFile") return "wants to send a file to claude.ai";
   if (/^a plan to approve/i.test(s)) return "has a plan for you to read";
   if (/\?$/.test(s)) return "has a question for you";
   return /^mcp__/.test(tool) ? `wants to use ${toolName(tool)}` : "is waiting for your answer";
@@ -277,6 +279,15 @@ function asked(request, cwd) {
     return {
       kind: "other", head: page ? "The agent wants to read a page on the web." : "The agent wants to search the web.", place: null, note: "Nothing has been sent yet.",
       rows: null, command: null, says: said, rest: x ? without(x, "description") : rest, yes: page ? "The address is opened, and it reads what comes back." : "The search is made, and it reads what comes back.", no: `Nothing is sent. ${TOLD}`,
+    };
+  }
+  // Claude Code has this tool only while the session is on claude.ai, and always asks here first (src/adapter/private-rules.js).
+  if (request?.tool === "SendUserFile" && Array.isArray(x?.files) && x.files.length && x.files.every((f) => typeof f === "string")) {
+    const one = x.files.length === 1;
+    return {
+      kind: "other", head: `The agent wants to send ${one ? file(x.files[0]) : `${x.files.length} files`} to claude.ai.`, place: one ? placeWords(x.files[0], cwd) : null, note: "Nothing has been sent yet.",
+      rows: null, command: null, says: said, rest: one ? without(x, "files", "description") : without(x, "description"),
+      yes: `${one ? "A copy of it is" : "Copies of them are"} stored on claude.ai, and it goes on.`, no: `Nothing is sent. ${TOLD}`,
     };
   }
   return {

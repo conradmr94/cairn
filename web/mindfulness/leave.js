@@ -42,7 +42,8 @@ export function createLeave(page) {
     const asked = askedFor(state);
     if (meta.reading) return { lead: watchView(state, meta) ? "Another program runs this session, and goes on with it." : "This is a past session. Nothing is running in it.", lines: asked ? [{ label: "You had asked", text: asked }] : [] };
     if (isUnheard(meta)) return { lead: "Undivided is not answering, so where it stands is not known.", lines: asked ? [{ label: "You asked", text: asked }] : [] };
-    return { lead: stands === "working" ? doingWords(state).replace(/^It /, "The agent ").replace(/\.$/, ", and goes on without you.") : `${s.say} ${s.still}`, lines: asked ? [{ label: "You asked", text: asked }] : [] };
+    const there = state.claudeAi?.stands === "connected" ? " It is on claude.ai, and you can go on there." : "";
+    return { lead: `${stands === "working" ? doingWords(state).replace(/^It /, "The agent ").replace(/\.$/, ", and goes on without you.") : `${s.say} ${s.still}`}${there}`, lines: asked ? [{ label: "You asked", text: asked }] : [] };
   }
 
   function open() {

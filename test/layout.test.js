@@ -1,130 +1,13 @@
 // The page laid out by a real browser: what no stand-in for one can say. In a window made four times as large, in the largest words, in the system's own
-// colours: nothing lies over anything else, and the way on is in sight. Only where Playwright and its Chromium are on this computer already
-// (they are no dependency of Undivided's); elsewhere it is passed over, and says so. The agent is the made-up one of --demo.
+// colours: the way on is in sight, and what belongs together stands together. That nothing lies over anything else is layout-overlap.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
-import { createRequire } from "node:module";
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { sleep, tempRoot, waitFor } from "./helpers.js";
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-/** Playwright, from this project's folder or from beside npm's own global packages. */
-function playwright() {
-  const places = [import.meta.url, path.join(process.execPath, "../../lib/node_modules/x.js"), ...(process.env.NODE_PATH ?? "").split(path.delimiter).filter(Boolean).map((p) => path.join(p, "x.js"))];
-  for (const from of places) {
-    try {
-      return createRequire(from)("playwright");
-    } catch {}
-  }
-  return null;
-}
-const pw = playwright();
-const browser = await pw?.chromium.launch().catch(() => null);
-const skip = browser ? false : "no Playwright with Chromium here";
-
-/** Every two controls in sight that lie over one another, by name. What is covered by something solid, or faded out under the head, is not in sight. */
-function overlaps() {
-  const inSight = (n) => {
-    const s = getComputedStyle(n);
-    const r = n.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2 || s.visibility === "hidden" || n.closest("[hidden], .sr")) return null;
-    const b = { l: r.left, t: r.top, r: r.right, b: r.bottom };
-    for (let p = n.parentElement; p; p = p.parentElement) {
-      const c = getComputedStyle(p);
-      if (c.overflowY === "visible") continue;
-      const q = p.getBoundingClientRect();
-      const fade = p.id === "log" && c.maskImage !== "none" ? document.querySelector(".head").getBoundingClientRect().bottom : 0;
-      Object.assign(b, { l: Math.max(b.l, q.left), t: Math.max(b.t, q.top, fade), r: Math.min(b.r, q.right), b: Math.min(b.b, q.bottom) });
-    }
-    return b.r - b.l > 2 && b.b - b.t > 2 ? b : null;
-  };
-  const name = (n) => `${n.id ? `#${n.id} ` : ""}${(n.getAttribute("aria-label") || n.textContent || n.placeholder || "").trim().slice(0, 30)}`;
-  const all = [...document.querySelectorAll("button, input, select, textarea, summary")].map((n) => [n, inSight(n)]).filter(([, b]) => b);
-  const out = [];
-  all.forEach(([a, x], i) => {
-    for (const [b, y] of all.slice(i + 1)) {
-      const w = Math.min(x.r, y.r) - Math.max(x.l, y.l);
-      const h = Math.min(x.b, y.b) - Math.max(x.t, y.t);
-      if (a.contains(b) || b.contains(a) || w <= 2 || h <= 3) continue;
-      const at = document.elementsFromPoint(Math.max(x.l, y.l) + w / 2, Math.max(x.t, y.t) + h / 2);
-      const [first, last] = [a, b].map((n) => at.findIndex((o) => n === o || n.contains(o))).sort((p, q) => p - q);
-      if (first < 0 || at.slice(first, last).some((o) => o.contains(a) !== o.contains(b) && /^rgb\(/.test(getComputedStyle(o).backgroundColor))) continue;
-      out.push(`${name(a)} and ${name(b)}`);
-    }
-  });
-  if (document.documentElement.scrollWidth > innerWidth) out.push(`the page is ${document.documentElement.scrollWidth} wide`);
-  return out;
-}
+import { sleep } from "./helpers.js";
+import { box, layoutPage, skip } from "./layout-page.js";
 
 test("laid out by a browser", { skip, timeout: 480_000 }, async (t) => {
-  t.after(() => browser.close());
-  const home = tempRoot(t);
-  const child = spawn(process.execPath, [path.join(ROOT, "undivided.js"), "--demo", "--no-open", "--foreground", "--port", "0"], { stdio: ["ignore", "pipe", "ignore"], env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, ANTHROPIC_API_KEY: "made-up" } });
-  const closed = new Promise((r) => child.on("close", r));
-  t.after(() => (child.kill("SIGTERM"), closed));
-  let out = "";
-  child.stdout.setEncoding("utf8").on("data", (d) => (out += d));
-  await waitFor(() => /http:\/\/127\.0\.0\.1:\d+\//.test(out), { timeoutMs: 15000 });
-  const base = /http:\/\/127\.0\.0\.1:\d+\//.exec(out)[0];
-
-  /** A window, in a look. `go` opens a screen by name and waits until it has come. */
-  async function open(t, width, height, { face = null, size = null, ...context } = {}) {
-    const c = await browser.newContext({ viewport: { width, height }, reducedMotion: "reduce", ...context });
-    t.after(() => c.close());
-    const page = await c.newPage();
-    const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(base);
-    const rowOf = async (name) => {
-      for (let i = 0; i < 100; i++) {
-        const row = (await (await page.request.get(`${base}api/sessions`)).json()).find((s) => path.basename(s.cwd) === name);
-        if (row?.phase === "waiting" || (row && name !== "harbor-map")) return row;
-        await sleep(100);
-      }
-      throw new Error(`${name} never came`);
-    };
-    const look = () => page.evaluate(([f, s]) => {
-      if (f) document.documentElement.dataset.face = f;
-      if (s) document.documentElement.dataset.size = s;
-    }, [face, size]);
-    const letter = async (key) => {
-      await page.focus("#log");
-      await page.keyboard.press(key);
-      await sleep(900);
-    };
-    const screens = {
-      overview: () => page.goto(base),
-      day: async () => (await screens.overview(), await page.click("#close-day")),
-      settings: async () => (await screens.overview(), await page.click("#ov-menu")),
-      new: async () => (await screens.overview(), await page.click("#new-session")),
-      request: async () => (await page.goto(`${base}?s=${(await rowOf("harbor-map")).id}`), await page.waitForSelector("#request:not([hidden])")),
-      work: async () => (await page.goto(`${base}?s=${(await rowOf("tide-journal")).id}`), await page.waitForSelector("#items > *")),
-      wait: async () => (await screens.work(), await letter("w")),
-      terminal: async () => (await screens.work(), await letter("x")),
-      more: async () => (await screens.work(), await letter("c")),
-    };
-    const go = async (name) => {
-      await screens[name]();
-      await look();
-      await sleep(500);
-      assert.deepEqual(errors, [], name);
-    };
-    return { page, go, screens: Object.keys(screens) };
-  }
-  const box = (page, sel) => page.evaluate((s) => document.querySelector(s).getBoundingClientRect().toJSON(), sel);
-
-  for (const [what, width, height, look] of [["400%", 320, 256, {}], ["400% of a small window", 360, 225, {}], ["a phone in the largest words", 390, 844, { face: "dyslexia", size: "larger" }], ["200% in the largest words", 1280, 640, { face: "dyslexia", size: "larger" }]]) {
-    await t.test(`${what}: no control lies over another on any screen`, async (st) => {
-      const w = await open(st, width, height, look);
-      for (const name of w.screens) {
-        await w.go(name);
-        assert.deepEqual(await w.page.evaluate(overlaps), [], name);
-      }
-    });
-  }
-
+  const { open } = await layoutPage(t);
   await t.test("400%: a request is one page that scrolls, with the answers after what is asked, and all of it can be reached", async (st) => {
     const { page, go } = await open(st, 320, 256);
     await go("request");
@@ -134,6 +17,38 @@ test("laid out by a browser", { skip, timeout: 480_000 }, async (t) => {
     const allow = await box(page, "#request button.allow");
     assert.ok(allow.top >= 0 && allow.bottom <= 256);
     assert.equal(await page.locator("#here-one").isVisible(), false);
+  });
+
+  await t.test("before a session is connected to claude.ai: the press takes nothing until the end was in sight, and all of it is on one page where there is room", async (st) => {
+    for (const [width, height, look, fits] of [[1280, 800, {}, true], [390, 844, {}, false], [640, 400, { size: "larger" }, false], [320, 256, {}, false]]) {
+      const { page, go } = await open(st, width, height, look);
+      await go("connect");
+      await sleep(400);
+      const what = `${width}x${height}`;
+      const shut = () => page.locator("#moment-press").isDisabled();
+      assert.equal(await shut(), !fits, what);
+      const first = await page.locator("#moment-say").boundingBox();
+      assert.ok(first.y >= 0 && first.y + first.height <= height, `${what}: it opens at its first words, ${JSON.stringify(first)}`);
+      if (!fits) assert.equal(await page.locator("#moment-press").evaluate((n) => getComputedStyle(n).opacity), "1", `${what}: a shut press can be read`);
+      const last = page.locator("#moment .lines > *").last();
+      for (let i = 0; i < 12 && (await shut()); i++) {
+        if (await page.locator("#moment .below").isVisible()) await page.locator("#moment .below").click();
+        else await page.evaluate(() => (document.getElementById("moment").scrollTop += 120)); // the lowest window is one page that scrolls
+        await sleep(60);
+      }
+      assert.equal(await shut(), false, what);
+      const [end, room] = [await last.boundingBox(), await box(page, height < 381 ? "#moment" : "#moment .above")];
+      assert.ok(end.y + end.height <= room.bottom + 2, `${what}: the end is in sight`);
+      assert.equal(await page.evaluate(() => document.activeElement.id), "moment-say", what);
+    }
+  });
+
+  await t.test("a phone: the word for a session on claude.ai is beside More, in one row", async (st) => {
+    const { page, go } = await open(st, 390, 844);
+    await go("work");
+    await page.evaluate(() => ["on-claude-ai", "quiet"].forEach((id) => (document.getElementById(id).hidden = false)));
+    const [more, word, quiet] = [await box(page, "#tray-toggle"), await box(page, "#on-claude-ai"), await box(page, "#quiet")];
+    assert.ok(word.left > more.right && word.right <= 390 && word.top === more.top && quiet.top === more.top && quiet.right <= 390, JSON.stringify([more, word, quiet]));
   });
 
   await t.test("the way back from the quiet view is in the window, whatever the words are set in", async (st) => {

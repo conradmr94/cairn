@@ -19,6 +19,7 @@
 //                                      `turnStartedAt` and `turnEndedAt` are ISO times (null: no turn yet, still running, or not known),
 //                                      `turnMs` how long the turn has run or took, by this computer's clock (another device's may differ), and
 //                                      `turnEnd` how it ended: "ok", "stopped" (by the user), "failed", or null while one runs or before any.
+//                                      `claudeAi`, "connected" or "reconnecting", only when it is on claude.ai.
 //                                      `background` how many background tasks still run: they go on when the turn is over.
 //   service.shutdown()              -> Promise<void>                       closes every session (N13)
 //   service.listPast({ limit?, offset? }?) -> Promise<PastSession[]>   the adapter's past sessions, newest first (all of
@@ -97,6 +98,8 @@
 //                  before anything is done. A place for the fork is held before the restore. Nothing is sent to the session. If the
 //                  restore was made and the fork then failed, RewindPartial says so. Refused like the preview while a background task
 //                  or a subagent runs.
+//     claudeAi     { check(), connect({ keys }), disconnect() }: the session on claude.ai (claude-ai.js). Allowed in the middle of a turn. A new
+//                  session, a resumed one, a fork and a rewound conversation are never connected.
 //     act(name, fn)  runs fn while no turn is running and no other act is: SessionBusy otherwise. While it runs, send() is refused.
 //     commands()   the session's slash commands: the adapter session's own list, else the adapter's capabilities'.
 //     cwd          the folder the session was opened in (fixed; the state's `cwd` may follow Claude Code's report).
@@ -135,6 +138,7 @@ import { checkImages } from "../adapter/images.js";
 import { checkCommand } from "../adapter/commands.js";
 import { ActRefused, BadTitle, MAX_FILES, checkTitle, isOutside, relativeTo } from "../adapter/acts.js";
 import { TooManyWatched, createWatcher } from "./watch.js";
+import { createClaudeAi, isOn } from "./claude-ai.js";
 
 export { TooManyWatched };
 
@@ -351,6 +355,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
     let awaitingTurn = false; // a message was sent and its turn has not ended yet
 
     const fold = (event) => {
+      const before = state;
       try {
         state = reduce(state, event);
       } catch (err) {
@@ -368,9 +373,12 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
           subscribers.delete(sub); // a listener that throws is dropped; it must not stop the session
         }
       }
+      claudeAi.saw(before, event);
     };
 
     const synthetic = (kind, fields) => ({ sessionId: id, agentId: null, parentAgentId: null, ts: new Date().toISOString(), kind, ...fields });
+
+    const claudeAi = createClaudeAi({ session, cwd: info.cwd ?? null, models: async () => (await adapter.capabilities(state.connection ? { connection: state.connection.name } : {}))?.models, state: () => state, say: (kind, fields) => fold(synthetic(kind, fields)) });
 
     /** The event stream is gone: nothing may be left waiting on it. */
     const failStream = (err) => {
@@ -389,6 +397,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
 
     const finish = () => {
       if (!ended) {
+        if (state.claudeAi) fold(synthetic("claude_ai", { stands: "off" })); // a process that has ended is connected to nothing
         ended = true;
         for (const sub of [...subscribers]) {
           try { sub.onEnd?.(); } catch { /* ignore */ }
@@ -494,12 +503,26 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
       async setMode(mode) {
         assertOpen();
         await session.setMode(mode);
+        claudeAi.modeSet();
       },
       async setModel(model, effort) {
         assertOpen();
         await session.setModel(model, effort);
       },
-
+      claudeAi: {
+        async check() {
+          assertOpen();
+          return claudeAi.check();
+        },
+        async connect(options) {
+          assertOpen();
+          return claudeAi.connect(options);
+        },
+        async disconnect() {
+          assertOpen();
+          return claudeAi.disconnect();
+        },
+      },
 
       // ---- session acts ----
 
@@ -879,6 +902,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
         effort: s.state.effort,
         waiting: s.state.requests.length,
         waitingFor: s.ended ? null : waitingWords(s.state),
+        ...(!s.ended && isOn(s.state) ? { claudeAi: s.state.claudeAi.stands } : {}),
         ended: s.ended,
       }));
     },

@@ -16,6 +16,8 @@
  * @property {string} [source]     Only when the user did not type it: "task-notification", Claude Code telling the model that a background task ended;
  *           "agent-message", a report a subagent handed back (`text` is the report alone).
  * @property {string} [from]       With source "agent-message": the id of the subagent that sent it.
+ * @property {"claude.ai" | "session"} [sentFrom]   Only when it was not sent from here, while the session was connected to claude.ai: written there, or by
+ *           another Claude session. They are words like any others: a fork and a rewind take them.
  * @property {string} [promptId]   Only when the adapter gave one: the id of this prompt that a fork or a rewind names
  *           (Claude Code's own id of the message). A prompt that was read mid-turn from the queue has none.
  * @property {string | null} ts
@@ -36,6 +38,8 @@
  * @property {*} input             What the tool was given, as the adapter sent it.
  * @property {*} result            What came back, or null until it does.
  * @property {boolean | null} ok   null while the step runs.
+ * @property {true} [denied]       Only when it was asked about and refused, here or on claude.ai: it did not fail.
+ * @property {"claude.ai"} [answeredAt]   Only when its request was answered there and not here.
  * @property {string | null} ts
  *
  * @typedef {Object} ThinkingItem  A block of the model's thinking that ended with text (an empty one is not kept).
@@ -149,6 +153,10 @@
  * @property {{ name: string, words: string, differs: string | null, perUse: boolean } | null} connection   What the session runs on: the name of
  *           the connection it was started with, what Claude Code reports, in words, a sentence when the two differ, and whether it is billed by use.
  * @property {{ text: string } | null} limits    A rate-limit status that is not the normal one, in plain text; null otherwise.
+ * @property {{ stands: "connecting" | "connected" | "reconnecting" | "lost", url: string | null, why: string | null } | null} claudeAi
+ *           The session's connection to claude.ai, as Claude Code reported it. null: it has none (off). `url` is where it is there. `why` is a
+ *           sentence for a loss that has a reason of its own, else null. Never kept on disk, and never what a past session has.
+ * @property {string} [claudeAiRefused]   Only while it is off: why the last try to connect it came to nothing, for a page that did not ask itself.
  * @property {true} [watching]            Only on a past session Undivided is watching: another program runs it, Undivided only reads it,
  *           and nothing can be sent to it from here.
  * @property {string} [watchNote]         Only with `watching`: that, in a sentence.
@@ -197,6 +205,7 @@ export function initialState(info = {}) {
     account: null,
     connection: null,
     limits: null,
+    claudeAi: null,
   };
 }
 
@@ -290,11 +299,13 @@ function apply(state, e) {
       const source = typeof e.source === "string" && e.source ? e.source : null;
       const promptId = typeof e.promptId === "string" && e.promptId ? e.promptId : null;
       const from = source === "agent-message" && typeof e.from === "string" && e.from ? e.from : null;
-      const shape = (id) => ({ id, type: "prompt", agentId, text, ...(images ? { images } : {}), ...(source ? { source } : {}), ...(from ? { from } : {}), ...(promptId && agentId === null ? { promptId } : {}), ts });
+      const sentFrom = SENT_FROM.has(e.sentFrom) ? e.sentFrom : null;
+      const shape = (id) => ({ id, type: "prompt", agentId, text, ...(images ? { images } : {}), ...(source ? { source } : {}), ...(from ? { from } : {}), ...(sentFrom ? { sentFrom } : {}), ...(promptId && agentId === null ? { promptId } : {}), ts });
       if (agentId !== null) return { ...state, items: append(state.items, shape(nextId(state, "p"))) };
       const closed = closeLive(state);
-      // By id when the adapter gave one (null: this prompt was never queued), else by text.
-      const i = e.queueId === undefined ? state.queue.indexOf(text) : e.queueId === null ? -1 : state.queueIds.indexOf(e.queueId);
+      // By id when the adapter gave one (null: this prompt was never queued), else by text. One that was not sent from here was never queued
+      // here, whatever its words are.
+      const i = sentFrom ? -1 : e.queueId === undefined ? state.queue.indexOf(text) : e.queueId === null ? -1 : state.queueIds.indexOf(e.queueId);
       const { queue, queueIds } = dequeue(state, i);
       // The message was shown when it was sent (`sending`): this is Claude Code saying it has read it. The same row, now with its id.
       const shown = typeof e.sendId === "string" ? closed.items.findLastIndex((i) => i.sending === true && i.sendId === e.sendId) : -1;
@@ -460,9 +471,13 @@ function apply(state, e) {
     case "tool_result": {
       const ok = typeof e.ok === "boolean" ? e.ok : null;
       const at = findStep(state.items, e.callId);
+      // Its request was answered on claude.ai: only now is it known how. One that was allowed there and went wrong did fail.
+      const there = e.answeredAt === "claude.ai" ? { answeredAt: e.answeredAt, ...(e.allowed === false ? { denied: true } : {}) } : {};
       let items;
       if (at >= 0) {
-        items = setAt(state.items, at, { ...state.items[at], result: e.result ?? null, ok });
+        const { denied, ...step } = state.items[at];
+        // A yes from there that Claude Code took before a no from here: it was not refused.
+        items = setAt(state.items, at, { ...(denied && !there.answeredAt ? state.items[at] : step), result: e.result ?? null, ok, ...there });
       } else {
         // A result with no step before it: keep it visible rather than drop it.
         const orphan = {
@@ -474,6 +489,7 @@ function apply(state, e) {
           input: null,
           result: e.result ?? null,
           ok,
+          ...there,
           ts,
         };
         items = append(state.items, orphan);
@@ -507,7 +523,8 @@ function apply(state, e) {
     case "request_closed": {
       const closed = state.requests.find((r) => r.requestId === e.requestId);
       if (!closed) return state;
-      // A step that was refused did not fail: it is marked, so that it can be said as what it is.
+      // A step that was refused did not fail: it is marked, so that it can be said as what it is. `allowed: null` is a request that went away
+      // without an answer from here (answered on claude.ai, or not asked any more): nothing is claimed until its result says it.
       const step = e.allowed === false && closed.callId !== null ? findStep(state.items, closed.callId) : -1;
       const next = { ...state, requests: state.requests.filter((r) => r.requestId !== e.requestId), ...(step >= 0 ? { items: setAt(state.items, step, { ...state.items[step], denied: true }) } : {}) };
       return state.phase === "waiting" ? { ...next, phase: activePhase(next) } : next;
@@ -596,6 +613,17 @@ function apply(state, e) {
       return { ...state, connection: { name: e.name, words: e.words, differs: typeof e.differs === "string" && e.differs ? e.differs : null, perUse: e.perUse === true } };
     }
 
+    case "claude_ai": {
+      const { claudeAiRefused, ...rest } = state;
+      if (e.stands === "off") return state.claudeAi === null ? state : { ...rest, claudeAi: null, ...(typeof e.why === "string" && e.why ? { claudeAiRefused: e.why } : {}) };
+      if (!CLAUDE_AI_STANDS.has(e.stands)) return state;
+      const old = state.claudeAi ?? null;
+      const url = typeof e.url === "string" && e.url ? e.url : e.stands === "connecting" || e.url === null ? null : old?.url ?? null; // it is said once, when it connects
+      const why = typeof e.why === "string" && e.why ? e.why : null;
+      if (old && old.stands === e.stands && old.url === url && old.why === why) return state;
+      return { ...rest, claudeAi: { stands: e.stands, url, why } };
+    }
+
     case "limits":
       return { ...state, limits: typeof e.text === "string" && e.text ? { text: e.text } : null };
 
@@ -635,6 +663,9 @@ function apply(state, e) {
     }
   }
 }
+
+const SENT_FROM = new Set(["claude.ai", "session"]);
+const CLAUDE_AI_STANDS = new Set(["connecting", "connected", "reconnecting", "lost"]);
 
 // ---- derived pieces ---------------------------------------------------------------------------
 

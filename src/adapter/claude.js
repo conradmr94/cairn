@@ -24,9 +24,14 @@
 //   adapter.forkSession(sessionId, { upToMessageId?, title? }) -> Promise<{ sessionId }>   a new session; the original is untouched
 //   Session: events (AsyncIterable<SessionEvent>), sessionId, send(text), interrupt(), close(),
 //            answer(requestId, answer), setMode(mode), setModel(model, effort?), stopTask(taskId),
+//            claudeAi { check(), connect({ title }), disconnect() },
 //            rename(title) -> Promise<string>, rewindFiles(promptId, { dryRun? }) -> Promise<{ canRewind, error?, files, added, removed, skipped }>   (skipped: links a real restore did not follow)
 //     stopTask: asks Claude Code's own query.stopTask to stop one background task (an id the session reported).
 //            The service checks the id first; this does not look for one. It sends no prompt.
+//     claudeAi: this session on claude.ai (claude-ai.js). check() -> { can, why?, keys, unread?, keysBeside?, unreadBeside? } asks Claude Code nothing and
+//            starts nothing: `keys` are the names of the saved keys in the transcript, `unread: true` when it could not be looked through; `keysBeside` and
+//            `unreadBeside` the same for the rest of what Claude Code kept of the project, which claude.ai can read (transcript-keys.js). connect({ title }) -> { url } (null: no
+//            link that can be trusted); throws ActRefused, in words. disconnect() -> { confirmed }; it also stops a connect() that is under way.
 //     answer: { allow: true, answers?, choice?, mode? } | { allow: false, message? }; see answers.js.
 //     It throws AnswerRefused (and the request stays open) when the answer does not fit the request.
 //
@@ -127,6 +132,14 @@
 //   MEMORY.md from there, whatever that is a link to, and lets commands read that folder, and a project's settings could name one.
 // - /compact and /clear go through send() as the slash commands they are. /compact keeps the session id and is marked;
 //   /clear starts a new session id, which the mapper announces, and the next query resumes that one.
+// - claude.ai: nothing connects a session but claudeAi.connect(), which is called for a person's press only. `remoteControlAtStartup: false` is pinned
+//   for every session (the Claude Code of today heeds that setting in a terminal only; a later one may not), and SendUserFile is asked about
+//   (private-rules.js). A new process is never connected: the event `claude_ai` says "off" at the end of each. /clear sent here disconnects first,
+//   or the next conversation would go up under the same session; when that is not confirmed, it is not sent. While connected: a message that was
+//   not sent here has `sentFrom` ("claude.ai" or "session"), known by the uuid that each message sent here is given (a command gets none, as Claude
+//   Code would repeat it as a second row); a request that went away without an answer from here is `request_closed` with `allowed: null`, and the
+//   result of its call then says what a person answered there (`answeredAt: "claude.ai"`, `allowed`), when one did. An answer from there can be a lasting
+//   one: the folders it may have opened are looked through for links like those of an answer from here, and a mode it set is a `session` with `setFrom`.
 // - Never a bypass mode (N4): `bypassPermissions` is refused in open() and setMode(), and
 //   `allowDangerouslySkipPermissions` is never set. The person's own settings can name it as the mode to start in, and Claude Code takes that also from an
 //   app: so it is switched off in the pinned settings (`disableBypassPermissionsMode`), and they are told (BYPASS_WORDS). `auto` is not offered either: untested.
@@ -160,6 +173,8 @@ import { checkCommand, cliOnlyNames, offeredCommands, slashName, terminalCommand
 import { ActRefused, checkTitle, rewindAnswer } from "./acts.js";
 import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, createKeyStream, HEADERS_WORDS, pinnedSettings, readProjectSettings, readUserSettings, redact, workingTrees } from "../connections.js";
 import { BYPASS_WORDS, claudeFolder, HOME_WORDS, holdsPrivate, privatePlaces, privateRules, sessionFolders } from "./private-rules.js";
+import { createClaudeAi, refusalHere, WORDS } from "./claude-ai.js";
+import { keysBeside, keysInTranscript } from "./transcript-keys.js";
 import { createLinkGuard, createWaiting, LINK_NOTICE, loadedWords, openedByRules, openedFolders, PARTLY_WORDS, sessionHooks, touched } from "./private-links.js";
 
 // Every mode Claude Code has but the bypass one (N4): `auto` lets its classifier decide and still asks when unsure; `dontAsk` denies
@@ -315,7 +330,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
     const of = { env, cwd, connection, user, folders: foldersOf(user, project), file: connections?.file };
     const loaded = cwd && loadedWords(loadsOf(of, sessionFolders(of)));
     if (loaded) throw new ConnectionRefused(loaded, "link");
-    const settings = { ...pinnedSettings(env, connection, user), autoMemoryDirectory: user.memory ?? "", permissions: { ...privateRules(of), disableBypassPermissionsMode: "disable" } };
+    const settings = { ...pinnedSettings(env, connection, user), autoMemoryDirectory: user.memory ?? "", permissions: { ...privateRules(of), disableBypassPermissionsMode: "disable" }, remoteControlAtStartup: false };
     return { connection, user, env: child, of, private: holdsPrivate(of), options: { env: child, settings, settingsDelivery: "initialize" } };
   }
 
@@ -652,16 +667,53 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       if (connected.user.bypass && opts.mode == null) push([mapper.event("notice", { message: BYPASS_WORDS })]);
       if (connected.user.addsHeaders && ["login", "cloud"].includes(connected.connection.kind)) push([mapper.event("notice", { message: HEADERS_WORDS })]);
 
+      const mine = new Set(); // the uuids of the messages sent here
+      const askedAway = new Set(); // calls whose request went away while the session was connected: their result says what was answered
+      const saidHere = new Map(); // calls whose request was answered here while it was connected -> whether it was allowed: Claude Code may have taken an answer from there first
+      let lastMode = opts.mode ?? null; // as last said
+      let modeHere = null; // the mode that was asked for here, until Claude Code has said it
+      let stoppedHere = false; // interrupt() was called for the turn that runs
+      let theirs = null; // the uuid of a message or a command of claude.ai's that Claude Code is at
+      let ran = null; // the same, of a command whose output has come: the row that repeats what was typed says nothing new
+      let held = null; // the messages that wait for a /clear, which waits until the session is disconnected
+      const claudeAi = createClaudeAi({
+        start: () => ensure().ready,
+        running: () => cur?.q ?? null,
+        emit: (fields) => push([mapper.event("claude_ai", fields)]),
+        say: (message) => push([mapper.event("notice", { message })]),
+        redact: without,
+        folder: path.basename(cwd),
+        refuse(q) {
+          try {
+            const { connection, user, of } = connectTo(connected.connection, cwd); // as things are now
+            return refusalHere({ connection, env, user, private: holdsPrivate({ ...of, folders: [...of.folders, ...letIn()] }), query: q });
+          } catch (e) {
+            return e.message;
+          }
+        },
+      });
+
       const guard = createLinkGuard();
       const waiting = createWaiting();
       const opened = new Set(); // folders the person let the session into with an answer
+      const perhaps = new Map(); // a call -> the folders that an answer to it on claude.ai may have let the session into
+      const letIn = () => [...opened, ...[...perhaps.values()].flat()];
+      /**
+       * An answer given on claude.ai can be a lasting one, and Claude Code does not say so. It takes only what it offered there itself
+       * (test/claude-ai-proof.test.js), so all of that counts, before the next command is judged, until the call's result says that it was refused.
+       */
+      const mayOpen = (call, suggestions) => {
+        if (!claudeAi.on && !claudeAi.ever) return;
+        const folders = openedFolders(Array.isArray(suggestions) ? suggestions : [], env);
+        if (folders.length) perhaps.set(call, folders);
+      };
       const saidLinks = new Set();
       /** Where a command could go from, as things are now (settings are read again: Claude Code does so too), and what it must not reach. */
       const reach = (at) => {
         const settings = [readUserSettings(env), ...readProjectSettings(cwd)];
         const roots = [...new Set([...sessionFolders({ env, cwd, folders: foldersOf(settings[0], settings.slice(1)) }), ...(at ? [at] : [])])];
         const rules = openedByRules(settings.flatMap((s) => s.opens ?? []), env);
-        return { roots, opened: [...new Set([...opened, ...rules])].filter((d) => !roots.includes(d)), places: privatePlaces(connected.of) };
+        return { roots, opened: [...new Set([...letIn(), ...rules])].filter((d) => !roots.includes(d)), places: privatePlaces(connected.of) };
       };
       const sayLink = (words) => {
         if (closed || saidLinks.has(words)) return;
@@ -759,7 +811,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         const questions = type === "question" ? normalizeQuestions(input) : undefined;
         const plan = type === "plan" ? (typeof input?.plan === "string" ? input.plan : "") : undefined;
         return new Promise((resolve) => {
-          pending.set(requestId, { input, agentId, resolve, spec: { type, input, questions, suggestions: raw } });
+          pending.set(requestId, { input, agentId, resolve, call: o.toolUseID ?? requestId, offered: o.suggestions, spec: { type, input, questions, suggestions: raw } });
           push([
             mapper.event(
               "request",
@@ -783,14 +835,40 @@ export function createAdapter({ query, sessions, env = process.env, connections 
             ),
           ]);
           o.signal?.addEventListener("abort", () => {
-            const p = closeRequest(requestId, false, agentId);
+            const away = claudeAi.on && !stoppedHere; // answered there, or not asked any more: which of them is not known yet
+            if (!pending.has(requestId)) return; // it was answered here
+            mayOpen(o.toolUseID ?? requestId, o.suggestions);
+            if (away && o.toolUseID) askedAway.add(o.toolUseID);
+            const p = closeRequest(requestId, away ? null : false, agentId);
             if (p) p.resolve({ behavior: "deny", message: "The request was cancelled." });
           });
         });
       }
 
+      /** A prompt that was not sent here, with who sent it; null for one that was. */
+      function fromElsewhere({ origin, local, ...e }) {
+        const id = local ? theirs : e.promptId;
+        if (!claudeAi.ever || !id || mine.has(id) || (id !== theirs && !origin)) return null;
+        if (local) ran = id;
+        // As with one that waited here: a message read in the middle of a turn has no row in the transcript, so no id to name.
+        const { promptId, ...rest } = e;
+        return { ...(busy || local ? rest : e), queueId: null, sentFrom: origin === "peer" ? "session" : "claude.ai" };
+      }
+
+      /** Whether a person gave this answer (`user_temporary`, `user_permanent`, `user_reject`), and not a hook or a rule of the settings. */
+      const byPerson = (decision) => String(decision?.by ?? "").startsWith("user");
+
       function handle(e, c = null) {
+        if (e.kind === "claude_ai") return claudeAi.saw(e);
         if (e.kind === "prompt" && e.agentId === null) {
+          stoppedHere = false;
+          const other = fromElsewhere(e);
+          if (other) {
+            if (!e.local && e.promptId === ran) return;
+            busy = true;
+            return events.push(other);
+          }
+          delete e.origin;
           busy = true;
           // A local command has no user row: its output row says which command ran (the SDK says /usage for /cost).
           // The prompt is what was typed: the first message sent that is a command.
@@ -800,8 +878,9 @@ export function createAdapter({ query, sessions, env = process.env, connections 
             i = sent.findIndex((x) => /^\s*\//.test(x.text));
             e = i >= 0 ? { ...rest, text: sent[i].text.trim() } : rest;
           } else {
-            // The SDK reads messages in the order they were sent: the first unread one with this text (spaces around it do not count).
-            i = sent.findIndex((x) => x.text.trim() === e.text.trim());
+            // By its uuid. Else the SDK reads messages in the order they were sent: the first unread one with this text (spaces around it do not count).
+            i = e.promptId ? sent.findIndex((x) => x.uuid === e.promptId) : -1;
+            if (i < 0) i = sent.findIndex((x) => x.text.trim() === e.text.trim());
           }
           e = { ...e, queueId: i >= 0 ? sent[i].queueId : null, ...(i >= 0 && sent[i].sendId ? { sendId: sent[i].sendId } : {}) };
           // A message read mid-turn has no row of its own in the transcript, so it has no id a fork or a rewind could name.
@@ -810,11 +889,22 @@ export function createAdapter({ query, sessions, env = process.env, connections 
             e = rest;
           }
           if (i >= 0) sent.splice(i, 1);
+        } else if (e.kind === "session" && !e.setFrom && e.mode && e.mode !== lastMode) {
+          // Claude Code says what an answer changed between the end of its request and the result of its call.
+          if (e.mode !== modeHere && askedAway.size) e = { ...e, setFrom: "claude.ai" };
         } else if (e.kind === "turn_end") {
-          busy = false;
+          busy = stoppedHere = false;
+          modeHere = null;
           waiting.turnEnded();
-        } else if (e.kind === "tool_result") waiting.went(e.callId);
-        else if (e.kind === "background" && !e.running) waiting.ended(e.taskId);
+        } else if (e.kind === "tool_result") {
+          waiting.went(e.callId);
+          const { decision, ...rest } = e;
+          const here = saidHere.get(e.callId);
+          const away = askedAway.delete(e.callId) || (saidHere.delete(e.callId) && decision !== undefined && decision.allowed !== here); // both at the same moment
+          e = away && byPerson(decision) ? { ...rest, answeredAt: "claude.ai", allowed: decision.allowed } : rest;
+          if (decision?.allowed !== false) for (const folder of perhaps.get(e.callId) ?? []) opened.add(folder);
+          perhaps.delete(e.callId);
+        } else if (e.kind === "background" && !e.running) waiting.ended(e.taskId);
         else if (e.kind === "cleared") {
           // /clear has no row that echoes it: the one sent (under any of its names) is spent, so it must not stay waiting to be read.
           const at = sent.findIndex((x) => resetNames.has(slashName(x.text) ?? ""));
@@ -822,6 +912,10 @@ export function createAdapter({ query, sessions, env = process.env, connections 
             const [spent] = sent.splice(at, 1);
             if (spent.queueId) e = { ...e, queueId: spent.queueId };
           }
+        }
+        if (e.kind === "session" && e.mode) {
+          lastMode = e.mode;
+          if (e.mode === modeHere) modeHere = null;
         }
         events.push(e);
         if (e.kind === "turn_end" && c) {
@@ -868,6 +962,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         }
         if (closed) return;
         push(mapper.lost()); // what ran in the background is not followed any more
+        if (claudeAi.ended()) push([mapper.event("notice", { message: WORDS.ended })]);
         if (error || busy) {
           busy = false;
           dropQueued(error ? `Claude Code stopped: ${String(error?.message ?? error)}` : "Claude Code stopped before the turn finished");
@@ -885,6 +980,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
               terminalOnly = terminalCommandsOf(m);
               blocked = cliOnlyNames(rowsSeen, terminalOnly);
             }
+            if (m?.type === "command_lifecycle") theirs = m.state === "completed" || mine.has(m.command_uuid) ? null : m.state === "started" ? m.command_uuid : theirs;
             for (const e of mapper.map(m)) handle(e, c);
           }
           endRun(c, null);
@@ -911,7 +1007,9 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         cur = null;
         c.replaced = true;
         push(mapper.lost());
-        if (changed) push([mapper.event("notice", { message: "Your Claude Code settings changed. Claude Code starts again on them for this session." })]);
+        const left = claudeAi.ended() ? WORDS.ended : "";
+        if (changed) push([mapper.event("notice", { message: `Your Claude Code settings changed. Claude Code starts again on them for this session.${left && ` ${left}`}` })]);
+        else if (left) push([mapper.event("notice", { message: left })]);
         c.input.end();
         try { c.q.close(); } catch { /* it has gone already */ }
         return Promise.race([c.pumped, new Promise((r) => setTimeout(r, END_MS).unref?.())]);
@@ -933,6 +1031,9 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           if (words) throw new ConnectionRefused(words, "link");
           if (closed) return null;
           waiting.clear();
+          theirs = null;
+          askedAway.clear(); // what the last process was asked, this one gives no result for
+          saidHere.clear();
           // `onProcessSpawned` is the SDK's, though its types do not name it (test/private-links-proof.test.js sees that it still works).
           c.q = fn({ prompt: c.input, options: { ...buildOptions(c), onProcessSpawned: (pid) => (c.pid = pid) } });
           c.pumped = pump(c);
@@ -943,6 +1044,35 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           return null;
         });
         return c;
+      }
+
+      /** Gives a message to Claude Code, and says so. */
+      function put(words, images) {
+        // Each message has a hook that looks at what is loaded, but not every command has: /compact asks the model for a summary without one.
+        const no = cur?.q && !cur.stopping && loadedWords(loadsOf(connected.of, reach().roots));
+        let after = null;
+        if (no && busy) endFor(cur, no);
+        else if (!busy && (no || settingsChanged())) after = endBeforeNext(!no);
+        const c = ensure(after); // which says why, when the session may not run
+        // A message is known again by its uuid. A command gets none: Claude Code would repeat it as a second row of the conversation.
+        const uuid = /^\s*\//.test(words) ? null : randomUUID();
+        const entry = { text: words, queueId: null, uuid };
+        if (uuid) mine.add(uuid);
+        if (busy) {
+          entry.queueId = `q${++queueSeq}`;
+          push([mapper.event("queued", { text: words, queueId: entry.queueId })]);
+        } else {
+          // No turn runs: the message is said at once, so the page shows it while Claude Code starts up and reads it.
+          // (Not a slash command: what its row says, and whether it has one at all, is Claude Code's to tell. /clear has none.)
+          busy = true;
+          if (!/^\s*\//.test(words)) {
+            entry.sendId = `s${++sendSeq}`;
+            push([mapper.event("sending", { text: words, sendId: entry.sendId, ...(images.length ? { images: describeImages(images) } : {}) })]);
+          }
+        }
+        sent.push(entry);
+        const content = images.length ? [...imageBlocks(images), ...(words ? [{ type: "text", text: words }] : [])] : words;
+        c.input.push({ type: "user", ...(uuid ? { uuid } : {}), message: { role: "user", content }, parent_tool_use_id: null });
       }
 
       return {
@@ -956,28 +1086,44 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           const images = checkImages(options?.images); // refused here, before anything is sent
           checkCommand(text, blocked);
           const words = images.length && !String(text ?? "").trim() ? "" : text; // an image alone has no text block
-          // Each message has a hook that looks at what is loaded, but not every command has: /compact asks the model for a summary without one.
-          const no = cur?.q && !cur.stopping && loadedWords(loadsOf(connected.of, reach().roots));
-          let after = null;
-          if (no && busy) endFor(cur, no);
-          else if (!busy && (no || settingsChanged())) after = endBeforeNext(!no);
-          const c = ensure(after); // which says why, when the session may not run
-          const entry = { text: words, queueId: null };
-          if (busy) {
-            entry.queueId = `q${++queueSeq}`;
-            push([mapper.event("queued", { text: words, queueId: entry.queueId })]);
-          } else {
-            // No turn runs: the message is said at once, so the page shows it while Claude Code starts up and reads it.
-            // (Not a slash command: what its row says, and whether it has one at all, is Claude Code's to tell. /clear has none.)
-            busy = true;
-            if (!/^\s*\//.test(words)) {
-              entry.sendId = `s${++sendSeq}`;
-              push([mapper.event("sending", { text: words, sendId: entry.sendId, ...(images.length ? { images: describeImages(images) } : {}) })]);
+          if (!held && !(claudeAi.on && resetNames.has(slashName(words) ?? ""))) return put(words, images);
+          const before = held;
+          const mineNow = (held = (async () => {
+            let go = (await before) ?? true;
+            if (go && claudeAi.on && resetNames.has(slashName(words) ?? "")) {
+              go = (await claudeAi.disconnect()).confirmed;
+              if (go && !closed) push([mapper.event("notice", { message: WORDS.cleared })]);
             }
-          }
-          sent.push(entry);
-          const content = images.length ? [...imageBlocks(images), ...(words ? [{ type: "text", text: words }] : [])] : text;
-          c.input.push({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
+            if (held === mineNow) held = null;
+            if (closed) return go;
+            if (go) {
+              try { put(words, images); } catch (e) { push([mapper.event("turn_error", { message: String(e?.message ?? e) })]); }
+            } else if (busy) push([mapper.event("unqueued", { text: words, queueId: null, reason: "The session may still be connected to claude.ai" })]);
+            else push([mapper.event("turn_error", { message: `Not sent: ${words}` })]);
+            return go;
+          })());
+        },
+
+        /** This session on claude.ai (claude-ai.js). */
+        claudeAi: {
+          async check() {
+            if (closed) throw new Error("the session is closed");
+            const why = claudeAi.open ? null : claudeAi.refusal();
+            if (why) return { can: false, why, keys: [] };
+            if (!connections) return { can: true, keys: [] };
+            const of = () => ({ dir: claudeFolder(env), sessionId: mapper.state.sessionId, finder: connections.keyFinder() });
+            const [own, near] = await Promise.all([keysInTranscript(of()), keysBeside({ ...of(), cwd })]);
+            const beside = near.names.filter((name) => !own.names.includes(name));
+            return { can: true, keys: own.names, ...(own.read ? {} : { unread: true }), ...(beside.length ? { keysBeside: beside } : {}), ...(near.read ? {} : { unreadBeside: true }) };
+          },
+          async connect({ title } = {}) {
+            if (closed) throw new Error("the session is closed");
+            // A /clear that is still to be read would take the next conversation up with it.
+            if (held || sent.some((x) => resetNames.has(slashName(x.text) ?? ""))) throw new ActRefused(WORDS.clearing, "claude_ai");
+            if (!busy && !claudeAi.on && settingsChanged()) ensure(endBeforeNext()); // the next message would end that process, and the connection with it
+            return claudeAi.connect({ title });
+          },
+          disconnect: () => claudeAi.disconnect(),
         },
 
         /** This session's commands: the SDK's list for its folder and settings, less those that stay in the CLI. */
@@ -1000,6 +1146,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         async interrupt() {
           const c = cur;
           if (!c) return;
+          stoppedHere = true;
           const q = await c.ready;
           try { await q?.interrupt(); } catch { /* the turn may already be over */ }
         },
@@ -1009,6 +1156,11 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           if (!p) return;
           const decision = resolveAnswer(p.spec, answer); // throws AnswerRefused: the request stays open
           for (const folder of openedFolders(decision.updatedPermissions, env)) opened.add(folder);
+          if (claudeAi.on) {
+            mayOpen(p.call, p.offered);
+            saidHere.set(p.call, decision.behavior === "allow");
+          }
+          modeHere = decision.updatedPermissions?.findLast((u) => u.type === "setMode")?.mode ?? modeHere;
           closeRequest(requestId, decision.behavior === "allow", p.agentId);
           p.resolve(decision);
         },
@@ -1057,8 +1209,14 @@ export function createAdapter({ query, sessions, env = process.env, connections 
 
         async setMode(next) {
           checkMode(next);
-          if (cur) await (await cur.ready)?.setPermissionMode(next);
+          modeHere = next;
+          try {
+            if (cur) await (await cur.ready)?.setPermissionMode(next);
+          } finally {
+            modeHere = null;
+          }
           push(mapper.note({ mode: next }));
+          lastMode = next;
         },
 
         async setModel(model, effort) {
@@ -1077,6 +1235,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
             p.resolve({ behavior: "deny", message: "The session was closed." });
           }
           dropQueued("The session was closed");
+          claudeAi.ended();
           closed = true;
           guard.close();
           const c = cur;

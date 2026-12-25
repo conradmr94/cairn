@@ -33,6 +33,7 @@ import {
   KEY_WINDOW_MS, LETTER_BEFORE_MS, requestKind, keyHelp, mayTakeFocus, TO_REQUEST_CHORD, allowAnswer, denyAnswer, suggestionChoices, suggestionAnswer,
   emptyPick, applyPick, unanswered, questionAnswer, planText, planRest, planAnswer,
 } from "./request.js";
+import { CLOSED_THERE, TOO_LATE, claudeAiWords, saidThere } from "./claude-ai.js";
 import { askWords, stepLine, stepFate, NO_WORDS, visible } from "./plain.js";
 import { drawAsk, drawRest, drawAlways, drawAnswers, saidWhy, codeLine, watchBelow } from "./ask.js";
 import { el, put } from "./dom.js";
@@ -655,11 +656,12 @@ export function createSessionView(parts, actions, options = {}) {
           const node = el("div", { class: "item report" });
           return put(node, el("span", { class: "tag", text: "Subagent report" }), cappedMarkdown(item.text));
         }
-        const node = el("div", { class: "item prompt" });
+        const node = el("div", { class: item.sentFrom ? "item prompt away" : "item prompt" });
+        const from = item.sentFrom === "claude.ai" ? "From claude.ai" : item.sentFrom ? "From another Claude session" : "You";
         const who = belong(node, item);
         const attached = imagesWords(item.images);
         const act = watched ? null : promptActMap.get(item.id); // a watched session is not driven: no fork or rewind under a prompt
-        return put(node, el("span", { class: "tag", text: who ? "Prompt to subagent" : "You" }), who, prose(item.text), attached ? el("p", { class: "attached", text: attached }) : null, act ? actRow(item, act) : unnamedSet.has(item.id) && !item.sending ? el("p", { class: "hint unnamed", text: UNNAMED_WORDS }) : null);
+        return put(node, el("span", { class: "tag", text: who ? "Prompt to subagent" : from }), who, prose(item.text), attached ? el("p", { class: "attached", text: attached }) : null, act ? actRow(item, act) : unnamedSet.has(item.id) && !item.sending ? el("p", { class: "hint unnamed", text: UNNAMED_WORDS }) : null);
       }
       case "reply": {
         const node = el("div", { class: "item reply" });
@@ -749,12 +751,14 @@ export function createSessionView(parts, actions, options = {}) {
     const fate = stepFate(item, item.ok !== true && cutOff(item));
     const status = fate ? "" : item.ok === null ? "Now:" : item.ok ? "Done:" : "Failed:";
     node.dataset.status = fate ?? (item.ok === null ? "running" : item.ok ? "ok" : "failed");
-    const reason = fate === "unfinished" ? "" : item.ok === false && item.result ? firstLine(toText(item.result)) : "";
+    const onClaudeAi = item.answeredAt === "claude.ai";
+    const reason = fate === "unfinished" ? "" : item.ok === false && item.result ? firstLine(onClaudeAi && fate === "denied" ? saidThere(toText(item.result)) : toText(item.result)) : "";
     node.classList.remove("sub");
     const who = belong(node, item);
     const summary = node.firstElementChild;
     summary.textContent = "";
-    put(summary, status ? el("span", { class: "st", text: status }) : null, who, el("span", { class: "label", title: oneLine(item.label, 200), text: oneLine(stepLine(item, fate), 200) }), reason && !(fate === "denied" && reason === NO_WORDS) ? el("span", { class: "why", text: visible(reason) }) : null);
+    const parts = [status ? el("span", { class: "st", text: status }) : null, who, el("span", { class: "label", title: oneLine(item.label, 200), text: oneLine(stepLine(item, fate), 200) }), reason && !(fate === "denied" && reason === NO_WORDS) ? el("span", { class: "why", text: visible(reason) }) : null, onClaudeAi && fate !== "denied" ? el("span", { class: "of", text: "Allowed on claude.ai" }) : null].filter(Boolean);
+    put(summary, ...parts.flatMap((n) => [n, " "]).slice(0, -1)); // read aloud, the parts are words of one line and not one word
     if (node.open) fillStepBody(node);
   }
 
@@ -1145,6 +1149,7 @@ export function createSessionView(parts, actions, options = {}) {
     shownRequest = request;
     shownFor = meta.handle;
     closedElsewhere = false;
+    tooLate = false;
     sentWhy = "";
     sentWhole = false;
     alone.drop(); // a letter meant for the request before this one
@@ -1218,6 +1223,7 @@ export function createSessionView(parts, actions, options = {}) {
   const begun = new Map(); // requestId -> { why, picks }: what was written or chosen and not sent, there again when you come back from another project
   const begunFor = (id) => begun.get(id) ?? begun.set(id, {}).get(id);
   let closedElsewhere = false; // the last request went away without an answer from this page
+  let tooLate = false; // the last answer from here came after the request had one
   /** A reason that was written and did not go with an answer is not lost: it is put in the message box, unsent. */
   function keepWhy(byUs) {
     if (shownFor !== meta?.handle) return; // another session is shown: the request waits, with what was begun in it
@@ -1230,8 +1236,11 @@ export function createSessionView(parts, actions, options = {}) {
   }
   /** In place of the request's hint in the message form, until the turn is over or another request comes. */
   function sayClosed() {
-    if (!turnIsActive() || shownFor !== meta?.handle) closedElsewhere = false;
-    const words = closedElsewhere ? "That request is closed. It was answered in another window, or is not asked any more." : "";
+    if (!turnIsActive() || shownFor !== meta?.handle) {
+      closedElsewhere = false;
+      tooLate = false;
+    }
+    const words = tooLate ? TOO_LATE : !closedElsewhere ? "" : claudeAiWords(state).on ? CLOSED_THERE : "That request is closed. It was answered in another window, or is not asked any more.";
     if (nodes.requestHint.textContent !== words) nodes.requestHint.textContent = words;
     nodes.requestHint.hidden = !words;
   }
@@ -2105,8 +2114,21 @@ export function createSessionView(parts, actions, options = {}) {
       guard.again();
       armed();
     },
-    /** The answer did not go through: the buttons and keys work again. */
-    answerFailed(requestId) {
+    /**
+     * The answer did not go through: the buttons and keys work again. `late`: it had its answer already, from another window or from claude.ai. The
+     * server's word that it is closed is on its way, or has come.
+     */
+    answerFailed(requestId, late = false) {
+      if (late) {
+        if (shownFor !== meta?.handle || (shownRequest && shownRequest.requestId !== requestId)) return; // another one is asked by now
+        const why = sentWhy; // it went nowhere: the words are kept, as they are when a request goes away by itself
+        sentWhy = "";
+        sentWhole = false;
+        tooLate = true;
+        if (shownRequest) return sayOfKey(TOO_LATE);
+        if (why && !nodes.prompt.disabled) composer.restore(why);
+        return sayClosed();
+      }
       guard.release(requestId);
       syncButtons();
     },

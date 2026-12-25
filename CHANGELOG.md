@@ -18,6 +18,7 @@ The first version under this name. It was called cairn before. If you used it th
 - Coming back to the window after a while says what you were here for and what has happened since.
 - Four short pieces to read, if you want one.
 - `--demo` opens made-up projects with a fake agent.
+- Beta: one session at a time can be connected to claude.ai, to go on with it in a browser or in the Claude app. It is off until you press **Connect**, on a page that says what is stored there and what can be done from there. See [the guide](docs/guide.md#continue-on-claudeai-beta).
 
 ### Safety
 

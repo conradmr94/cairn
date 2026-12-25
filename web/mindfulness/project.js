@@ -6,10 +6,9 @@ import { shownTitle } from "../kit/acts.js";
 import { displayName } from "../kit/composer.js";
 import { standsOf } from "../kit/stands.js";
 import { createBelow } from "./below.js";
-import { hrefOf } from "./words.js";
+import { capital, hrefOf } from "./words.js";
 import { plainClick } from "./common.js";
 
-const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const OPEN = { waiting: "Needs an answer", working: "At work", finished: "Finished", stopped: "Stopped", failed: "Stopped by an error", new: "Open, nothing asked yet" };
 
 /** What a session's row says of it: where it stands while it is open here, else when it was last active. */
@@ -65,7 +64,8 @@ export function createProjectPane(document, actions) {
       const state = el("span", { class: "state", text: w.words });
       state.dataset.stands = w.stands;
       const tree = r.cwd && r.cwd !== project.cwd ? el("span", { class: "proj-tree", text: `in ${displayName(folderName(r.cwd))}`, title: r.cwd }) : null;
-      list.append(put(el("li", {}), a, put(el("span", { class: "proj-meta" }), state, tree)));
+      const onClaudeAi = r.claudeAi ? el("span", { class: "proj-tree", text: "on claude.ai too" }) : null;
+      list.append(put(el("li", {}), a, put(el("span", { class: "proj-meta" }), state, tree, onClaudeAi)));
     }
     below.check();
     if (held) [...list.querySelectorAll("a")].find((x) => x.getAttribute("href") === held)?.focus();

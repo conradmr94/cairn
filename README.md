@@ -78,7 +78,7 @@ Your settings, hooks, MCP servers, skills and subagents work as they do in the t
 ## What it does not do
 
 - No streaks, scores, focus timers, breathing exercises or quotes. No claim that it improves your focus or your health.
-- No account, no telemetry, and no network calls of its own. Sessions go where Claude Code sends them.
+- No account, no telemetry, and no network calls of its own. Sessions go where Claude Code sends them. If you connect a session to claude.ai, Claude Code also stores that conversation there. That is off until you switch it on, one session at a time.
 - It is not an orchestrator or an agent of its own. It is an interface to the one you have.
 
 ## Status
@@ -87,6 +87,7 @@ This is early software. What to know before you rely on it:
 
 - It is developed and tested on Linux. We have not tested it on macOS or Windows. On Windows the terminal panel does not run commands, and `undivided stop` ends sessions without closing them cleanly.
 - The OpenRouter connection is tested against a stand-in server. It has not been tried with a real key.
+- [Continuing a session on claude.ai](docs/guide.md#continue-on-claudeai-beta) is a beta. It is tested with the real Claude Code against stand-in servers, and has not been tried with the real claude.ai.
 - It has been tested in Chromium only, and not with a screen reader.
 - It supports Claude Code only. Codex is on the roadmap, with no date.
 - It listens on this computer alone unless you ask otherwise. Opening it to [other devices](docs/guide.md#using-undivided-from-another-device) uses plain HTTP, and the guide says what that risks.

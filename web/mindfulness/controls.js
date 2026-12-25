@@ -5,6 +5,7 @@ import { el, put } from "../kit/dom.js";
 import { setTextIfChanged } from "../kit/composer.js";
 import { shownTitle } from "../kit/acts.js";
 import { projects, agoWords } from "../kit/portfolio.js";
+import { claudeAiWords } from "../kit/claude-ai.js";
 import { hrefOf } from "./words.js";
 import { plainClick } from "./common.js";
 
@@ -79,7 +80,8 @@ export function createControls(page) {
   function renderHere() {
     const { state, meta } = page;
     const cwd = state?.cwd ?? null;
-    const sig = [meta.sessions, meta.past, cwd, meta.handle, meta.reading, hereAll];
+    const onClaudeAi = Boolean(meta.handle) && claudeAiWords(state).on; // of the one shown its own state knows it sooner than the list
+    const sig = [meta.sessions, meta.past, cwd, meta.handle, meta.reading, hereAll, onClaudeAi];
     if (hereSig && sig.every((v, i) => v === hereSig[i])) return;
     hereSig = sig;
     const mine = cwd ? projects({ live: meta.sessions ?? [], past: meta.past ?? [] }).find((p) => p.cwd === cwd) : null;
@@ -103,7 +105,7 @@ export function createControls(page) {
         page.actions.navigate(href);
       });
       const when = r.live && !r.ended ? STANDS[r.stands] ?? "open" : r.updatedAt !== null ? `last active ${agoWords(r.updatedAt, now)}` : "";
-      hereSessions.append(put(el("li", { class: current ? "current" : "" }), a, when ? el("span", { class: r.stands === "waiting" && r.live ? "when needs" : "when", text: when }) : null));
+      hereSessions.append(put(el("li", { class: current ? "current" : "" }), a, when ? el("span", { class: r.stands === "waiting" && r.live ? "when needs" : "when", text: when }) : null, (current ? onClaudeAi : r.claudeAi) ? el("span", { class: "when", text: "on claude.ai too" }) : null));
     }
     if (!rows.length) hereSessions.append(el("li", { class: "when", text: "No other session is recorded for this folder yet." }));
     hereAllButton.hidden = hereAll || rows.length <= HERE_SHOWN;

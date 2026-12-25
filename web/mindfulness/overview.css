@@ -42,7 +42,7 @@
 .ov-more { display: flex; flex-wrap: wrap; gap: 0 1.6rem; margin-top: 0.8rem; }
 /* over the far end of the line, in a row of its own: some of what is over it is out of sight */
 .sill:has(> .below:not([hidden])) { margin-top: 1.9rem; }
-.overview .below { position: absolute; right: 0; bottom: 100%; white-space: nowrap; padding: 0.2rem 0; min-height: 0; }
+:is(.overview, .moment) .below { position: absolute; right: 0; bottom: 100%; white-space: nowrap; padding: 0.2rem 0; min-height: 0; }
 /* an error stopped it since you were last there */
 .project.news .about { color: var(--page-ink); }
 .startform { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -58,11 +58,23 @@ function part(guide, heading) {
 test("the guide's words for controls are on the page", () => {
   const guide = read("docs/guide.md");
   const page = under("web").filter((f) => /\.(js|html)$/.test(f)).map(read).join("\n").replace(/^\s*(\/\/|\*|\/\*).*$/gm, "").replace(/\s+\/\/ .*$/gm, "");
-  const bold = ["## Using it", "### Adding and choosing", "### Models"].flatMap((h) => [...part(guide, h).matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]));
+  const bold = ["## Using it", "## Continue on claude.ai (beta)", "### Adding and choosing", "### Models"].flatMap((h) => [...part(guide, h).matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]));
   assert.ok(bold.length > 20, "the guide names them in bold");
   // A control's words begin a text of the page: "Carry over: ..." is one, and so is >Settings<.
   const isOn = (words) => ['"', "`", ">"].some((q) => page.includes(q + words));
   assert.deepEqual([...new Set(bold)].filter((words) => !isOn(words)), []);
+});
+
+test("the documents say that a session on claude.ai is stored there, that it is off until it is switched on, and that it is a beta", () => {
+  const text = (name) => read(name).replace(/\s+/g, " ");
+  assert.ok(text("README.md").includes("If you connect a session to claude.ai, Claude Code also stores that conversation there. That is off until you switch it on, one session at a time."));
+  assert.ok(text("CONTRIBUTING.md").includes("Nothing connects a session to claude.ai except a person's confirmed press."));
+  assert.match(text("SECURITY.md"), /Undivided cannot see a file being read from there/);
+  assert.match(text("SECURITY.md"), /your earlier conversations in it, long outputs, and Claude's notes/);
+  assert.match(read("CHANGELOG.md"), /^- Beta: .*claude\.ai/m);
+  const guide = part(read("docs/guide.md"), "## Continue on claude.ai (beta)");
+  for (const words of ["Anthropic stores a copy under your Claude account", "read any file in the session's folder, `.env` files too", "your earlier conversations in this folder", "does not say whether that worked", "`Read(~/.claude/projects/**)`", "Move, then Continue in project", "Require trusted devices", "while it was off are run when you connect again", '"Read(.env)"', "disableRemoteControl", "Remote Control"]) assert.ok(guide.includes(words), words);
+  assert.ok(!/\b(sync|the cloud)\b/i.test(guide), "it is claude.ai, by its name");
 });
 
 test("the guide's tables of keys have every key that the page lists", () => {

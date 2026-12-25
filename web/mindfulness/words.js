@@ -63,7 +63,7 @@ export function whenWords(ms, now = Date.now()) {
   return `on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) })}`;
 }
 
-const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** What a working row says it is at: a command by its own words, which is what one looks for in a list; anything else as the kit says it. */
 function atWords(row) {
   const ran = /^Bash\s+(\S.*)$/.exec(oneLine(row?.now, 200));
@@ -77,10 +77,24 @@ const REST = { finished: "Finished", stopped: "Stopped", failed: "Stopped by an 
  * sessions knows, and nothing that it does not.
  * @param {{ cwd: string | null, name: string, sessions: Array<object> }} project  as the kit's projects() gives it
  * @param {Map<string, object>} liveById the server's list of live sessions, by id
- * @returns {{ stands: string, say: string, old: boolean, behind?: number, endedAt?: number | null }}  `old`: nothing happened there for more than a day;
+ * @returns {{ stands: string, say: string, old: boolean, there?: string, behind?: number, endedAt?: number | null }}  `old`: nothing happened there for more than a day;
+ *   `there`: what is said after it, quietly, only when a session here is on claude.ai;
  *   `behind`: how many background tasks still run where no turn does; `endedAt`: when what is open there came to rest
  */
 export function projectWords(project, liveById, now = Date.now()) {
+  const there = thereWords(project, liveById);
+  return { ...standing(project, liveById, now), ...(there ? { there } : {}) };
+}
+/** Of the session that is spoken of first, or else of another one here. */
+function thereWords(project, liveById) {
+  const stands = projectStands(project.sessions);
+  const open = project.sessions.filter((r) => r.live && !r.ended);
+  const on = (r) => Boolean(liveById.get(r.liveId)?.claudeAi);
+  const spoken = open.filter((r) => r.stands === stands).map((r) => liveById.get(r.liveId)).filter(Boolean);
+  const first = stands === "waiting" ? (spoken.find((x) => x.waitingFor) ?? spoken[0]) : spoken[0];
+  return first?.claudeAi ? ", on claude.ai too" : open.some(on) ? ", another session on claude.ai" : "";
+}
+function standing(project, liveById, now) {
   const stands = projectStands(project.sessions);
   const rows = project.sessions.filter((r) => r.live && !r.ended && r.stands === stands);
   const live = rows.map((r) => liveById.get(r.liveId)).filter(Boolean);

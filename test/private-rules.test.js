@@ -20,7 +20,7 @@ test("the files are refused by name, wherever the session is, for reading and fo
     for (const tool of ["Read", "Edit"]) assert.ok(deny.includes(`${tool}(${f})`), `${tool} ${f}`);
   }
   assert.ok(!deny.some((r) => r.includes("settings.json")), "the person's settings are read as ever");
-  assert.deepEqual(ask, []);
+  assert.deepEqual(ask, ["SendUserFile"], "and what sends a file to claude.ai is always asked about");
   const held = { env: { ANTHROPIC_AUTH_TOKEN: "made-up" }, apiKeyHelper: "" };
   assert.ok(!privateRules({ ...of, user: held, cwd: "/none/x" }).deny.includes("Read(~/.claude/settings.json)"), "a key in them is the login session's own");
   assert.ok(privateRules({ ...of, user: held, connection: GATEWAY, cwd: "/none/x" }).deny.includes("Read(~/.claude/settings.json)"), "and not another address's");
@@ -67,6 +67,6 @@ test("Claude Code gets the rules with the pinned settings, and the person is tol
   const [inHome, inApp] = [await run(home), await run(path.join(home, "app"))];
   assert.deepEqual([inHome.said, inApp.said], [[HOME_WORDS], []]);
   assert.ok(inHome.permissions.ask.includes("Bash"));
-  assert.deepEqual(inApp.permissions.ask, []);
+  assert.deepEqual(inApp.permissions.ask, ["SendUserFile"]);
   assert.ok(inApp.permissions.deny.includes("Read(~/.claude/.credentials.json*)"));
 });
