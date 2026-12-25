@@ -6,6 +6,9 @@
 //   const adapter = createAdapter({ backgroundMs: 5000 }); // how long a `background` task runs (default 320 x delayMs)
 //   const adapter = createAdapter({ signedIn: false }); // nobody is signed in: inspect() says so, and a session on the Claude login ends its turn
 //        with Claude Code's words for it. adapter.signIn(true | false) changes it, as a person does in a terminal.
+//   const adapter = createAdapter({ demo, past }); // a made-up agent at work (src/adapter/demo.js, `undivided --demo`): demo({ cwd, text, tool, say, sleep })
+//        does each turn whose prompt does not begin with "fake ", and returns the last reply, or { failed: words }
+//   const adapter = createAdapter({ clock }); // for tests only (no flag and no route reaches it): { now, setTimeout, clearTimeout } in place of the real ones
 //   const adapter = createAdapter({ writeFiles: true }); // the `write` word really writes (and a rewind restores) files, see "Session acts"
 //
 // The prompt's words choose what the turn does (whole words, any case). They can be combined; the
@@ -266,9 +269,10 @@ const NO_CHECKPOINT = "No file checkpoint found for this message.";
 const DURABLE = new Set(["session", "prompt", "thinking", "text", "tool", "tool_result", "spawn", "agent_end", "turn_end"]);
 const lineCount = (text) => (text == null || text === "" ? 0 : text.split("\n").length);
 
-export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true } = {}) {
+export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true, demo = null, clock = globalThis } = {}) {
   const stepMs = delayMs * 20;
   const slowMs = delayMs * 8;
+  const nowIso = () => new Date(clock.now?.() ?? Date.now()).toISOString();
 
   // ---- another process (see "Watching" in the header) ----
   /** sessionId -> status ("busy", "waiting", "idle" or null) of the sessions another process holds; null: the registry is not known. */
@@ -565,7 +569,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       let contextUsed = 12_000;
       const CONTEXT_MAX = 200_000;
 
-      const ev = (kind, fields = {}, agentId = null, parentAgentId = null) => ({ sessionId: id, agentId, parentAgentId, ts: new Date().toISOString(), kind, ...fields });
+      const ev = (kind, fields = {}, agentId = null, parentAgentId = null) => ({ sessionId: id, agentId, parentAgentId, ts: nowIso(), kind, ...fields });
       const emit = (kind, fields, agentId, parentAgentId) => {
         const e = ev(kind, fields, agentId, parentAgentId);
         events.push(e);
@@ -593,12 +597,12 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       const wait = (ms) =>
         new Promise((resolve, reject) => {
           if (ac.signal.aborted) return reject(ABORT);
-          const t = setTimeout(() => {
+          const t = clock.setTimeout(() => {
             ac.signal.removeEventListener("abort", onAbort);
             resolve();
           }, ms);
           const onAbort = () => {
-            clearTimeout(t);
+            clock.clearTimeout(t);
             reject(ABORT);
           };
           ac.signal.addEventListener("abort", onAbort, { once: true });
@@ -624,7 +628,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
        * One tool step. `approval`: ask first, as a request of type `kind` ("tool", "question" or "plan").
        * `allowResult(decision)` is the result text when it ran; `onAllow(decision)` runs just before it.
        */
-      async function tool(name, input, { detail = null, result = "ok", ok = true, approval = false, kind = "tool", suggestions = [], allowResult, onAllow, agentId = null, parent = null } = {}) {
+      async function tool(name, input, { detail = null, result = "ok", ok = true, approval = false, kind = "tool", suggestions = [], allowResult, onAllow, agentId = null, parent = null, ms = stepMs } = {}) {
         const callId = `fake-call-${++seq}`;
         emit("tool", { callId, name, input, detail }, agentId, parent);
         let decision = { behavior: "allow", updatedInput: input };
@@ -656,7 +660,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
           return { ran: false, callId, decision };
         }
         onAllow?.(decision);
-        await wait(stepMs);
+        await wait(ms);
         emit("tool_result", { callId, ok, result: allowResult ? allowResult(decision) : result }, agentId, parent);
         return { ran: true, callId, decision };
       }
@@ -686,6 +690,21 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
 
       async function script(text) {
         turnStatus = false;
+        if (demo && !/^fake\s/i.test(text)) {
+          if (connection) reportConnection(false);
+          const step = async (...a) => {
+            const r = await tool(...a);
+            readQueued();
+            return r;
+          };
+          const last = await demo({ cwd, text, tool: step, say: (t, per = 25) => stream(t, per), sleep: wait });
+          if (last.failed) {
+            emit("turn_error", { message: last.failed });
+            return false;
+          }
+          await stream(last, 28);
+          return true;
+        }
         const has = (w) => new RegExp(`\\b${w}\\b`, "i").test(text);
         let reply = `You said: ${JSON.stringify(text)}. This is the fake adapter.`;
         if (has("think")) await think("Let me think about what is being asked, then answer plainly.");

@@ -9,10 +9,16 @@
 //                                      name of one (src/connections.js); without it the adapter takes the one in use. A session keeps the
 //                                      one it started on. `resume` takes the one in use; a fork or a rewind of an open session keeps its own.
 //   service.get(id)                 -> LiveSession | undefined
-//   service.list()                  -> SessionSummary[]   { id, sessionId, title, cwd, phase, turnOk, mode, model, effort, waiting, waitingFor, ended }.
+//   service.list()                  -> SessionSummary[]   { id, sessionId, title, cwd, phase, turnOk, now, turnStartedAt, turnEndedAt,
+//                                      turnMs, turnEnd, mode, model, effort, waiting, waitingFor, ended }.
 //                                      `waitingFor` is null (nothing waits, or the session has ended), or the first waiting request in words (see waitingWords): one line, at most
 //                                      120 characters, and nothing of the request but the tool and its subject, a question's first line,
 //                                      or "a plan to approve". Never its input, content, options or suggestions.
+//                                      `now` is what the agent is doing, in words, while a turn runs and nothing waits ("Read token.ts",
+//                                      "Writing a reply", "Working"): one line, at most 120 characters, as above; else null.
+//                                      `turnStartedAt` and `turnEndedAt` are ISO times (null: no turn yet, still running, or not known),
+//                                      `turnMs` how long the turn has run or took, by this computer's clock (another device's may differ), and
+//                                      `turnEnd` how it ended: "ok", "stopped" (by the user), "failed", or null while one runs or before any.
 //   service.shutdown()              -> Promise<void>                       closes every session (N13)
 //   service.listPast({ limit?, offset? }?) -> Promise<PastSession[]>   the adapter's past sessions, newest first (all of
 //                                      them without `limit`), each with `liveId`: the id of the Undivided session that
@@ -281,10 +287,10 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
   }
 
   /** What opening a session with these options would refuse (a mode Undivided does not allow), said before anything is written. */
-  function checkOpenOptions({ mode, model, effort, connection }) {
+  function checkOpenOptions({ mode, model, effort, connection, cwd }) {
     if (typeof adapter.checkOptions !== "function") return;
     try {
-      adapter.checkOptions({ mode, model, effort, ...(connection !== undefined ? { connection } : {}) });
+      adapter.checkOptions({ mode, model, effort, ...(connection !== undefined ? { connection } : {}), ...(cwd ? { cwd } : {}) });
     } catch (err) {
       throw new ActRefused(String(err?.message ?? err), "bad_options");
     }
@@ -300,7 +306,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
     let release = slot;
     try {
       if (typeof adapter.forkPoint !== "function" || typeof adapter.forkSession !== "function") throw new NotSupported("this adapter cannot fork a session");
-      checkOpenOptions({ mode, model, effort, connection });
+      checkOpenOptions({ mode, model, effort, connection, cwd });
       release ??= reserve();
       let cut = upToMessageId;
       if (at !== undefined && cut === undefined) {
@@ -559,7 +565,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
             if (conversation) {
               // Everything that can refuse the conversation part is asked before a file is touched, and its place is held.
               if (typeof adapter.forkPoint !== "function" || typeof adapter.forkSession !== "function") throw new NotSupported("this adapter cannot fork a session");
-              checkOpenOptions({ connection: state.connection?.name });
+              checkOpenOptions({ connection: state.connection?.name, cwd: info.cwd });
               slot = reserve();
               try {
                 upToMessageId = (await adapter.forkPoint(sessionId, to)).messageId;
@@ -861,6 +867,11 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
         cwd: s.state.cwd,
         phase: s.state.phase,
         turnOk: s.state.turnOk,
+        now: !s.ended && !s.state.requests.length && s.state.now ? oneLine(s.state.now) || "Working" : null,
+        turnStartedAt: s.state.turnStartedAt,
+        turnEndedAt: s.state.turnEndedAt,
+        turnMs: turnMs(s.state),
+        turnEnd: s.state.turnEnd,
         mode: s.state.mode,
         model: s.state.model,
         effort: s.state.effort,
@@ -919,6 +930,13 @@ function waitingWords(state) {
     words = open.length === 1 && typeof open[0].label === "string" && open[0].label ? open[0].label : r.tool;
   } else words = "a request";
   return oneLine(words) || "a request";
+}
+
+/** How long the latest turn has run, or took: null when its beginning, or its end once it is over, is not known. */
+function turnMs({ turnStartedAt, turnEndedAt, turnEnd }) {
+  const from = Date.parse(turnStartedAt ?? "");
+  const to = turnEnd === null ? Date.now() : Date.parse(turnEndedAt ?? "");
+  return Number.isFinite(from) && Number.isFinite(to) ? Math.max(0, to - from) : null;
 }
 
 const HELD_RESUME = "Another process seems to have this session open. If you resume it here, two processes write to one transcript, and one of them can silently lose a turn. Resume it only if you know the other one has stopped.";

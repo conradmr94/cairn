@@ -1,100 +1,62 @@
-/* Mindfulness: the frame of a project's screen: the head, the column with the conversation in it, and the foot. What is in the foot has
- * files of its own (now.css, answer.css, box.css), and so have the glow, the controls and the panels, which lie in this grid. */
+/* The frame of a project's screen: the head, the column over the line, the foot, and beside them a panel or More. The head and the foot are in the column's
+   own track of the grid, so the one left edge holds whatever is open beside them. */
+.session { container-type: size; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; overflow: clip; }
+.head { grid-row: 1; grid-column: 1; align-self: start; z-index: 4; min-width: 0; height: 5rem; padding: 1.35rem var(--x) 0; display: flex; align-items: baseline; gap: 0 1.4rem; font-size: var(--t-small); }
+.here { flex: none; max-width: 45%; font-size: inherit; }
+.here button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--page-ink); font-weight: var(--w-name); }
+/* the one thing you are here to do: yours, so it is in the face of what you write. No line under it until it is being written. */
+.here-one { flex: 1 1 auto; font-size: calc(1rem * var(--text)); color: var(--page-ink-said) !important; border-bottom-color: transparent !important; box-shadow: none !important; text-overflow: ellipsis; }
+.here-one::placeholder { font-size: var(--t-small); }
+.here-one:hover { border-bottom-color: var(--line-2) !important; }
+.here-one:focus { color: var(--page-ink) !important; border-bottom-color: var(--focus) !important; }
 
-.session {
-  container-type: size;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: var(--head) minmax(0, 1fr) auto;
-  overflow: hidden;
-  overflow: clip; /* hidden still scrolls when focus goes to something sliding in (the sheet), which pushed the page off to the left */
-}
+.column { grid-row: 1; grid-column: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.column > :not(.logwrap) { margin-inline: var(--x); flex: none; }
+.foot { grid-row: 2; grid-column: 1; min-width: 0; min-height: 0; z-index: 2; display: flex; flex-direction: column; }
+.foot > :not(.under) { margin-inline: var(--x); }
+.foot > .under { flex: none; }
 
-.head { grid-row: 1; grid-column: 1; display: flex; align-items: center; gap: 1rem; padding: 0 var(--side); min-width: 0; z-index: 3; }
-.here { flex: 1 1 auto; min-width: 0; }
-.here-name {
-  font-size: calc(1.35rem * var(--text));
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-.here-title { text-align: left; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* the column: the work, in one comfortable measure, fading softly at its top and bottom edges */
-.column { grid-row: 2; grid-column: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.75rem; position: relative; }
-.column > :not(.logwrap) { width: min(var(--column), 100% - 3rem); margin-inline: auto; flex: none; }
-.logwrap { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.log {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  padding: 1.5rem max(1.5rem, (100% - var(--column)) / 2) 2rem;
-  scrollbar-width: none;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 2.5rem, black calc(100% - 2.5rem), transparent);
-  mask-image: linear-gradient(to bottom, transparent 0, black 2.5rem, black calc(100% - 2.5rem), transparent);
-}
-.log::-webkit-scrollbar { display: none; }
-.log:focus-visible { outline: 1px solid var(--line-2); outline-offset: -4px; border-radius: 1rem; }
-.log .hint, #empty { color: var(--page-ink-quiet); font-size: calc(0.95rem * var(--text)); }
-#items { margin-top: auto; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.5rem; }
-.log .earlier { align-self: center; margin-bottom: 1rem; }
-#jump {
-  position: absolute;
-  left: 50%;
-  bottom: 0.75rem;
-  transform: translateX(-50%);
-  background: color-mix(in srgb, var(--page-raised-glass) 92%, transparent);
-  color: var(--page-ink);
-  box-shadow: 0 10px 30px var(--shadow-soft);
-}
-
-/* ---- the foot: what is happening now, a request, the message box. Always on screen; nothing of the theme's covers it ---------- */
-
-.foot {
-  grid-row: 3;
-  grid-column: 1;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.7rem;
-  padding: 0.25rem 0 2rem;
-  max-height: calc(100cqh - var(--head) - 5rem);
-  min-height: 0;
-  position: relative;
-}
-/* the last of the room's colour, under the message box only: nothing is written straight on it */
-.foot::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 5.5rem;
-  z-index: -1;
-  pointer-events: none;
-  background: linear-gradient(to top, rgba(var(--room), 0.14), transparent);
-}
-.session.past .foot::before { display: none; }
-.foot > * { width: min(var(--column), 100% - 3rem); flex: none; }
-
-/* a past or watched session is read: what sends or acts on a live one is not shown (the kit's Resume is, in its bar) */
+/* a past session is read: what sends or acts on a live one is not shown; its Resume stands on the line */
 .session.past .live-only { display: none !important; }
-.session.past .rewind-act { display: none; }
+.session.past .rewind-act, .session.past #quiet { display: none; }
 .session.past .actrow:not(:has(.fork-act)) { display: none; }
-.session.past .foot { padding-bottom: 1.25rem; }
+.pastbar { order: 9; position: relative; min-height: 3.25rem; display: flex; flex-direction: column; justify-content: flex-end; }
+.pastbar > p:first-child, .pastbar .hint:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pastbar::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--edge); }
+.pastbar:has(:focus-visible)::after { background: var(--focus); }
+.pastbar .row { display: flex; gap: 0 1.6rem; flex-wrap: wrap; align-items: baseline; }
+#resume { flex: 1; font-size: var(--t-read); color: var(--page-ink); font-weight: var(--w-name); padding: 0.75rem 0; outline: none; }
+.watchbar, .limits, .actspanel { padding: 0.8rem 0; border-top: 1px solid var(--line); font-size: var(--t-small); display: flex; flex-direction: column; gap: 0.5rem; overflow-wrap: anywhere; }
+.watchbar { margin-top: 5rem; }
+.watchbar .hint, .actspanel .hint { color: var(--page-ink-quiet); font-size: var(--t-small); }
+.watchbar .row, .actspanel .row, .rwactions { display: flex; gap: 0 1.6rem; flex-wrap: wrap; align-items: baseline; }
+.actspanel input[type="text"] { flex: 1 1 14rem; }
+.rwfiles { margin: 0; padding-left: 1.25rem; font-size: var(--t-small); }
 
-/* a phone: every button of the session's head stays inside the window (320px up); full screen is on the page of projects */
-@media (max-width: 30rem) {
-  .head { gap: 0.35rem; }
-  .head .round { width: 2.5rem; height: 2.5rem; }
-  .head .full-toggle { display: none; }
+/* said once, in one place, when a made-up agent answers (--fake, --demo). Where there is no room beside the column, it is only on the overview, which is
+   seen first. */
+.fake-mark { position: fixed; z-index: 9; right: max(1rem, env(safe-area-inset-right)); bottom: 0.5rem; font-size: calc(0.75rem * var(--text)); color: var(--page-ink-quiet); pointer-events: none; }
+
+body:has(:is(.side, .tray):not([hidden])) .fake-mark { left: 1rem; right: auto; }
+@media (max-height: 700px) { body:has(.side:not([hidden])) .fake-mark, body:has(.tray:not([hidden])) .fake-mark { display: none; } }
+@media (max-width: 70rem) {
+  .fake-mark { left: var(--side); right: auto; }
+  body:not([data-screen="overview"]) .fake-mark, body[data-moment] .fake-mark, body:has(.pane:not([hidden])) .fake-mark { display: none; }
 }
-@media (max-height: 680px) {
-  .foot { padding-bottom: 1rem; gap: 0.5rem; }
+@media (min-width: 1100px) {
+  .session:has(> .side:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(24rem, 42%); }
+  .session[data-side-w]:has(> .side:not([hidden])) { grid-template-columns: minmax(0, 1fr) min(var(--side-w), 72%); }
+  .session:has(> .tray:not([hidden])) { grid-template-columns: minmax(0, 1fr) 28rem; }
+  .session[data-sizing] { user-select: none; cursor: col-resize; }
 }
+/* what lies over the conversation covers it whole: no line of it shows between the head and the panel */
+@media (max-width: 1099.98px) { .session:has(> :is(.side, .tray):not([hidden])) > .column { opacity: 0; } }
+@media (max-width: 44rem) {
+  /* the project and what waits elsewhere on one row, your own line on the next: neither hides the other */
+  .head { height: auto; padding-block: 0.3rem 0; display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); }
+  .here { max-width: none; min-width: 0; }
+  .here button { min-height: 2.5rem; }
+  .here-one { grid-row: 2; grid-column: 1 / -1; padding-top: 0; }
+}
+/* a very short window (one at 200%): the head is one row high, and no more */
+@media (max-height: 520px) and (min-width: 44.01rem) { .session { --head: 2.9rem; } .head { height: 2.6rem; padding-top: 0.45rem; } }

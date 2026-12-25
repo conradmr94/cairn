@@ -6,6 +6,7 @@
 // session is a resumed past one. `startedIn` is never carried: where a session was started is not known for real sessions, and
 // Undivided does not guess it.
 import { summaryWords, turnActive, phaseWords } from "./phase.js";
+import { standsOf } from "./stands.js";
 
 export const NO_FOLDER = "No folder recorded";
 const UNTITLED = "(no title)";
@@ -83,7 +84,7 @@ const clean = (s) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim() : ""
  * The rows of the screen. `live` is GET /api/sessions, `past` is GET /api/past. A live session that has a
  * past record (a resumed one, or one that has had its first message) is one row, with the record's title and
  * time. `hay` is the lower-case text the filter searches, made here once.
- * @returns {Array<{ key: string, live: boolean, ended: boolean, liveId: string | null, sessionId: string | null, title: string, cwd: string | null, updatedAt: number | null, phase: string | null, heldElsewhere?: boolean | null, heldStatus?: string, resume: { ok: boolean, why: string | null }, hay: string }>}
+ * @returns {Array<{ key: string, live: boolean, ended: boolean, liveId: string | null, sessionId: string | null, title: string, cwd: string | null, updatedAt: number | null, phase: string | null, stands: string, heldElsewhere?: boolean | null, heldStatus?: string, resume: { ok: boolean, why: string | null }, hay: string }>}
  */
 export function sessionRows({ live = [], past = [] } = {}) {
   const liveById = new Map();
@@ -102,7 +103,7 @@ export function sessionRows({ live = [], past = [] } = {}) {
       key: liveId ? `live:${liveId}` : `past:${p.sessionId}`,
       live: liveId !== null, ended: summary?.ended === true, liveId, sessionId: p.sessionId,
       title: clean(p.title) || clean(summary?.title), cwd: p.cwd ?? summary?.cwd ?? null,
-      updatedAt: timeOf(p.updatedAt), phase: summary ? summaryWords(summary) : null, phaseKind: kindOf(summary),
+      updatedAt: timeOf(p.updatedAt), phase: summary ? summaryWords(summary) : null, stands: standsOf(summary),
       // Whether another program has this past session open: true, false, or not known (null: the entry did not say). A session Undivided
       // has open itself is Undivided's, and nothing is said of it.
       ...(liveId === null ? heldOf(p) : {}),
@@ -112,18 +113,10 @@ export function sessionRows({ live = [], past = [] } = {}) {
     if (used.has(s.id)) continue;
     rows.push(makeRow({
       key: `live:${s.id}`, live: true, ended: s.ended === true, liveId: s.id, sessionId: s.sessionId ?? null,
-      title: clean(s.title), cwd: s.cwd ?? null, updatedAt: null, phase: summaryWords(s), phaseKind: kindOf(s),
+      title: clean(s.title), cwd: s.cwd ?? null, updatedAt: null, phase: summaryWords(s), stands: standsOf(s),
     }));
   }
   return rows;
-}
-
-/** What a live session is doing, as one word a style can follow: "waiting" whenever a request waits, else its phase. Null for no summary. */
-function kindOf(s) {
-  if (!s) return null;
-  if (s.ended) return "ended";
-  if (s.phase === "failed" && s.turnOk === false) return "stopped"; // an error ended the turn: nothing is running
-  return s.waiting > 0 ? "waiting" : typeof s.phase === "string" ? s.phase : null;
 }
 
 /** The held state of a past entry as the row carries it: `heldElsewhere` is true, false or null (not known), `heldStatus` only with true. */
@@ -162,7 +155,7 @@ export function rowStatus(row, now = Date.now()) {
   const last = row.updatedAt === null ? null : `last active ${agoWords(row.updatedAt, now)}`;
   if (!row.live) return { phase: null, kind: null, when: last ?? "last active at an unknown time" };
   if (row.ended) return { phase: "Ended", kind: "ended", when: last ?? "" };
-  return { phase: row.phase ?? "Open in Undivided", kind: row.phaseKind ?? null, when: last ?? "" };
+  return { phase: row.phase ?? "Open in Undivided", kind: row.stands ?? null, when: last ?? "" };
 }
 
 // ---- grouping and order -------------------------------------------------------------------------------------------

@@ -1,0 +1,4 @@
+/* Beginning again (again.js): laid out as arriving is. */
+.moment[data-kind="again"] .lead { order: -1; margin: 0 0 0.9rem; color: var(--page-ink-quiet); }
+.moment[data-kind="again"] .above { display: flex; flex-direction: column; align-items: flex-start; }
+.moment[data-kind="again"] .above > * { flex: none; }

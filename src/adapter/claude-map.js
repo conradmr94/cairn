@@ -361,13 +361,13 @@ export function createMapper({ sessionId = null, cwd = null, tasks: seedTasks = 
 
   function mapResult(m) {
     const ok = m.subtype === "success" && m.is_error !== true;
-    // Claude Code ends a turn the user interrupted with terminal_reason "aborted_streaming".
-    const stopped = !ok && m.terminal_reason === "aborted_streaming";
+    // Claude Code ends a turn the user interrupted with terminal_reason "aborted_streaming", or "aborted_tools" when a tool was running.
+    const stopped = !ok && (m.terminal_reason === "aborted_streaming" || m.terminal_reason === "aborted_tools");
     const fields = stopped ? { ok, stopped: true } : { ok };
     if (!m.local_command) turns++; // /compact and /clear are not model turns
     if (Number.isFinite(m.total_cost_usd)) fields.usage = { costUsd: m.total_cost_usd, turns };
     const out = [...flushCompact(), event("turn_end", fields, null, m)];
-    if (!ok && m.terminal_reason !== "aborted_streaming") {
+    if (!ok && !stopped) {
       const message = (typeof m.result === "string" && m.result) || (Array.isArray(m.errors) && m.errors.join("; ")) || m.subtype || "the turn failed";
       out.push(event("turn_error", { message }, null, m));
     }

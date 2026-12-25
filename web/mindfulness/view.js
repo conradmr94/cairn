@@ -1,47 +1,62 @@
 // Mindfulness's view: the page's core. It holds what the page knows, draws it at most once per frame, and says which of the two screens is
-// shown: the overview of every project, or the one project that fills the window. The session itself (its bar, the conversation, a request
-// and the rules for answering it, the message box, status, acts, changes, banners) is the kit's (web/kit/session.js); the page around
-// it is drawn by one file for each concern, with a stylesheet of the same name beside most of them:
+// shown: the overview of every project, or the one project that fills the window; and it tells the light how things stand. The session itself (its bar,
+// the conversation, a request and the rules for answering it, the message box, status, acts, changes, banners) is the kit's (web/kit/session.js); the page
+// around it is drawn by one file for each concern, with a stylesheet of the same name beside most of them:
 //
-//   arrive.js    the passage in, and the room: the project's colour behind the work     (arrive.css)
-//   now.js       what the agent is doing now, and where you are                         (now.css)
-//   answer.js    the card of a request, made calmer                                     (answer.css)
-//   leave.js     the way out and back in, and the note about the project just left      (leave.css)
-//   overview.js  all projects, the box that finds one, the welcome                      (overview.css)
-//   pages.js     over the overview: a project's sessions, a new session, connections    (pages.css)
-//   settings.js  the connections' button and the look                                   (settings.css)
-//   glow.js      a request waiting in another session                                   (glow.css)
-//   panels.js    beside the conversation: changes, files, terminal, background tasks    (panels.css)
-//   controls.js  the session's controls, in a sheet                                     (controls.css)
-//   box.js       the message box: its height, a draft for each session                  (box.css)
-//   keys.js      the theme's own keys: which of the above is asked
+//   scene.js         the horizon, the one light on it, and a project's skyline           (the canvas; its place is in style.css)
+//   moments.js       the frame of a moment: arriving, waiting, reading, beginning again, leaving, closing the day    (moments.css)
+//   overview.js      every project, the box that finds one                               (overview.css), and welcome.js (welcome.css)
+//   pages.js         a project's sessions, a new session, the connections                (pages.css, fresh.css), each its own file
+//   settings.js      the settings and the look                                           (settings.css)
+//   arrive.js        going in; the page after four hours away
+//   now.js           what the agent is doing now; the project and your one line          (session.css, now.css)
+//   conversation.js  the finished steps, folded                                          (conversation.css)
+//   answer.js        a request has the page                                              (answer.css)
+//   box.js           the message box: its height, a draft for each session               (box.css)
+//   panels.js        beside the conversation: changes, files, terminal, background tasks (panels.css)
+//   controls.js      More: the session's controls                                        (controls.css)
+//   elsewhere.js     another session needs an answer                                     (elsewhere.css)
+//   wait.js, read.js the quiet view, and something to read in it                         (read.css)
+//   bell.js          a sound when a session needs you and you are not looking
+//   again.js         after ten minutes away
+//   leave.js         the way out and back in
+//   day.js           the end of the day                                                  (day.css)
+//   lines.js         the lines you write for yourself, kept by the server
+//   keys.js          the theme's own keys: which of the above is asked
 //
-// Each is made once, by createX(page), and gives back a few functions; the others reach it as page.x (page.leave, page.panels), when
-// they need it and not while they are made. What only one of them uses on the page it looks up itself. style.css has the tokens and
-// what everything shares; session.css the frame of a project's screen, conversation.css what is in the conversation (the kit draws both).
-// common.js has the small helpers.
+// Each is made once, by createX(page), and gives back a few functions; the others reach it as page.x (page.leave, page.panels), when they need it and
+// not while they are made. What only one of them uses on the page it looks up itself. words.js has the sentences with names in them, common.js the small
+// helpers. style.css has the tokens and the three places every screen is made of; session.css the frame of a project's screen.
 //
-// Principles: M1 deep focus without worry; M2 a passage the user starts, one project fills the window; M3 a quiet mark at the edge; M4
-// the work shown calmly. R1 the agent's step in words at all times; R2 only a blocking stop may interrupt; R3 a request is the kit's
-// complete card; R5 leaving a project says where it stands; R6 quiet must be trustworthy; R7 nothing moves unprompted but the glow and
-// new text; R8 few colours (only the art has any), one column; R9 nothing forced.
+// Principles: one thing to read, one line to write or press on, small words under it. The agent's step is said in words at all times. Only what needs an
+// answer may interrupt, and only it is warm. Leaving says where things stand. Nothing moves unprompted but the light, new text, and what needs you.
 //
-// Everything shown is built with createElement, createElementNS (the art) and textContent.
-import { standing } from "../kit/portfolio.js";
+// Everything shown is built with createElement and textContent.
 import { createTyping } from "../kit/typing.js";
+import { beganAt, sinceAt, standsOf } from "../kit/stands.js";
 import { el } from "../kit/dom.js";
+import { createScene } from "./scene.js";
+import { createLines } from "./lines.js";
+import { createMoments } from "./moments.js";
 import { createArrive } from "./arrive.js";
 import { createNow } from "./now.js";
+import { createConversation } from "./conversation.js";
 import { createAnswer } from "./answer.js";
 import { createLeave } from "./leave.js";
 import { createOverview } from "./overview.js";
 import { createPages } from "./pages.js";
 import { createSettings } from "./settings.js";
-import { createGlow } from "./glow.js";
+import { createElsewhere } from "./elsewhere.js";
 import { createPanels } from "./panels.js";
 import { createControls } from "./controls.js";
 import { createBox } from "./box.js";
+import { createWait, isUnheard } from "./wait.js";
+import { createRead } from "./read.js";
+import { createBell } from "./bell.js";
+import { createAgain } from "./again.js";
+import { createDay } from "./day.js";
 import { createKeys } from "./keys.js";
+import { rootOf } from "./words.js";
 
 /**
  * What the files of the page share. Only view.js writes `state`, `meta`, `which` and `seen`.
@@ -50,68 +65,108 @@ import { createKeys } from "./keys.js";
  * @property {Record<string, HTMLElement>} nodes the places on the page that more than one file needs
  * @property {object} session the kit's session view, and `sn` its nodes
  * @property {object | null} state the session shown, as the store has it
- * @property {object | null} meta what the store knows besides: the lists, the connection, which session is shown
+ * @property {object | null} meta what the store knows besides: the lists, the connection, which session is shown, your lines
  * @property {string | null} which the live handle or past id last drawn
- * @property {{ which: string, past: boolean, cwd: string | null, standing: object | null, href: string, sessionId: string | null } | null} seen
+ * @property {{ which: string, past: boolean, cwd: string | null, stands: string, href: string, sessionId: string | null } | null} seen
  *   the session shown, as last drawn: which it is, always, even before its first state has come (then it says only where it is, if
  *   the lists know). The project just left is this, as it was when you left.
- * And each concern under its own name: arrive, now, answer, leave, overview, pages, settings, glow, panels, controls, box.
+ * @property {() => { which: string, sessionId: string | null } | null} here the session shown, as lines.js knows one
+ * @property {() => void} reach puts out of reach what is out of sight: the screen not shown, or both under a moment
+ * @property {() => void} lit a moment opened or closed: the light and the skyline are told at once
+ * @property {() => void} lightChanged the look changed, or the column is narrower or wider: the light is drawn again where it now stands
+ * And each concern under its own name: lines, moments, settings, arrive, now, conversation, answer, leave, overview, pages, elsewhere, panels, controls,
+ * box, wait, read, bell, again, day.
  */
 
 /**
  * @param {object} actions the theme's own (main.js); the session's are the kit's, added by `kit.sessionView`
  * @param {{ sessionView: Function }} kit the kit's entry (start.js)
- * @param {{ nowline: HTMLElement, nowPhase: HTMLElement, nowWords: HTMLElement, nowHint: HTMLElement, runsWarn: HTMLElement,
- *   runsWarnWords: HTMLElement, runsWarnHide: HTMLElement }} own what place.js made
+ * @param {ReturnType<import("./place.js").placeSession>} own what place.js made
  */
 export function createView(actions, kit, own) {
   const $ = (id) => document.getElementById(id);
   const body = document.body;
   const nodes = {
     overview: $("overview"), ovCol: $("ov-col"), projects: $("projects"), filter: $("filter"), newSession: $("new-session"),
-    sessionScreen: $("session-screen"), side: $("side"), tray: $("tray"), orbZone: $("orb-zone"), orbPanel: $("orb-panel"),
+    sessionScreen: $("session-screen"), side: $("side"), tray: $("tray"), elsewhereZone: $("elsewhere-zone"), elsewhereNote: $("elsewhere-note"),
   };
   /** @type {Page} */
   const page = { actions, nodes, session: null, sn: null, state: null, meta: null, which: null, seen: null };
 
-  // The theme's own places count as typing places (the kit's answer rules): a request never takes the cursor from them, and y and n
-  // never answer from them or within 2 seconds of a key in them. The glow and its note are among them: from there you are thinking
-  // about another session, and a y must not answer this one. A new place that can hold the cursor is added here.
+  // The theme's own places count as typing places (the kit's answer rules): a request never takes the cursor from them, and y and n never answer from
+  // them or within 2 seconds of a key in them. The words about another session are among them: from there you are thinking of that one, and a y must not
+  // answer this one. So is your own line in the head, and every moment. A new place that can hold the cursor is added here.
+  const place = (node, words) => ({ typing: createTyping({ form: node }), node, words });
   const session = kit.sessionView(actions, {
     typing: [
-      { typing: createTyping({ form: nodes.overview }), node: nodes.overview, words: "the list of projects" },
-      { typing: createTyping({ form: nodes.tray }), node: nodes.tray, words: "the session's controls" },
-      { typing: createTyping({ form: nodes.side }), node: nodes.side, words: "the panel beside the conversation" },
-      { typing: createTyping({ form: nodes.orbZone }), node: nodes.orbZone, words: "the glow for a session waiting elsewhere" },
-      { typing: createTyping({ form: nodes.orbPanel }), node: nodes.orbPanel, words: "the note about a session waiting elsewhere" },
+      place(nodes.overview, "the list of projects"),
+      place($("moment"), "the page in front of the session"),
+      place($("here-one"), "your own line, at the top"),
+      place(nodes.tray, "the session's controls"),
+      place(nodes.side, "the panel beside the conversation"),
+      place(nodes.elsewhereZone, "the words about another session"),
+      place(nodes.elsewhereNote, "the note about another session"),
     ],
     picking: () => page.arrive.picking(),
     pickDone: (r) => page.arrive.pickDone(r),
-    toList: () => page.leave.comeOut(true),
+    toList: () => page.leave.open(),
     heldBack: () => null,
     render: () => render(),
   });
   const sn = session.nodes;
-  page.session = session;
-  page.sn = sn;
+  Object.assign(page, { session, sn, here: () => (page.which === null ? null : { which: page.which, sessionId: page.state?.id ?? page.seen?.sessionId ?? null }), reach, lightChanged: () => scene.draw(), lit: () => page.state && light(body.dataset.screen === "session") });
 
+  // Started with --fake or --demo: said once, in one place that is always there, so nobody takes what the fake agent says for Claude's.
+  if (document.querySelector('meta[name="undivided-fake"]')) body.append(el("p", { class: "fake-mark", text: "A made-up agent answers here. Nothing is sent to Claude." }));
+
+  const lines = (page.lines = createLines(page));
+  const moments = (page.moments = createMoments(page));
+  const bell = (page.bell = createBell(page));
   page.settings = createSettings(page);
-  // Started with --fake: said on both screens, so nobody takes what the fake agent says for Claude's.
-  if (document.querySelector('meta[name="undivided-fake"]')) {
-    const mark = () => el("p", { class: "fake-mark", text: "A fake agent answers here. Nothing is sent to Claude." });
-    $("ov-status").parentNode.insertBefore(mark(), $("ov-status"));
-    $("foot").prepend(mark());
-  }
   const arrive = (page.arrive = createArrive(page));
   const box = (page.box = createBox(page));
   const pages = (page.pages = createPages(page));
+  const leave = (page.leave = createLeave(page));
   const overview = (page.overview = createOverview(page));
-  const leave = (page.leave = createLeave(page)); // its note goes in after the welcome
   const now = (page.now = createNow(page, own));
+  const conversation = (page.conversation = createConversation(page));
   const answer = (page.answer = createAnswer(page));
   const controls = (page.controls = createControls(page));
-  const glow = (page.glow = createGlow(page));
+  const elsewhere = (page.elsewhere = createElsewhere(page));
   const panels = (page.panels = createPanels(page));
+  const wait = (page.wait = createWait(page));
+  page.read = createRead(page);
+  page.again = createAgain(page);
+  const day = (page.day = createDay(page));
+
+  // ---- the light -------------------------------------------------------------------------------------------------------------------
+
+  /** Where the column you read ends, on the screen that is shown: the light stands there. */
+  function edge() {
+    const at = $(body.dataset.moment ? "moment" : body.dataset.screen === "session" ? "under" : "ov-col");
+    const r = at?.getBoundingClientRect?.();
+    if (!r?.width) return null;
+    const side = parseFloat(globalThis.getComputedStyle?.(at.querySelector(".under") ?? at)?.paddingRight ?? "") || 0;
+    return r.right - side;
+  }
+  const scene = (page.scene = createScene(document, $("scene"), { edge, foot: () => moments.foot }));
+  const time = (iso) => {
+    const t = Date.parse(iso ?? "");
+    return Number.isFinite(t) ? t : null;
+  };
+  /** The light says what the words on the screen say: how this session stands, or on the overview what the large sentence begins with. */
+  function light(inSession) {
+    const { state, meta, seen } = page;
+    if (inSession) {
+      const cwd = rootOf(state.cwd ?? seen?.cwd ?? arrive.goingTo ?? null);
+      const stands = meta.reading || isUnheard(meta) ? "closed" : standsOf(state);
+      return scene.set({ cwd, stands, began: beganAt(state), since: stands === "working" ? null : sinceAt(state), land: moments.land });
+    }
+    const open = (meta.sessions ?? []).filter((x) => !x.ended);
+    const first = isUnheard(meta) ? null : (open.find((x) => standsOf(x) === "waiting") ?? open.find((x) => standsOf(x) === "working"));
+    if (!first) return scene.set({ cwd: null, stands: "closed", began: null, since: null, land: false });
+    scene.set({ cwd: rootOf(first.cwd ?? null), stands: standsOf(first), began: time(first.turnStartedAt), since: null, land: false });
+  }
 
   // ---- drawing, at most once per frame ----------------------------------------------------------------------------------
 
@@ -122,6 +177,8 @@ export function createView(actions, kit, own) {
     page.meta = nextMeta;
     session.set(nextState, nextMeta);
     now.title();
+    if (silent && !nextMeta.silent) readLines();
+    silent = nextMeta.silent === true;
     if (frame) return;
     let timer = null;
     const run = () => {
@@ -146,16 +203,18 @@ export function createView(actions, kit, own) {
     const arrived = which !== null && which !== page.which;
     const changed = session.screen(inSession, reading);
     if (arrived || !inSession) panels.close(false);
+    // A moment belongs to the screen it stands before.
+    if (arrived || (changed && !inSession)) moments.close(false);
     if (changed && !inSession && page.seen) leave.hasLeft(page.seen);
-    if (inSession) leave.forget();
     page.which = which;
     const { picked, forRequest } = arrived ? arrive.landed() : { picked: false, forRequest: false };
     if (arrived) {
-      page.seen = { which, past: reading, cwd: knownCwd(which), standing: null, href: hereHref(), sessionId: null };
+      page.seen = { which, past: reading, cwd: knownCwd(which), stands: "closed", href: hereHref(), sessionId: null };
       arrive.headFor(null); // said once, for the arrival; from here the session and the lists say where it is
+      leave.came();
     }
 
-    setScreen(inSession ? "session" : "overview", arrived && !changed);
+    setScreen(inSession ? "session" : "overview");
     nodes.sessionScreen.classList.toggle("past", reading); // a past or watched session: nothing that sends is shown
     if (inSession) {
       const typingHere = document.activeElement === sn.prompt;
@@ -163,7 +222,10 @@ export function createView(actions, kit, own) {
       if (typingHere && sn.prompt.disabled) sn.log.focus(); // and one that shuts gives it to the conversation, not to nothing
       if (!sn.prompt.disabled && !sn.prompt.placeholder) sn.prompt.placeholder = "Say something";
     }
-    if (changed && inSession) pages.close(false); // a page over the overview does not wait there for the way back
+    if (changed && inSession) {
+      pages.close(false); // a page over the overview does not wait there for the way back
+      page.settings.close(false);
+    }
     pages.fresh.refresh();
     if (changed || picked) {
       // Going in: the message box (a past one is read: the conversation). Coming out: the project just left, so Enter goes back.
@@ -172,23 +234,26 @@ export function createView(actions, kit, own) {
     }
     session.renderBanners();
     if (inSession) {
+      const { state } = page;
+      // Only the session's own state says where it stands; until it has come (cwd still null), what the lists know stands.
+      if (state.cwd) page.seen = { which, past: reading, cwd: state.cwd, stands: reading ? "closed" : standsOf(state), href: hereHref(), sessionId: state.id };
+      lines.settle(page.here());
+      arrive.render(); // before the conversation is drawn: whether you stand in the doorway first
+      page.again.render();
+      wait.render(); // and a request comes to a clear page
       session.renderSession();
+      conversation.render();
       answer.render();
       now.render();
       controls.render();
       panels.sync();
-      // Only the session's own state says where it stands; until it has come (cwd still null), what the lists know stands.
-      const { state } = page;
-      if (state.cwd) page.seen = { which, past: reading, cwd: state.cwd, standing: standing(state), href: hereHref(), sessionId: state.id };
-      arrive.room(state.cwd ?? page.seen?.cwd ?? arrive.goingTo);
-    } else if (changed) {
-      controls.close(false);
-      arrive.room(null);
-    }
-    glow.render(inSession);
+      leave.render();
+    } else if (changed) controls.close(false);
+    elsewhere.render(inSession);
     overview.render(false);
-    if (changed && !inSession) leave.openProject();
-    leave.render();
+    day.render();
+    bell.render();
+    light(inSession);
     if (firstDraw) {
       firstDraw = false;
       // Transitions only once the first screen is drawn: a page opened on a session does not fade into it.
@@ -213,29 +278,39 @@ export function createView(actions, kit, own) {
     return meta.watching ? `/?w=${enc(meta.reading)}` : `/?p=${enc(meta.reading)}`;
   }
 
-  /** Which screen is current: the overview or the project. The passage is the stylesheet's (a blurred crossfade); nothing here waits on it. */
-  let arriveFlip = false;
-  function setScreen(name, sameScreenArrival) {
-    if (body.dataset.screen !== name) {
-      body.dataset.passage = name === "session" ? "in" : "out";
-      body.dataset.screen = name;
-    } else if (sameScreenArrival && name === "session") {
-      // From one session to another (the glow's Go to it, another session of this project): the column arrives again, gently.
-      arriveFlip = !arriveFlip;
-      nodes.sessionScreen.dataset.arrive = arriveFlip ? "a" : "b";
-    }
+  /** Which screen is current: the overview or the project. How one gives way to the other is the stylesheet's; nothing here waits on it. */
+  function setScreen(name) {
+    if (body.dataset.screen !== name) body.dataset.screen = name;
     nodes.overview.classList.toggle("is-current", name === "overview");
     nodes.sessionScreen.classList.toggle("is-current", name === "session");
-    // The screen not shown is out of reach: no Tab, no screen reader, no click, while it fades.
-    nodes.overview.inert = name !== "overview";
-    nodes.sessionScreen.inert = name !== "session";
+    reach();
   }
+  /** What is not in sight is out of reach: no Tab, no screen reader, no click. Under a moment that is both screens. */
+  function reach() {
+    const free = body.dataset.moment ? null : body.dataset.screen;
+    nodes.overview.inert = free !== "overview";
+    nodes.sessionScreen.inert = free !== "session";
+  }
+
+  // Your lines are read once as the page opens, and again when you are back in it: another page may have written one. Until they have come nothing is
+  // decided from their being empty.
+  const readLines = () => lines.read().then((first) => first && render());
+  let silent = false; // when Undivided answers again, what it could not be given before is offered again (lines.js)
+  readLines();
+  /** You are leaving this window, or it is closing: what was not kept yet is, and that you were here. */
+  function away() {
+    lines.flush();
+    if (page.state?.cwd && (page.meta?.handle || page.meta?.reading)) lines.visit(page.state.cwd);
+  }
+  document.addEventListener("visibilitychange", () => document.hidden && away());
+  globalThis.addEventListener?.("pagehide", away);
 
   /** The person is back in this window, perhaps from signing in in a terminal: what was missing is asked for again. */
   function returned() {
     overview.returned();
     pages.fresh.returned();
+    readLines();
   }
 
-  return { ...session, update, returned, ...createKeys(page) };
+  return { ...session, update, returned, listens: () => bell.listens, ...createKeys(page) };
 }

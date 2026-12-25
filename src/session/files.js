@@ -15,11 +15,11 @@
 //   folder). A walk is bounded in depth and stops at `maxScan` (20000) names; both stop at `timeMs` (1500 ms). git's whole list is
 //   filtered by the query before anything is cut, so a file late in a big list is found (git's output is bounded by its buffer).
 // - It stays inside the folder: `dir` is realpath'd, and every candidate is realpath'd and must still be inside it and be
-//   a file, so a link that points out of the folder (or nowhere) is never listed and never followed. git is run with
-//   its fsmonitor off and no hooks, reading only (`ls-files`).
+//   a file, so a link that points out of the folder (or nowhere) is never listed and never followed. git is run only through
+//   git.js, reading only (`ls-files`); where that will not run it (a partial clone and an older git), the walk is what there is.
 import fs from "node:fs";
 import path from "node:path";
-import { execFile } from "node:child_process";
+import { createGit, tokens } from "./git.js";
 import { PRIVATE_WORDS } from "./private-files.js";
 
 export const MAX_QUERY = 200;
@@ -29,6 +29,8 @@ const TIME_MS = 1500;
 const MAX_DEPTH = 12;
 const MAX_CHECKS = 400; // candidates looked at on disk for one answer (a few links that fail do not cost the answer)
 const GIT_BUFFER = 8 * 1024 * 1024;
+const { look, run } = createGit();
+const IGNORE_STEPS = 10_000_000; // comparisons for one answer, under a second: a .gitignore that asks for more is not followed to its end
 const SKIP_DIRS = new Set(["node_modules"]);
 
 /** The query is not a plain filter. */
@@ -48,16 +50,43 @@ export function checkQuery(q) {
   return q.toLowerCase();
 }
 
-function gitList(root, ms) {
-  return new Promise((resolve) => {
-    execFile(
-      "git",
-      ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-      { cwd: root, timeout: Math.max(1, ms), maxBuffer: GIT_BUFFER, windowsHide: true, encoding: "utf8", env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" } },
-      (err, stdout) => resolve(err ? null : stdout.split("\0").filter(Boolean)),
-    );
-  });
+/** git's list of the folder's files, or null when git has none to give. */
+async function gitList(root, ms) {
+  const out = await run(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], look(ms), GIT_BUFFER);
+  return out.fail || out.overflow ? null : tokens(out);
 }
+
+/**
+ * Whether `text` is what `glob` (`*` and `?`) says, whole; `one` compares two pieces and `star` knows the piece that stands for any number.
+ * It goes back to the last star only, so it takes at most the product of the two lengths: made into a regular expression, one line of a
+ * folder's .gitignore with a dozen stars could keep Undivided busy for years. `left.steps` bounds a whole .gitignore of such lines.
+ */
+function globs(glob, text, one, star, left) {
+  let g = 0;
+  let t = 0;
+  let backTo = -1;
+  let from = 0;
+  while (t < text.length) {
+    if (--left.steps < 0) return false;
+    if (g < glob.length && star(glob[g])) {
+      backTo = g++;
+      from = t;
+    } else if (g < glob.length && one(glob[g], text[t])) {
+      g++;
+      t++;
+    } else if (backTo >= 0) {
+      g = backTo + 1;
+      t = ++from;
+    } else return false;
+  }
+  return { rest: glob.slice(g) };
+}
+const inName = (glob, name, left) => {
+  const end = globs(glob, name, (g, c) => g === "?" || g === c, (g) => g === "*", left);
+  return !!end && /^\**$/.test(end.rest);
+};
+/** Both as lists of names. `**` stands for any number of folders; at the end, for everything inside. */
+const inPath = (glob, names, left) => globs(glob, names, (g, name) => inName(g, name, left), (g) => g === "**", left)?.rest?.length === 0;
 
 /** The folder's own .gitignore as a test `(relativePath, isDir) => ignored`. Only a regular file at the top is read. */
 async function loadIgnore(root) {
@@ -71,7 +100,8 @@ async function loadIgnore(root) {
   }
   const rules = [];
   for (const raw of text.split(/\r?\n/)) {
-    let line = raw.replace(/(?<!\\)\s+$/, "");
+    let line = raw.trimEnd();
+    if (line !== raw && line.endsWith("\\")) line += " "; // a space at the end that is meant
     if (!line || line.startsWith("#")) continue;
     const negate = line.startsWith("!");
     if (negate) line = line.slice(1);
@@ -80,17 +110,13 @@ async function loadIgnore(root) {
     const anchored = line.includes("/");
     line = line.replace(/^\//, "");
     if (!line) continue;
-    const body = line
-      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-      .replace(/\*\*\/?/g, "\0")
-      .replace(/\*/g, "[^/]*")
-      .replace(/\?/g, "[^/]")
-      .replace(/\0/g, "(?:.*/)?");
-    rules.push({ negate, dirOnly, re: new RegExp(anchored ? `^${body}$` : `(?:^|/)${body}$`) });
+    rules.push({ negate, dirOnly, glob: anchored ? line.split("/") : ["**", line] });
   }
+  const left = { steps: IGNORE_STEPS };
   return (rel, isDir) => {
+    const names = rel.split("/");
     let ignored = false;
-    for (const r of rules) if ((!r.dirOnly || isDir) && r.re.test(rel)) ignored = !r.negate;
+    for (const r of rules) if ((!r.dirOnly || isDir) && inPath(r.glob, names, left)) ignored = !r.negate;
     return ignored;
   };
 }
@@ -113,7 +139,7 @@ async function walk(root, { maxScan, deadline }) {
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
-      if (++seen > maxScan) return { names, complete: false };
+      if (++seen > maxScan || Date.now() >= deadline) return { names, complete: false };
       const child = rel ? `${rel}/${entry.name}` : entry.name;
       if (ignored(child, entry.isDirectory())) continue;
       if (entry.isDirectory()) {
@@ -242,23 +268,10 @@ async function resolveInside(dir, plain) {
   return { root, real };
 }
 
-/** git's own env less every GIT_* variable (none can point it at another repository), plus the ones that keep it quiet. */
-function gitEnv() {
-  const env = {};
-  for (const [k, v] of Object.entries(process.env)) if (!k.toUpperCase().startsWith("GIT_") && v !== undefined) env[k] = v;
-  return { ...env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
-}
-
 /** What git ignores under `rel` of the work tree that holds `root`: a Set of paths relative to `root` (a folder ends in "/"), or null. */
-function gitIgnored(root, rel) {
-  return new Promise((resolve) => {
-    execFile(
-      "git",
-      ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=false", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", rel || "."],
-      { cwd: root, timeout: GIT_MS, maxBuffer: 4 * 1024 * 1024, windowsHide: true, encoding: "utf8", env: gitEnv() },
-      (err, stdout) => resolve(err ? null : new Set(String(stdout).split("\0").filter(Boolean))),
-    );
-  });
+async function gitIgnored(root, rel) {
+  const out = await run(root, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", rel || "."], look(GIT_MS));
+  return out.fail || out.overflow ? null : new Set(tokens(out));
 }
 
 const byName = (a, b) => {

@@ -6,7 +6,7 @@
 // Everything shown is built with createElement and textContent. Session text (a reply, a command, a file's
 // content) is never given to the browser as HTML. Long text is capped, with a button to show more, so a
 // huge result cannot freeze the page.
-import { modeLabel, count, toText, inputParts, firstLine, oneLine, selectOptions, modelName, resolveModelId } from "./format.js";
+import { modeLabel, effortLabel, count, toText, inputParts, firstLine, oneLine, selectOptions, modelName, resolveModelId } from "./format.js";
 import { turnActive, phaseWords } from "./phase.js";
 import { resumeCheck } from "./portfolio.js";
 import { promptState, screenKey } from "./screen.js";
@@ -25,11 +25,13 @@ import { fileRow, diffRows, basisWords, listSummary, truncatedWords, problemWord
 import { splitActions } from "./layout.js";
 import { createComposer } from "./composer-ui.js";
 import { imagesWords, setTextIfChanged, displayName } from "./composer.js";
-import { createTyping, createFieldTyping, combineTyping, pageKey, isTextEntry } from "./typing.js";
+import { createTyping, createFieldTyping, createAlone, guardPress, combineTyping, pageKey, isTextEntry } from "./typing.js";
 import {
   requestKind, keyHelp, mayTakeFocus, TO_REQUEST_CHORD, allowAnswer, denyAnswer, suggestionChoices, suggestionAnswer,
-  emptyPick, applyPick, unanswered, questionAnswer, planText, planAnswer, planChangesLabel,
+  emptyPick, applyPick, unanswered, questionAnswer, planText, planAnswer,
 } from "./request.js";
+import { askWords, stepLine } from "./plain.js";
+import { drawAsk, drawAlways, drawAnswers, saidWhy, codeLine, watchBelow } from "./ask.js";
 import { el, put } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 
@@ -79,10 +81,9 @@ const EMPTY_LIVE = "Nothing has been said yet. Type a message below. Enter sends
 const TAIL_ITEMS = 200; // a log opened with more items than this is drawn from its tail; "show earlier" adds this many
 
 /** Text in a <pre>: the first `first` characters, then a button that adds `CHUNK` more at a time. */
-function cappedPre(text, { first = RESULT_FIRST, className = "", label = null } = {}) {
+function cappedPre(text, { first = RESULT_FIRST, className = "" } = {}) {
   const wrap = el("div", { class: "capped" });
-  // A text with a label can be reached with Tab and scrolled with the arrow keys (the plan).
-  const pre = el("pre", { class: `text ${className}`.trim(), dir: /\bprose\b/.test(className) ? "auto" : false, tabIndex: label ? 0 : -1, role: label ? "region" : false, "aria-label": label });
+  const pre = el("pre", { class: `text ${className}`.trim(), dir: /\bprose\b/.test(className) ? "auto" : false, tabIndex: -1 });
   let shown = Math.min(first, text.length);
   pre.textContent = text.slice(0, shown);
   wrap.append(pre);
@@ -264,12 +265,14 @@ export function createSessionView(parts, actions, options = {}) {
   // theme names (such as a list of sessions beside the session: its filter, the folder box, a row's name, and every control in it): a
   // request never takes the focus from them, and y and n never answer from them or within 2 seconds of a key in them.
   const typing = places.reduce((all, place) => combineTyping(all, place.typing), combineTyping(combineTyping(createTyping({ form: $("promptform") }), createTyping({ form: $("acts") })), createFieldTyping({ doc: document })));
+  // A letter in a word is never an answer: y and n are held back for a moment, and dropped when another key comes before or after.
+  const alone = createAlone({ doc: document, dropped: (why) => sayNoAnswer(why) });
   /** Which typing place has the cursor, in words. */
   function typingWhere() {
     const at = document.activeElement;
     const named = places.find((place) => place.node.contains(at));
     if (named) return named.words;
-    if (nodes.form.contains(at) || nodes.acts.contains(at) || !isTextEntry(at)) return "the message box area";
+    if (nodes.form.contains(at) || nodes.acts.contains(at) || !isTextEntry(at)) return "the message box";
     return "a box you are typing in";
   }
   nodes.mode.addEventListener("change", () => actions.setMode(nodes.mode.value));
@@ -524,9 +527,9 @@ export function createSessionView(parts, actions, options = {}) {
     nodes.pastmodel.textContent = state.model ? `Model: ${modelName(state.model, models)}` : "";
 
     const efforts = models.find((m) => m.id === modelId)?.efforts ?? [];
-    const effortOptions = efforts.map((e) => ({ value: e, label: e }));
-    if (!state.effort) effortOptions.unshift({ value: "", label: "default (not set)", disabled: true });
-    else if (!efforts.includes(state.effort)) effortOptions.unshift({ value: state.effort, label: `${state.effort} (current)`, disabled: true });
+    const effortOptions = efforts.map((e) => ({ value: e, label: effortLabel(e) }));
+    if (!state.effort) effortOptions.unshift({ value: "", label: "its usual effort", disabled: true });
+    else if (!efforts.includes(state.effort)) effortOptions.unshift({ value: state.effort, label: `${effortLabel(state.effort)} (current)`, disabled: true });
     fillSelect(nodes.effort, effortOptions, state.effort ?? "", !efforts.length || meta.connection !== "live");
 
     nodes.stop.disabled = !active || stopping;
@@ -702,13 +705,13 @@ export function createSessionView(parts, actions, options = {}) {
 
   function updateStep(node, item) {
     node._item = item;
-    const status = item.ok === null ? "running" : item.ok ? "ok" : "FAILED";
+    const status = item.ok === null ? "Now:" : item.ok ? "Done:" : "Failed:";
     node.dataset.status = item.ok === null ? "running" : item.ok ? "ok" : "failed";
     node.classList.remove("sub");
     const who = belong(node, item);
     const summary = node.firstElementChild;
     summary.textContent = "";
-    put(summary, el("span", { class: "st", text: status }), who, el("span", { class: "label", text: oneLine(item.label, 200) }), item.ok === false && item.result ? el("span", { class: "why", text: firstLine(toText(item.result)) }) : null);
+    put(summary, el("span", { class: "st", text: status }), who, el("span", { class: "label", title: oneLine(item.label, 200), text: oneLine(stepLine(item), 200) }), item.ok === false && item.result ? el("span", { class: "why", text: firstLine(toText(item.result)) }) : null);
     if (node.open) fillStepBody(node);
   }
 
@@ -1009,16 +1012,27 @@ export function createSessionView(parts, actions, options = {}) {
 
   function renderRequest() {
     const request = meta?.handle ? state.requests[0] : undefined; // a past session shows no request: there is nothing to answer
+    const byUs = guard.answering;
     guard.show(request?.requestId ?? null);
     const panel = nodes.request;
-    nodes.requestHint.hidden = !request;
-    setTextIfChanged(nodes.requestHint, request ? `A request is waiting for you, above. Press ${TO_REQUEST_CHORD} to go to it, from here too. Nothing typed in this box can answer it.` : "");
+    if (shownRequest && request?.requestId !== shownRequest.requestId) keepWhy(byUs);
+    // Seen, the short of it; said, the whole of it. Written once for each request, so it is not said again.
+    if (request && request.requestId !== shownRequest?.requestId) {
+      nodes.requestHint.hidden = false;
+      nodes.requestHint.textContent = "";
+      nodes.requestHint.append(el("span", { "aria-hidden": "true", text: `${TO_REQUEST_CHORD} to answer` }), el("span", { class: "sr", text: `A request is waiting for you, above. Press ${TO_REQUEST_CHORD} to go to it, from here too. Nothing typed in this box can answer it.` }));
+    }
     if (!request) {
       const hadFocus = shownRequest && (panel.contains(document.activeElement) || document.activeElement === document.body);
+      // Gone, and not by an answer from here, while its turn goes on: another window answered it, or it is no longer asked. That is said.
+      if (shownRequest && shownFor === meta?.handle && !byUs && !stopping && turnIsActive()) closedElsewhere = true;
       panel.hidden = true;
       panel.textContent = "";
       shownRequest = null;
+      sayClosed();
       gated = [];
+      below = null;
+      alone.drop();
       clearTimeout(armTimer);
       if (hadFocus) nodes.prompt.focus(); // the question is answered; carry on typing
       return;
@@ -1028,10 +1042,16 @@ export function createSessionView(parts, actions, options = {}) {
     // has been typed into it stays.
     if (shownRequest && request.requestId === shownRequest.requestId) {
       const note = panel.querySelector(".more-waiting");
-      if (note) note.textContent = more > 0 ? `${more} more request${more === 1 ? "" : "s"} waiting after this one.` : "";
+      if (note) note.textContent = moreWords(more);
+      below?.check();
       return;
     }
     shownRequest = request;
+    shownFor = meta.handle;
+    closedElsewhere = false;
+    sentWhy = "";
+    alone.drop(); // a letter meant for the request before this one
+    askSaid = el("p", { class: "ask-said", role: "status" });
     panel.textContent = "";
     panel.hidden = false;
     panel.scrollTop = 0; // the new request starts at its top, not where the last one was scrolled to (its body is new too)
@@ -1039,12 +1059,12 @@ export function createSessionView(parts, actions, options = {}) {
 
     const kind = requestKind(request);
     const who = request.agentId ? agentOf(request.agentId) : null;
-    const heading = request.title ?? (request.tool ? `Claude wants to use ${request.tool}` : "Claude is asking you something");
-    panel.append(el("h2", { id: "request-title", text: `Waiting on you: ${heading}` }));
+    const words = kind === "question" || kind === "plan" ? null : askWords(request, state.cwd);
+    panel.dataset.kind = words?.kind ?? kind;
+    panel.append(el("h2", { id: "request-title", text: words?.head ?? (kind === "question" ? "It has a question for you." : "It has a plan for you to read.") }));
     panel.setAttribute("aria-labelledby", "request-title");
     if (who || request.agentId) panel.append(el("p", { class: "from", text: `Asked by subagent ${who?.name ?? ""}${who?.task ? `: ${who.task}` : ""}`.trim() }));
-    if (request.description && (kind === "tool" || kind === "other")) panel.append(el("p", { class: "what", dir: "auto", text: request.description }));
-    if (kind === "other") panel.append(el("p", { class: "hint", text: `This is a ${request.type} request. This client can only allow or deny it as it stands.` }));
+    if (kind === "other") panel.append(el("p", { class: "hint", text: `Undivided does not know this kind of request (${oneLine(String(request.type), 60)}). It can only be allowed or denied as it stands.` }));
 
     const send = (answer) => {
       if (answer) answerNow(request.requestId, answer);
@@ -1052,26 +1072,36 @@ export function createSessionView(parts, actions, options = {}) {
     /** A button that sends an answer: enabled once the guard is armed and `ok()` holds. */
     const control = (text, className, answer, ok = () => true) => {
       const b = el("button", { type: "button", class: className, text });
-      b.addEventListener("click", () => send(answer()));
+      const typedOn = guardPress(b, { alone, refused: () => sayNoAnswer("typed") });
+      b.addEventListener("click", () => {
+        if (!typedOn()) send(answer());
+      });
       gated.push({ node: b, ok });
       return b;
     };
 
     if (kind === "question") drawQuestions(panel, request, control);
     else if (kind === "plan") drawPlan(panel, request, control);
-    else drawTool(panel, request, control, kind === "tool");
+    else drawTool(panel, request, control, kind === "tool", words);
 
-    panel.append(
-      el("p", { class: "hint keys", text: keyHelp(request) }),
-      el("p", { class: "more-waiting", text: more > 0 ? `${more} more request${more === 1 ? "" : "s"} waiting after this one.` : "" }),
-    );
+    const own = el("div", { class: "req-own" }, el("p", { class: "more-waiting", text: moreWords(more) }), el("details", { class: "req-keys" }, el("summary", { text: "Keys" }), el("p", { class: "hint keys", text: keyHelp(request) })));
+    panel.append(own);
 
     // What is long scrolls in a body; the buttons that answer are a footer outside it, so they never cover the heading or the subject.
     const { body, foot } = splitActions([...panel.children], (n) => n.classList.contains("actions"));
     const bodyNode = el("div", { class: "request-body" });
     bodyNode.append(...body);
     panel.append(bodyNode);
-    if (foot.length) panel.append(el("div", { class: "request-foot" }, ...foot));
+    // Whenever any of it is out of sight, that is said right beside the answers.
+    below = watchBelow(document, bodyNode);
+    panel.append(el("div", { class: "request-foot" }, el("div", { class: "ask-top" }, below.node, askSaid), ...foot));
+
+    const why = panel.querySelector(".ask-why");
+    if (why && begun.get(request.requestId)?.why) {
+      why.value = begun.get(request.requestId).why;
+      why.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    why?.addEventListener("input", () => (begunFor(request.requestId).why = why.value));
 
     // The buttons cannot be pressed until the request has been on screen for a moment, nor once answered.
     syncButtons();
@@ -1081,35 +1111,58 @@ export function createSessionView(parts, actions, options = {}) {
     // Bring the request into focus, unless the cursor is in the message form (the box or any of its buttons): it never takes the focus from there (see mayTakeFocus).
     const take = mayTakeFocus({ boxFocused: typing.hasFocus() });
     if (take) panel.focus();
-    else bodyNode.append(el("p", { class: "stayed", text: `Your cursor is in ${typingWhere()}, so it stayed there and nothing you type can answer this. Press ${TO_REQUEST_CHORD} to come to this request.` }));
+    else own.append(el("p", { class: "stayed sr", text: `Your cursor is in ${typingWhere()}, so it stayed there and nothing you type can answer this. Press ${TO_REQUEST_CHORD} to come to this request.` }));
+    below.check();
   }
 
-  /** A plain tool request: its input, Allow and Deny, and one control for each "always allow" choice on offer. */
-  function drawTool(panel, request, control, plain) {
-    const parts = inputParts(request.input);
-    if (parts.length) {
-      const what = el("div", { class: "input" }, el("h3", { text: request.tool ? `${request.tool} will be given` : "Details" }));
-      for (const [key, text] of parts) what.append(el("div", { class: "part" }, el("span", { class: "key", text: key }), cappedPre(text, { first: PROSE_FIRST })));
-      panel.append(what);
-    }
-    panel.append(el("div", { class: "actions" }, control(plain ? "Allow (y)" : "Allow", "allow", allowAnswer), control(plain ? "Deny (n)" : "Deny", "deny", denyAnswer)));
+  let shownFor = null; // the session the request drawn is of
+  let sentWhy = ""; // the reason an answer from here took along
+  const begun = new Map(); // requestId -> { why, picks }: what was written or chosen and not sent, there again when you come back from another project
+  const begunFor = (id) => begun.get(id) ?? begun.set(id, {}).get(id);
+  let closedElsewhere = false; // the last request went away without an answer from this page
+  /** A reason that was written and did not go with an answer is not lost: it is put in the message box, unsent. */
+  function keepWhy(byUs) {
+    if (shownFor !== meta?.handle) return; // another session is shown: the request waits, with what was begun in it
+    const why = saidWhy(nodes.request);
+    begun.delete(shownRequest.requestId);
+    if (why && !(byUs && why === sentWhy) && !nodes.prompt.disabled) composer.restore(why);
+  }
+  /** In place of the request's hint in the message form, until the turn is over or another request comes. */
+  function sayClosed() {
+    if (!turnIsActive() || shownFor !== meta?.handle) closedElsewhere = false;
+    const words = closedElsewhere ? "That request is closed. It was answered in another window, or is not asked any more." : "";
+    if (nodes.requestHint.textContent !== words) nodes.requestHint.textContent = words;
+    nodes.requestHint.hidden = !words;
+  }
+
+  let below = null; // "There is more below", for the request shown
+  let askSaid = null; // where it is said what a key did, or did not do, to the request
+  const moreWords = (more) => (more > 0 ? `${more} more request${more === 1 ? "" : "s"} waiting after this one.` : "");
+  const NO_ANSWER = { typed: "That was typing, so it answered nothing.", held: "It was held down, so it answered nothing.", other: "Another key or press came, so it answered nothing." };
+  /** What a key did not do, in the words beside the answers. */
+  const sayNoAnswer = (why) => sayOfKey(NO_ANSWER[why]);
+  /** `words` beside the answers; `answer`, the one that is about to be sent, is marked until it is, or is not. */
+  function sayOfKey(words, answer = null) {
+    if (!askSaid || !shownRequest) return;
+    setTextIfChanged(askSaid, words);
+    for (const g of gated) g.node.classList.toggle("coming", answer !== null && g.node.classList.contains(answer));
+  }
+
+  /** A tool request: what it wants and the thing itself, whole; Allow and Deny; and, folded, the choices that also save a rule. */
+  function drawTool(panel, request, control, byKey, words) {
+    panel.append(...drawAsk(words), drawAnswers(control, words, byKey, syncButtons));
     const choices = suggestionChoices(request);
-    if (!choices.length) return;
-    const group = el("div", { class: "suggestions", role: "group", "aria-labelledby": "suggest-title" }, el("h3", { id: "suggest-title", text: "Or allow this request and also save a choice (each button does both):" }));
-    for (const c of choices) {
-      const item = el("div", { class: c.broad ? "suggestion broad" : "suggestion" });
-      item.append(control(c.text, c.broad ? "suggest broad" : "suggest", () => suggestionAnswer(request, c.index)));
-      if (c.warning) item.append(el("p", { class: "warn", text: c.warning }));
-      group.append(item);
-    }
-    panel.append(group);
+    if (choices.length) panel.append(drawAlways(choices, (c) => {
+      const b = control(c.rule, c.broad ? "suggest broad" : "suggest", () => suggestionAnswer(request, c.index));
+      b.setAttribute("aria-label", c.text);
+      return b;
+    }));
   }
 
   /** The questions, each with its options and a box for the user's own words; Submit only when all are answered. */
   function drawQuestions(panel, request, control) {
     const questions = Array.isArray(request.questions) ? request.questions : [];
-    let picks = questions.map(emptyPick);
-    const status = el("p", { class: "status", role: "status" });
+    const picks = (begunFor(request.requestId).picks ??= questions.map(emptyPick));
     const groups = questions.map((q, qi) => {
       const field = el("fieldset", { class: "q" }, el("legend", { dir: "auto", text: q.header ? `${q.header}: ${q.question}` : q.question }));
       field.append(el("p", { class: "hint", text: q.multiSelect ? "Choose any number, or add your own words." : "Choose one, or type your own words." }));
@@ -1148,11 +1201,13 @@ export function createSessionView(parts, actions, options = {}) {
         for (const input of g.inputs) input.checked = pick.selected.includes(input.value);
         if (g.other.value !== pick.other) g.other.value = pick.other;
       });
+      // Beside the answers, where a Submit that cannot be pressed yet is seen: why it cannot.
       const left = unanswered(questions, picks);
-      status.textContent = !questions.length ? "" : left.length ? `Still to answer: ${left.map((i) => questions[i].header || questions[i].question).join(", ")}.` : "Every question is answered. Tab to Submit answers.";
+      const names = left.map((i) => questions[i].header || questions[i].question).join(", ");
+      setTextIfChanged(askSaid, !left.length ? "" : questions.length === 1 ? "Not answered yet." : left.length === 1 && names.length <= 20 ? `Still to answer: ${names}.` : `${left.length} still to answer.`);
       syncButtons();
     }
-    panel.append(status, el("div", { class: "actions" }, submit, decline));
+    panel.append(el("div", { class: "actions" }, submit, decline));
     sync();
   }
 
@@ -1160,16 +1215,23 @@ export function createSessionView(parts, actions, options = {}) {
   function drawPlan(panel, request, control) {
     const text = planText(request);
     if (text === null) panel.append(el("p", { class: "what", text: "This request came with no plan text to read, so it cannot be approved here. You can still reject it." }));
-    else panel.append(el("div", { class: "input" }, el("h3", { text: "The plan" }), cappedPre(text, { first: PROSE_FIRST, className: "prose plan", label: "The plan, to read" })));
-    const note = el("textarea", { id: "plan-changes", rows: 2, dir: "auto", autocomplete: "off", placeholder: "Optional: what should change?" });
-    const reject = control(planChangesLabel(""), "deny", () => planAnswer(request, "changes", note.value));
+    else panel.append(el("div", { class: "plan", tabIndex: 0, role: "region", "aria-label": "The plan, to read" }, cappedMarkdown(text)));
+    const note = el("textarea", { id: "plan-changes", class: "ask-why", rows: 1, dir: "auto", autocomplete: "off", placeholder: "Say what should change, or why not", "aria-label": "Say what should change, or why not" });
+    const answer = (text, name, does, answerOf, ok) => Object.assign(control(text, name, answerOf, ok), { title: does });
+    const no = () => planAnswer(request, "changes", note.value);
+    const tell = answer("Send these changes", "tell", "The plan is not approved. It is told what you wrote, and plans again.", no, () => note.value.trim() !== "");
+    tell.hidden = true;
     note.addEventListener("input", () => {
-      reject.textContent = planChangesLabel(note.value);
+      tell.hidden = note.value.trim() === "";
+      syncButtons();
     });
-    panel.append(
-      el("div", { class: "actions" }, control("Approve", "allow", () => planAnswer(request, "approve"), () => text !== null), control("Approve and accept edits", "allow", () => planAnswer(request, "acceptEdits"), () => text !== null)),
-      el("div", { class: "changes" }, el("label", { for: "plan-changes", text: "Ask for changes, or say why not (optional)" }), note, el("div", { class: "actions" }, reject)),
-    );
+    // Yes and no side by side, as for every request; the yes that also lets it change files without asking comes after them.
+    const whole = () => text !== null;
+    panel.append(el("div", { class: "actions" },
+      answer("Approve", "allow", "The plan is approved, and it begins. It still asks before it changes or runs anything new.", () => planAnswer(request, "approve"), whole),
+      answer("Reject", "deny", "The plan is not approved. It is told no, with your words if you wrote any.", no),
+      answer("Approve and accept edits", "allow", "The plan is approved, and from now on it changes files without asking.", () => planAnswer(request, "acceptEdits"), whole),
+      el("span", { class: "ask-no" }, note, tell)));
   }
 
   function syncButtons() {
@@ -1181,8 +1243,11 @@ export function createSessionView(parts, actions, options = {}) {
   /** The one way to answer, for every button and key: nothing gets past the guard but a deliberate answer. */
   function answerNow(requestId, answer) {
     if (!guard.take(requestId)) return;
-    syncButtons();
+    sentWhy = answer.message ?? "";
     actions.answer(requestId, answer);
+    // The button pressed is shut now, and a shut button loses the cursor: the request keeps it, and gives it to the message box when it goes.
+    if (nodes.request.contains(document.activeElement)) nodes.request.focus();
+    syncButtons();
   }
 
 
@@ -1799,7 +1864,7 @@ export function createSessionView(parts, actions, options = {}) {
     });
     const note = el("span", { class: "chnote", role: "status", text: "Reading the diff from git..." });
     const rows = el("div", { class: "chrows", tabIndex: 0, role: "region", "aria-label": `What changed in ${row.path}`, hidden: true });
-    box.append(el("div", { class: "chdiffhead" }, back, el("strong", { class: "chpath", text: row.path }), el("span", { class: "chstatus", text: [row.status, row.from, row.short].filter(Boolean).join(", ") }), note), rows);
+    box.append(el("div", { class: "chdiffhead" }, back, el("strong", { class: "chpath", text: row.path }), el("span", { class: "chstatus", text: [row.status, row.from].filter(Boolean).join(", ") }), note), rows);
     box.hidden = false;
     nodes.changesList.hidden = true;
     nodes.changesSummary.hidden = true; // the list's own line is back with the list; the diff gets the room
@@ -1813,7 +1878,7 @@ export function createSessionView(parts, actions, options = {}) {
     }
     const all = diffRows(r.diff);
     const words = diffNote(r);
-    note.textContent = words ?? `${all.filter((x) => x.kind === "add").length} added (+), ${all.filter((x) => x.kind === "remove").length} removed (-).`;
+    note.textContent = words ?? `${count(all.filter((x) => x.kind === "add").length)} added, ${count(all.filter((x) => x.kind === "remove").length)} removed.`;
     if (!all.length) return;
     rows.hidden = false;
     let shown = 0;
@@ -1821,7 +1886,8 @@ export function createSessionView(parts, actions, options = {}) {
       const frag = document.createDocumentFragment();
       for (; shown < Math.min(to, all.length); shown++) {
         const x = all[shown];
-        frag.append(el("div", { class: `drow ${x.kind}` }, el("span", { class: "mark", text: x.mark }), el("span", { class: "dtext", text: x.text })));
+        // git's own first lines are "before" on the page, where "head" is the name of the page's header
+        frag.append(el("div", { class: `drow ${x.kind === "head" ? "before" : x.kind}` }, el("span", { class: "mark", text: x.mark }), codeLine(x.text)));
       }
       rows.append(frag);
     };
@@ -1858,14 +1924,33 @@ export function createSessionView(parts, actions, options = {}) {
      */
     key(e, inField) {
       const request = meta?.handle ? state?.requests[0] ?? null : null; // a past session cannot be answered
-      const command = pageKey(e, { typing, request, inSession: Boolean(meta?.handle), isField: () => inField });
-      if (!command) return false;
-      if (command === "allow" || command === "deny") answerNow(request.requestId, command === "allow" ? allowAnswer() : denyAnswer());
+      const ask = (from, sinceKeyMs) => pageKey(e, { typing: from, request, inSession: Boolean(meta?.handle), isField: () => inField, sinceKeyMs });
+      const command = ask(typing, alone.sinceOther());
+      if (!command) {
+        if (ask({ ...typing, sinceKey: () => Infinity }, Infinity)) sayNoAnswer("typed"); // it would have answered, had nothing been typed just before
+        return false;
+      }
+      if (command === "allow" || command === "deny") {
+        // Held for a moment: a letter that another one follows was the start of a word. It is seen at once, and any other key takes it back. Only a
+        // request that is still the one shown is answered.
+        const { requestId } = request;
+        if (!guard.ready(requestId)) return true;
+        sayOfKey(command === "allow" ? "Allowing it. Any other key takes that back." : "Saying no. Any other key takes that back.", command);
+        alone.hold(e.key, () => {
+          sayOfKey("");
+          if (shownRequest?.requestId !== requestId) return;
+          const why = saidWhy(nodes.request); // a reason that is written goes with the no
+          answerNow(requestId, command === "allow" ? allowAnswer() : why ? { allow: false, message: why } : denyAnswer());
+        });
+      }
       else if (command === "to-request") {
         const scroller = nodes.request.querySelector(".request-body");
         if (scroller) scroller.scrollTop = 0;
         nodes.request.focus();
-        typing.reset(); // a deliberate move to the request: the wait after a key in a form is over (the next key there starts it again)
+        // A deliberate move to the request: the wait after a key in a form is over (the next key there starts it again). Of what was typed at the page,
+        // only the chord clears it: r is a letter too, and "try" ends in a y.
+        typing.reset();
+        if (e.ctrlKey) alone.reset();
       }
       else nodes.prompt.focus();
       return true;

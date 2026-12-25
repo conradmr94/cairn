@@ -1,85 +1,102 @@
-// Mindfulness: arriving. The passage into a project is the user's own move, and changes nothing in it (M2, T12): its colour swells from the
-// cover that was chosen, and the room behind the work takes that colour. This file also remembers what was chosen until it
-// is there: which folder, and whether you go to answer a request, so that the cursor lands in the right place.
-// Its look is arrive.css (the room, the two screens and the passage between them, the swell). The way out is leave.js.
-import { el } from "../kit/dom.js";
-import { hueOf, askedInkOf, grainLayer } from "./art.js";
-import { rootOf } from "./words.js";
-import { setProp, dropProp, stillAsked } from "./common.js";
+// Mindfulness: arriving. Going into a project is your own move, and changes nothing in it. This remembers what was chosen until it is there: which
+// folder, and whether you go to answer a request, so that the cursor lands in the right place. And after four hours or more away it stands in the
+// doorway for a moment: the line you left yourself, when you were here, the request that set the work going, and how it ended. Enter begins; "Only
+// read it" starts nothing. Nothing is shown when something waits for you or is at work there: then the work itself is what you came for. Nor when you
+// have begun to type or have already been reading it: the doorway comes before the room, or not at all.
+import { watchView } from "../kit/watch.js";
+import { beganAt, sinceAt, standsOf } from "../kit/stands.js";
+import { askedFor, endedWith, whenWords } from "./words.js";
+import { oneLineOf } from "./lines.js";
+import { projectName } from "./common.js";
 
 const PICK_MS = 10_000; // a session chosen here takes the cursor to its message box when it arrives within this long
+export const AWAY_MS = 4 * 60 * 60_000; // away this long, a project is arrived in
+const READING_MS = 1000; // its conversation has been on the page this long: you are in it
+
+const ENDED = { finished: "It ended with", stopped: "It was stopped. It last said", failed: "An error stopped it. It last said", closed: "It ended with" };
 
 /** @param {import("./view.js").Page} page */
 export function createArrive(page) {
-  const body = document.body;
-
-  // The page's grain: still, fine, over everything (its own file builds it; nothing is loaded).
-  const grain = grainLayer(document);
-  if (grain) document.getElementById("grain").append(grain);
-
+  const { sn } = page;
   let pickedAt = null; // when a session was chosen here (performance.now()), until it arrives
-  // Gone to because a request waits there (the glow's Go to it, a project that says it waits on you): the cursor lands in the
-  // conversation, not the message box, so the kit's request takes it when it is drawn. Nothing is answered by arriving.
+  // Gone to because a request waits there (the word in the head, a project that needs an answer): the cursor lands in the conversation, not the
+  // message box, so the kit's request takes it when it is drawn. Nothing is answered by arriving.
   let toRequest = false;
   let goingTo = null; // the folder of the project chosen, until its session's own state says where it is
+  let due = null; // the session just gone to, until it is known whether to stand in the doorway or go straight in
+  let seenAt = null; // since when its conversation has been there to read
+  let taken = false; // the next session is the one just arrived in, picked up: it was arrived in already
+
+  // Whatever is being written there, wherever the cursor is: from then on nothing is put in front of it.
+  page.nodes.sessionScreen.addEventListener("input", () => void (due = null), true);
 
   const picking = (forRequest = false) => {
     pickedAt = performance.now();
     toRequest = forRequest;
   };
-  const pickDone = (r) => {
-    if (!r?.ok) pickedAt = null;
-  };
 
-  /** The room behind the session: the project's colour, the same as its cover's, and the tint of your own words. None on the overview. */
-  let roomFor;
-  function room(cwd) {
-    const key = cwd ?? null;
-    if (key === roomFor) return;
-    roomFor = key;
-    if (key === null) {
-      dropProp(body, "--room");
-      dropProp(body, "--page-ink-asked");
-    } else {
-      setProp(body, "--room", hueOf(rootOf(key)));
-      setProp(body, "--page-ink-asked", askedInkOf(rootOf(key))); // your own words, in a pale tint of the project's colour
+  /** With every render inside a project, before the kit draws it: until the session's own words are here, nothing is decided. */
+  function maybe() {
+    const { state, meta, lines, moments } = page;
+    if (moments.kind === "arrive" && ["waiting", "working"].includes(standsOf(state)) && !meta.reading) return moments.close(standsOf(state) === "working"); // something began while you stood there
+    if (due === null || due !== page.which || !state.cwd) return;
+    if (!lines.known) {
+      seenAt ??= Date.now();
+      if (Date.now() - seenAt > READING_MS) due = null;
+      return;
     }
-  }
-
-  /** The colour of the chosen cover swells from it to fill the window as the passage begins. Not under reduce-motion. */
-  function swell(from, cwd) {
-    if (stillAsked() || typeof from?.getBoundingClientRect !== "function") return;
-    const r = from.getBoundingClientRect();
-    if (!r.width) return;
-    const s = el("div", { class: "swell", "aria-hidden": "true" });
-    if (typeof s.animate !== "function") return;
-    setProp(s, "--x", `${r.left}px`);
-    setProp(s, "--y", `${r.top}px`);
-    setProp(s, "--w", `${r.width}px`);
-    setProp(s, "--h", `${r.height}px`);
-    setProp(s, "--room", hueOf(cwd));
-    body.append(s);
-    const k = (Math.hypot(globalThis.innerWidth ?? 1280, globalThis.innerHeight ?? 800) / r.width) * 2.2;
-    const run = s.animate([{ transform: "scale(1)", opacity: 0.85 }, { transform: `scale(${k})`, opacity: 0 }], { duration: 1500, easing: "cubic-bezier(.22,.61,.24,1)" });
-    run.onfinish = () => s.remove();
-    run.oncancel = () => s.remove();
-  }
-
-  /** Into a session, by its address: the room is the project's from this moment. */
-  function goIn(href, cwd, forRequest = false) {
-    picking(forRequest);
-    goingTo = cwd ?? null;
-    room(goingTo);
-    page.actions.navigate(href);
+    if (!(state.items?.length > 0)) {
+      if (!meta.reading && meta.connection === "live") due = null; // nothing was said in it: there is nothing to come back to
+      return;
+    }
+    due = null;
+    const stands = standsOf(state);
+    // When you were here: when you last left it, or when you last asked for something. Not when the agent was done, which may have been in the night.
+    const here = Math.max(beganAt(state) ?? 0, lines.lastHere(state.cwd) ?? 0);
+    const last = here || (sinceAt(state) ?? 0);
+    if (stands === "waiting" || stands === "working" || !last || Date.now() - last < AWAY_MS || watchView(state, meta)) return;
+    const next = lines.next(state.cwd);
+    const asked = askedFor(state);
+    const said = endedWith(state);
+    if (!next && !asked) return;
+    const reading = Boolean(meta.reading);
+    const begin = (text) => {
+      const one = oneLineOf(text) || next;
+      if (one) lines.setHere(page.here(), one);
+      if (next && one === next) lines.setNext(state.cwd, ""); // begun with; another line leaves this one for next time
+      page.moments.close();
+      if (!reading || sn.resume.disabled) return;
+      taken = true;
+      picking();
+      sn.resume.click(); // the kit's own Resume: a session that another program holds is asked about first
+    };
+    page.moments.show({
+      kind: "arrive",
+      say: next || asked,
+      mine: Boolean(next),
+      lead: `${projectName(state.cwd)}. ${here ? "You were last here" : "Nothing has happened here since"} ${whenWords(last)}.`,
+      lines: [next && asked ? { label: "You had asked", text: asked } : null, said ? { label: ENDED[stands] ?? ENDED.closed, text: said } : null].filter(Boolean),
+      write: { label: "The one thing you are here to do", placeholder: next ? "Begin with this line, or write another" : "What is the one thing now?" },
+      press: "Begin",
+      under: lines.where(),
+      buttons: [{ text: reading ? "Only read it" : "Only look", title: "The conversation as it is. Nothing starts. (Esc)", run: () => page.moments.close() }],
+      enter: begin,
+      escape: () => page.moments.close(),
+    });
   }
 
   return {
     /** A session has been chosen, or one is being started; `pickDone(r)` with the answer, which forgets it when it failed. */
     picking,
-    pickDone,
-    goIn,
-    swell,
-    room,
+    pickDone(r) {
+      if (!r?.ok) pickedAt = null;
+    },
+    /** Into a session, by its address. `forRequest`: to answer what waits there. */
+    goIn(href, cwd, forRequest = false) {
+      picking(forRequest);
+      goingTo = cwd ?? null;
+      page.actions.navigate(href);
+    },
     /** The folder being gone to, until the session there has come; `headFor(cwd)` sets it, with nothing else. */
     get goingTo() {
       return goingTo;
@@ -91,9 +108,13 @@ export function createArrive(page) {
     landed() {
       const picked = pickedAt !== null && performance.now() - pickedAt < PICK_MS;
       const said = { picked, forRequest: toRequest };
+      due = taken ? null : page.which;
+      seenAt = null;
+      taken = false;
       pickedAt = null;
       toRequest = false;
       return said;
     },
+    render: maybe,
   };
 }

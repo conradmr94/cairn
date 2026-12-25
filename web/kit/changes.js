@@ -101,10 +101,18 @@ export function diffNote(result) {
 
 // ---- the diff, line by line ---------------------------------------------------------------------------------------------------------------------------------
 
+/** Where a hunk is, in words, from git's own line for it ("@@ -10,6 +10,8 @@ function slackAt(") -> "Line 10, in function slackAt("). */
+function hunkWords(line, show) {
+  const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@ ?(.*)$/.exec(line);
+  if (!m) return show(line); // three-way, or not git's: as it came
+  const at = m[3] === "0" ? m[1] : m[2]; // a hunk that only takes away: where it was
+  return `Line ${count(Math.max(1, Number(at)))}${m[4].trim() ? `, in ${show(m[4].trim())}` : ""}`;
+}
+
 /**
- * The diff's lines with what each is: "head" (the lines git writes before the first hunk), "hunk" (@@), "add" (+), "remove" (-),
- * "context" (a line that did not change), "note" (\ No newline at end of file). `mark` is the text of the column that tells them
- * apart without colour: "+", "-", " " (context), "@@", or "" (head and note). Tabs become four spaces and hidden characters are made
+ * The diff's lines with what each is: "head" (the lines git writes before the first hunk), "hunk" (@@: where the lines after it are, in words),
+ * "add" (+), "remove" (-), "context" (a line that did not change), "note" (\ No newline at end of file). `mark` is the text of the column that
+ * tells them apart without colour: "+", "-", " " (context), or "" (head, hunk and note). Tabs become four spaces and hidden characters are made
  * visible (displayName); a trailing line break gives no empty last row.
  * @returns {Array<{ kind: string, mark: string, text: string }>}
  */
@@ -118,7 +126,7 @@ export function diffRows(diff) {
   for (const line of lines) {
     if (line.startsWith("@@")) {
       inHunk = true;
-      rows.push({ kind: "hunk", mark: "@@", text: show(line) });
+      rows.push({ kind: "hunk", mark: "", text: hunkWords(line, show) });
     } else if (line.startsWith("diff --git ") || (!inHunk && !/^[-+ \\]/.test(line))) {
       inHunk = false;
       rows.push({ kind: "head", mark: "", text: show(line) });

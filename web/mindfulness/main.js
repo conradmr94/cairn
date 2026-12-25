@@ -2,16 +2,19 @@
 //
 // Keys. The kit's keys work here (listed in web/kit/keys.js); a few are the theme's own:
 //   Enter, Shift+Enter, Esc, / and @ in the message box, Ctrl+., y and n, r, /, Tab, a and t   the kit's (see web/kit/keys.js)
-//   s                (in a project, outside a box) back to the project's page (its sessions), the screen before. The session is
-//                    let go, not stopped: it keeps running.
-//   Ctrl+Shift+S     (anywhere, the message box too) back to all projects; from there, back into the session just left
-//   c                (in a project, outside a box) the session's controls: mode, model, effort, rename, fork, changes, stop, close,
-//                    the status, the subagents, this project's other sessions, the look. Esc in them closes them.
-//   o                (in a project, outside a box, while another session waits on you) the mark at the right edge, its note open
-//   On all projects: type to find one; Up and Down move between them; Enter goes in (the latest session: a live one is shown,
-//   a past one is read, with Resume); Tab from a project reaches its New session; / goes to the box that finds.
-// y and n never answer from the theme's own places (all projects, the controls, the mark and its note): from there you may be
-// thinking of another session. Going in or out starts, stops, answers, resumes and closes nothing.
+//   In a project, outside a box:
+//     s                leave it, with a line for next time if you want one. The session is let go, not stopped: it keeps running
+//     w, Ctrl+,        wait: one sentence and the light, until it needs you or is done (Ctrl+, from the message box too); w or Esc comes back
+//     b                begin again: what you are here for
+//     c                More: mode, model, effort, rename, fork, stop, close, this project's other sessions, the look. Esc in it closes it
+//     d, f, x, a       the changes, the files, the terminal, the background tasks
+//     o                the words about another session that needs an answer, while there is one, with their note open
+//   Ctrl+Shift+S       (anywhere, the message box too) straight out to the projects; from there, back into the session just left
+//   On the overview: type to find a project; Enter goes into the only one that matches, or the one that needs an answer; Up and Down move between them;
+//   Tab from a project reaches its New session; / goes to the box that finds.
+//   In a moment (arriving, waiting, leaving, beginning again, closing the day): Enter does what the line says, Esc goes back to the work.
+// y and n never answer from the theme's own places: from there you may be thinking of something else. Going in or out starts, stops, answers, resumes
+// and closes nothing.
 import { startKit } from "../kit/start.js";
 import { fullScreen } from "./full.js";
 import { closeCheck } from "../kit/portfolio.js";
@@ -44,7 +47,7 @@ const actions = {
       if ($("cwd").value.trim() === String(cwd).trim()) $("cwd").value = "";
       follow(r.id);
       store.meta.refreshSessions();
-      // The first message, written before the session existed (the new-session window): sent now that it does.
+      // The first message, written before the session existed (the new-session page): sent now that it does.
       const images = Array.isArray(opts.images) ? opts.images : [];
       if ((typeof opts.text === "string" && opts.text.trim()) || images.length) store.commands.prompt(opts.text ?? "", { images });
     }
@@ -65,6 +68,8 @@ const actions = {
   filesIn: (cwd, query) => store.commands.filesIn(cwd, query),
   commandsIn: (cwd) => store.commands.commandsIn(cwd),
   loadCommands: () => store.meta.loadCommands(),
+  lines: () => store.commands.lines(),
+  setLine: (change) => store.commands.setLine(change),
   async stopTask(taskId) {
     await store.commands.stopTask(taskId);
   },
@@ -189,8 +194,8 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) store.meta.refreshSessions();
 });
 route();
-// What every live session is doing, kept current while one is open: the orb and the overview read it (R6).
-store.meta.keepSessionsCurrent(2000);
+// What every live session is doing, kept current: the overview, the words about another session and the bell read it.
+store.meta.keepSessionsCurrent(2000, { whileHidden: () => view.listens() }); // with the bell on, in a window that is not seen too: that is what it is for
 
 // ---- keys: the kit's, with the theme's own asked first (keys.js) ------------------------------------------------------------
 

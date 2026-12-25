@@ -1,59 +1,78 @@
-// Mindfulness: leaving. The way out of a project, and back in; and the note about the project just left: where it stands (R5), so it can be
-// put down. The session is let go, not stopped or closed. This decides when there is a note and what it knows; left.js draws it, words.js
-// (leftOff, leftWords) has its words, and its look is leave.css.
-import { leftOff, leftWords, rootOf } from "./words.js";
-import { createLeftNote } from "./left.js";
+// Mindfulness: leaving. The way out of a project and back in. The session is let go, not stopped or closed: it goes on, or waits, without you. On the
+// way out there is one page: that you are leaving, where it stands, and one line for next time if you want to leave one. It is passed by after under
+// a minute in which nothing was asked, by Ctrl+Shift+S, and by the setting "Go straight through". What was just left is one line on the overview.
+import { doingWords } from "../kit/plain.js";
+import { beganAt, standsOf, standsWords } from "../kit/stands.js";
+import { askedFor, rootOf } from "./words.js";
+import { keptChoice, projectName } from "./common.js";
+import { isUnheard } from "./wait.js";
+import { watchView } from "../kit/watch.js";
+
+const BRIEF_MS = 60_000;
+/** The setting: a page on the way out, or none. The first is the default. */
+export const PAUSES = keptChoice("undivided.pauses", ["pause", "through"]);
 
 /** @param {import("./view.js").Page} page */
 export function createLeave(page) {
-  const { actions, nodes } = page;
-
+  const { actions } = page;
   let left = null; // the session just left, for the way back in, for as long as the page is open; `read`: the list has been read again since
-  let note = null; // the note about it (R5), until you go in somewhere or put it away: { off, cwd, href, then, fresh, went, tell }
-  let backTo = null; // the project (its key) whose page coming out of a session opens, once the overview is drawn
+  let cameAt = 0; // when the session shown was gone into
 
-  document.getElementById("to-overview").addEventListener("click", () => comeOut(true));
+  document.getElementById("to-overview").addEventListener("click", () => open());
 
-  const leftNote = createLeftNote(document, {
-    back: () => note && wayBack() && page.arrive.goIn(wayBack(), note.cwd, note.kind === "waiting"),
-    dismiss: () => putAway(),
-  });
-  nodes.projects.parentNode.insertBefore(leftNote.node, nodes.projects);
-  nodes.overview.append(leftNote.say);
-
-  /**
-   * Out to the overview: the session is let go, not stopped or closed; it keeps running and its project says where it stands.
-   * `toProject`: out to the session's project page rather than to all projects.
-   */
-  function comeOut(toProject = false) {
+  /** Out to the overview, at once: the session is let go, not stopped or closed. */
+  function comeOut() {
     if (document.body.dataset.screen !== "session") return;
     page.arrive.headFor(null);
-    const cwd = page.state?.cwd ?? page.seen?.cwd ?? null;
-    backTo = toProject && cwd ? rootOf(cwd) : null;
+    page.lines.flush();
     actions.navigate("/");
   }
 
-  /** Ctrl+Shift+S: out, or from the overview back in to the session just left (none left: nothing). */
-  function toggleOut() {
-    if (document.body.dataset.screen === "session") return comeOut();
-    const to = wayBack();
-    if (to) page.arrive.goIn(to, left.cwd);
+  /** Whether the way out is worth a word: not after a glance, and not when it was asked not to be. */
+  function brief() {
+    const { state } = page;
+    if (!state?.cwd || PAUSES.read() === "through") return true;
+    return Date.now() - cameAt < BRIEF_MS && !((beganAt(state) ?? 0) >= cameAt);
   }
 
-  function hasLeft(seen) {
-    const out = (left = { ...seen, then: page.meta.sessions, read: false });
-    const mine = (note = { off: leftOff(seen), cwd: seen.cwd, then: page.meta.sessions, fresh: false, went: false, tell: true });
-    // The list on the page may be older than what you saw as you left: until it has been read again, the note says what you saw.
-    (async () => {
-      // A read that another one overtakes is dropped by the store, and one can fail: a few tries, then what you saw stands.
-      for (let i = 0; i < 3 && !mine.fresh && mine === note; i++) mine.fresh = (await actions.readSessions?.()) === true;
-    })().then(() => {
-      if (mine.fresh) out.read = true;
-      if (mine !== note) return;
-      renderLeft();
-      // Said once, when it is known what it waits for: from here on, a change is only shown.
-      if (mine.tell) leftNote.tell(mine.off.name, leftNow());
-      mine.tell = false;
+  function words() {
+    const { state, meta } = page;
+    const stands = standsOf(state);
+    const s = standsWords(stands);
+    const asked = askedFor(state);
+    if (meta.reading) return { lead: watchView(state, meta) ? "Another program runs this session, and goes on with it." : "This is a past session. Nothing is running in it.", lines: asked ? [{ label: "You had asked", text: asked }] : [] };
+    if (isUnheard(meta)) return { lead: "Undivided is not answering, so where it stands is not known.", lines: asked ? [{ label: "You asked", text: asked }] : [] };
+    return { lead: `${stands === "working" ? doingWords(state) : s.say} ${s.still}`, lines: asked ? [{ label: "You asked", text: asked }] : [] };
+  }
+
+  function open() {
+    if (document.body.dataset.screen !== "session") return;
+    const { lines, moments, state } = page;
+    if (moments.kind === "leave") return moments.close();
+    if (brief()) return comeOut();
+    const here = lines.here(page.here());
+    const write = document.getElementById("moment-write");
+    const carry = here && here !== lines.next(state.cwd) ? {
+      text: `Carry over: ${here}`, title: "The line you came with, for next time too",
+      run() {
+        write.value = here;
+        write.focus();
+      },
+    } : null;
+    const go = (text) => {
+      lines.setNext(state.cwd, text);
+      comeOut();
+    };
+    moments.show({
+      kind: "leave",
+      say: `Leaving ${projectName(state.cwd)}.`,
+      ...words(),
+      write: { label: "A line for next time", placeholder: "A line for next time", value: lines.next(state.cwd) },
+      press: "Leave",
+      under: lines.where(),
+      buttons: [{ text: "Stay", title: "Esc", run: () => moments.close() }, carry],
+      enter: go,
+      escape: () => moments.close(),
     });
   }
 
@@ -66,59 +85,45 @@ export function createLeave(page) {
     return kept ? `/?p=${encodeURIComponent(kept.sessionId)}` : null;
   }
 
-  const leftNow = () => leftWords(note.off, { live: note.fresh ? page.meta.sessions : null, past: page.meta.past, went: note.went });
-
-  /** The note, on whichever of its two pages is shown: its own project's, or all projects. */
-  function renderLeft() {
-    if (!note) return leftNote.hide();
-    const { project } = page.pages;
-    const there = project.isOpen ? project.key === (rootOf(note.cwd ?? null) ?? "") : true;
-    if (!there) return void (leftNote.node.hidden = true);
-    if (page.meta.sessions !== note.then) note.fresh = true;
-    const words = leftNow();
-    note.went = words.went;
-    note.kind = words.kind;
-    if (project.isOpen) project.top(leftNote.node);
-    else if (leftNote.node.parentNode !== nodes.ovCol) nodes.ovCol.insertBefore(leftNote.node, nodes.projects);
-    leftNote.show(note.off.name, words, wayBack() !== null);
-  }
-
-  /** The note goes. The cursor stays where it is, unless it was in the note. */
-  function putAway() {
-    const had = leftNote.node.contains(document.activeElement);
-    note = null;
-    leftNote.hide();
-    if (!had) return;
-    if (page.pages.project.isOpen) page.pages.project.focus();
-    else page.overview.focus();
-  }
-
   return {
+    /** The way out, with its page when there is a reason for one. */
+    open,
     comeOut,
-    toggleOut,
-    /** The overview has come in place of a session: `seen` is that session, as last drawn (view.js). */
-    hasLeft,
-    /** Inside a project there is no note. */
-    forget() {
-      note = null;
+    /** Ctrl+Shift+S: straight out, or from the overview back in to the session just left (none left: nothing). */
+    toggleOut() {
+      if (document.body.dataset.screen === "session") return comeOut();
+      const to = wayBack();
+      if (to) page.arrive.goIn(to, left.cwd);
     },
-    /** With every render, and when a page over the overview opens or closes. */
-    render: renderLeft,
-    putAway,
-    /** Whether the note is on the page now. */
-    get isShown() {
-      return !leftNote.node.hidden;
+    /** A session has come in place of another screen or session. */
+    came() {
+      cameAt = Date.now();
+    },
+    /** The overview has come in place of a session: `seen` is that session, as last drawn (view.js). */
+    hasLeft(seen) {
+      const out = (left = { ...seen, then: page.meta.sessions, read: false });
+      page.lines.visit(seen.cwd);
+      // The list on the page may be older than what you saw as you left. A read that another one overtakes is dropped by the store, and one can fail.
+      (async () => {
+        for (let i = 0; i < 3 && !out.read && out === left; i++) out.read = (await actions.readSessions?.()) === true;
+      })();
+    },
+    /** While it shows: where the work stands may change under it. */
+    render() {
+      if (page.moments.kind === "leave") page.moments.update(words());
     },
     /** The session just left, or null. The same object until another one is left. */
     get last() {
       return left;
     },
-    /** Out by Back or s: the session's own project page, the screen before it; that page's Back goes on to all projects. Once the overview is drawn. */
-    openProject() {
-      if (backTo === null) return;
-      const p = page.overview.find(backTo);
-      backTo = null;
-      if (p) page.pages.openProject(p);
+    /** What the overview says of it, until the list says more: "You have left harbor-map. It is still working." "" when none was left. */
+    said() {
+      if (!left?.cwd) return "";
+      const row = left.past ? null : (page.meta.sessions ?? []).find((s) => s.id === left.which);
+      const old = !left.read && page.meta.sessions === left.then;
+      const stands = left.past ? null : old ? left.stands : row ? standsOf(row) : left.read ? "closed" : left.stands;
+      return `You have left ${projectName(left.cwd)}.${stands && stands !== "waiting" ? ` ${standsWords(stands).say}` : ""}`;
     },
+    keyOf: () => (left ? rootOf(left.cwd ?? null) ?? "" : null),
   };
 }

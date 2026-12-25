@@ -1,6 +1,14 @@
 # Undivided: setup and reference
 
-Setup, the `undivided` command, privacy and development. For what Undivided is and why, see the [README](../README.md).
+How to set Undivided up, use it, and know what it does with your keys and your computer. For what it is, see the [README](../README.md). For the way of working it is built around, see [Mindful development](mindful-development.md).
+
+- [Setting up](#setting-up-on-a-new-computer)
+- [Using it](#using-it)
+- [The `undivided` command](#the-undivided-command)
+- [Connections](#connections): what a session runs on, and where your key goes
+- [Using Undivided from another device](#using-undivided-from-another-device)
+- [Privacy](#privacy)
+- [Development](#development)
 
 ## Setting up on a new computer
 
@@ -10,16 +18,16 @@ You need:
 
 - **Node.js 20 or newer** (`node -v`).
 - **Claude Code, signed in** with the account you want to use. Install it, run `claude` once in a terminal, and sign in there (`/login`). Undivided uses that login and never asks for your Claude account. An API key or a gateway works too: see [Connections](#connections).
-- macOS, Linux or Windows on x64 or arm64 (the Claude Agent SDK ships its own copy of Claude Code for those).
+- **Linux, macOS or Windows** on x64 or arm64 (the Claude Agent SDK ships its own copy of Claude Code for those). Undivided is tested on Linux. We have not tested it on macOS or Windows.
 
-Then:
+Undivided is not on npm yet, so install it from source: <!-- LAUNCH: npm install -g undivided -->
 
 ```bash
-git clone https://github.com/conradmr94/cairn.git
+git clone https://github.com/conradmr94/cairn.git undivided
 ```
 
 ```bash
-cd cairn && npm install
+cd undivided && npm install
 ```
 
 ```bash
@@ -30,19 +38,19 @@ npm link
 undivided
 ```
 
-`npm link` installs the `undivided` command; without it, `node undivided.js` does the same. To try the page with no login and no real session, add `--fake`. The page then says that a fake agent answers.
+`npm link` installs the `undivided` command; without it, `node undivided.js` does the same. To look around with no login and nothing sent to Claude, use `undivided --demo --port 4399`: made-up projects and a fake agent, and the page says so. `--fake` is the same agent with no projects. <!-- check: --demo -->
 
 What to expect on the new computer:
 
 - **Sessions are that computer's own.** Undivided lists the Claude Code sessions stored under `~/.claude/projects/` on the machine it runs on, for whoever is signed in there. Sessions do not travel between computers or accounts, so the list starts with whatever Claude Code has already done on that machine.
 - **It uses the Claude Code login until you choose something else.** A key in your shell is never used by accident: Undivided says that it is there, and uses it only when you add it. See [Connections](#connections).
 - **Claude Code's own setup applies.** Settings, hooks, MCP servers and skills come from that computer's `~/.claude` and from each project, as they do in the terminal.
-- **Look and size are kept per browser.** The typeface, text size, width and density are remembered in the browser's local storage, so they are chosen again on a new machine.
+- **Look and size are kept per browser.** Light or dark, the typeface, text size, width and spacing are remembered in the browser, so they are chosen again on a new machine. The lines you write for yourself are kept on the computer Undivided runs on.
 - **It stays on that computer by default.** Undivided listens on 127.0.0.1 only. To open it from another device, see [Using Undivided from another device](#using-undivided-from-another-device).
 
 ### The first time
 
-With no sessions yet, the page says what Undivided is and asks for a folder: the code you want to work on, or an empty one. If something is missing, it says so, with what to do:
+With no sessions yet, the page says what Undivided is and asks for a folder: the code you want to work on, or an empty one. <!-- check: the welcome page's words --> If something is missing, it says so, with what to do:
 
 | What | Where it is said, and what to do |
 | --- | --- |
@@ -54,7 +62,7 @@ With no sessions yet, the page says what Undivided is and asks for a folder: the
 
 To find out whether you are signed in, Undivided starts Claude Code for a moment and asks it. No message is sent, so it costs nothing. When it cannot tell, it says nothing and lets you start.
 
-On Windows two things are missing for now: the terminal panel does not run commands (it says so), and `undivided stop` ends the process at once, without closing sessions cleanly. Windows is the least tried of the three systems.
+On Windows two things are missing for now: the terminal panel does not run commands (it says so), and `undivided stop` ends the process at once, without closing sessions cleanly.
 
 `undivided` takes no folder: start it anywhere, and choose the project on the page.
 
@@ -69,11 +77,104 @@ This is the same program with a new name, a new command and a new folder for its
 3. Run `undivided`, without `--theme`: there is one look now, and the option is gone.
 4. Use the address it opens. Bookmarks and open tabs with `/t/mindfulness/` in their address no longer work.
 
-Your login password moves to the new folder the first time you start Undivided, and the page keeps your typeface, text size, width and density. The old folder stays, and nothing else in it is touched. Leave it where it is: Claude Code finds a session by its folder, and sessions you started without a folder live in there.
+Your login password moves to the new folder the first time you start Undivided, and the page keeps your typeface, text size, width and spacing. The old folder stays, and nothing else in it is touched. Leave it where it is: Claude Code finds a session by its folder, and sessions you started without a folder live in there.
+
+## Using it
+
+<!-- check: this whole section describes the page as it is specified; it was written while the page was being built -->
+
+Every screen has the same three places: one thing to read, a line you write or press on, and small words under it. The light on the horizon changes slowly with what the agent is doing. It is there because we like it. Go by the words: they say everything the light does, and sooner.
+
+### Your projects
+
+The first line says what matters now, by name: who needs an answer, who is at work, and that the rest can wait. Under it is a list of your projects, each with one fact: what it is waiting for, what it is doing and for how long, the line you left for next time, or when you were last there.
+
+Type to find a project. Enter opens the only match, or the one that waits on you.
+
+**New session** asks what you want done. Under your answer is one sentence with the choices in it: the folder, how it asks before it acts, the model, the effort, and the connection. Each can be changed there.
+
+### Arriving
+
+If you have been away from a project for four hours or more, it first shows the line you left yourself, when you were last there, the request that set the work going, and how it ended. **Begin** goes on. **Only read it** opens the conversation and starts nothing. With a request waiting you go straight to the request. <!-- check: the last sentence -->
+
+### In a session
+
+What the agent is doing has a line of its own. Finished steps fold into one ("3 steps: read 2, ran 1"); open it to see each.
+
+You can name the one thing you are here to do. It stays in the header. It belongs to this session, and the agent never sees it.
+
+**Changes**, **Files**, **Terminal** and **Tasks** are the words under the line, or behind **More** on a phone:
+
+- **Changes** shows what differs from the last commit in the session's folder. That can include your own edits, and it leaves out what is already committed.
+- **Files** shows the folder, to read.
+- **Terminal** runs one command at a time in the folder, as you. The agent does not see it. It is not a full terminal: a program that waits for keys will not get any.
+- **Tasks** lists what the agent has running in the background.
+
+### Waiting
+
+One key, `w`, opens the quiet view: one sentence about what the agent is doing, your own line, and the light. The conversation comes back when the agent needs you or is done, or when you press `Esc`, which stops nothing here. If another project is waiting, it says so. <!-- check: the key w, and Esc in the quiet view -->
+
+**Something to read** opens one of four short pieces about attention and working with an agent. They are only there if you want one.
+
+There is a bell. It is off until you turn it on. It rings once when any session, in any project, starts to need you while you are in the quiet view or the window is not in front. It never rings for work that is merely finished. You can ask for a desktop notification as well. Browsers allow those only on a secure address or on this computer itself, so from another device over plain HTTP there is only the sound. Try the bell once before you rely on it.
+
+### Answering
+
+When the agent needs permission, the page says what it wants to do, then shows the exact command or the change with the lines around it, and says what has not happened yet. What the agent says about its own request is marked as the agent's words. Undivided has not checked them.
+
+- **Allow** and **Deny** are always in the same place. If part of the request is out of sight, **There is more below** stands beside them.
+- The line under them says no with a reason, or with what you would like instead.
+- The choices that stop it asking again are folded away. Each says what rule it saves.
+- `y` allows and `n` denies, when you are not typing. A single letter counts only when no other key came just before or just after it, and a request that has just appeared takes no answer for half a second. Typing a message never answers a request, and Enter never does unless you have moved to a button yourself.
+- With the cursor in the message box, `Ctrl+.` goes to the request.
+
+A question or a plan has no letter keys: you answer it with its own controls.
+
+### Leaving
+
+Leaving says where the project stands, and offers one line for next time. **Carry over** puts in the line you came with. The session is not touched: what is running goes on, and what is waiting waits.
+
+After a visit of under a minute in which you asked nothing, it lets you go without a page. `Ctrl+Shift+S` always does. **Go straight through** in the settings turns the pages at arriving and leaving off.
+
+### Beginning again
+
+When you come back to the window after ten minutes or more, the page says what you were here for, what happened meanwhile, and gives you back a message you had half written. It never does this while a request is waiting, or while you are typing. You can turn it off in the settings. <!-- check: that there is a setting for it -->
+
+### Closing the day
+
+**Close the day** lists the projects you were in today, where each one stands, and a line for next time for each. It ends by naming what still needs an answer. It stops nothing and sends nothing.
+
+### The lines you write
+
+What you are here to do, and what you leave for next time, are kept in `~/.undivided/lines.json` on the computer Undivided runs on, in a file only your user can read. What you write with `--fake` goes in `lines-fake.json` beside it. They are not put in the project and are never sent to the agent. From another device you see the same lines.
+
+### Settings
+
+Dark or daylight (it follows the computer until you choose), typeface, text size, line width and spacing, the bell, and the pauses. With "reduce motion" set on your computer, nothing on the page moves.
+
+### Keys
+
+<!-- check: every key here, against web/mindfulness/keys.js and web/kit/keys.js -->
+
+| Key | What it does |
+| --- | --- |
+| `Enter`, `Shift+Enter` | Send the message; a new line |
+| `/`, `@` in a message | Commands; files in the project |
+| `/` | Go to the message box |
+| `Esc` | Close what is open; with nothing open, stop the turn |
+| `y`, `n` | Allow or deny the request |
+| `r`, or `Ctrl+.` from anywhere | Go to the waiting request |
+| `w` | Wait quietly |
+| `d`, `f`, `x`, `a` | Changes, Files, Terminal, Tasks |
+| `c` | The session's controls |
+| `s` | Leave |
+| `Ctrl+Shift+S` | Leave at once, from anywhere |
+
+The single letters work when you are not typing in a box.
 
 ## The `undivided` command
 
-Typing `undivided` starts it if it is not running, or uses the one that is, and opens your browser on it (default http://127.0.0.1:4378/). It runs in the background: the command returns once Undivided is up, and you can close the terminal. Options: `--port N`, `--no-open` (do not open the browser), `--host ADDR` and `--no-auth` (see below), `--fake` (a fake Claude Code, to try the page without a real session), `--version`, `--help`. A second `undivided` on the same port starts nothing: it prints the running one's address and opens the browser. If something else holds the port, it says so, names another port to try, and exits with an error.
+Typing `undivided` starts it if it is not running, or uses the one that is, and opens your browser on it (default http://127.0.0.1:4378/). It runs in the background: the command returns once Undivided is up, and you can close the terminal. Options: `--port N`, `--no-open` (do not open the browser), `--host ADDR` and `--no-auth` (see below), `--fake` (a fake Claude Code, to try the page without a real session), `--demo` (the same, with made-up projects to look around in), `--version`, `--help`. A second `undivided` on the same port starts nothing: it prints the running one's address and opens the browser. If something else holds the port, it says so, names another port to try, and exits with an error.
 
 - `undivided status` says whether Undivided is running, with its process and its log.
 - `undivided stop` stops it. Running sessions are closed cleanly, so they can be resumed. On Windows the process is ended at once, without the clean close.
@@ -83,10 +184,6 @@ Typing `undivided` starts it if it is not running, or uses the one that is, and 
 - `undivided connect` adds, chooses and removes what sessions run on (see [Connections](#connections)).
 
 Each of the first three takes `--port N` when Undivided is on another port. The background server's output goes to `~/.undivided/run/undivided-<port>.log`. Undivided does not start at login: after a restart of the computer, type `undivided` again.
-
-## Leaving a project
-
-When you step out of a project, the page you land on says where it stands: whether it is still working, waiting on you and for what, finished or stopped; what you last asked; and the last thing it said. The state stays current while you look at it. What was said is from the moment you left. "Go back in" (Ctrl+Shift+S) opens the session again; one that was closed since opens as the past session it now is, to read or resume. "Put away" removes the note, and so does Esc, wherever the cursor is on that page. Neither leaving nor the note changes anything in the session.
 
 ## Connections
 
@@ -194,22 +291,31 @@ With `--host` on a non-loopback address the rules above still apply, and Undivid
 - **A reverse proxy on the same machine still signs in.** There is no exception for loopback: requests from 127.0.0.1 need the cookie too.
 - **Host rule.** In this mode Undivided accepts any IP address, this computer's name and its `.local` name as `Host`, always with the port. Any other name is refused, which keeps the protection against DNS rebinding.
 
-This does not protect against a program already running as you on the same machine: it could read that secret from the page, and it could already run `claude` with your login.
+This does not protect against a program already running as you on the same machine: it could read that secret from the page, and it could already run `claude` with your login. Nor does it protect against another user of the same computer: without `--host` there is no login, and anyone who can open 127.0.0.1 there can use the page as you.
 
 Undivided has no account of its own and sends nothing anywhere itself. The login for `--host` is a password kept on this computer. Your sessions go where Claude Code sends them: to Anthropic with the Claude login or an Anthropic API key, and to the gateway or cloud you chose with any other [connection](#connections). A gateway sees everything a session says, and the key you gave it.
 
-A key you add is kept in a file on this computer that only your user can read (see [Where a key is kept](#where-a-key-is-kept)).
+What Undivided keeps is in `~/.undivided`, on the computer it runs on:
+
+| File or folder | What it is |
+| --- | --- |
+| `connections.json` | The connections you added, with their keys (see [Where a key is kept](#where-a-key-is-kept)) |
+| `auth.json` | A hash of the password for other devices, if you set one |
+| `lines.json` | The lines you write for yourself <!-- check --> |
+| `run/` | Which process is running, and its log |
+| `scratch/` | Folders for sessions you started without one |
+| `drops/` | Copies of files you dropped on the page, removed after about a week, when the next one is dropped |
+
+Your conversations are not in there. Claude Code keeps them under `~/.claude/projects/`, as it does for the terminal.
+
+[SECURITY.md](../SECURITY.md) says what Undivided protects against and what it does not, and how to report a problem.
 
 ## Development
-
-```bash
-npm test
-```
-
-`npm run ci` runs the tests and then packs Undivided, installs it into an empty folder and starts it there. Run it before you share a change: it all happens on your own computer, and nothing runs on GitHub.
 
 ```bash
 undivided --fake --port 4399
 ```
 
-`--fake` runs Undivided on a fake Claude Code, with no login and no real session, to try the interface by hand.
+runs Undivided on a fake Claude Code, with no login and no real session, to try the interface by hand. `npm run ci` runs every test, then packs Undivided, installs it into an empty folder and starts it there. It all happens on your own computer, and nothing runs on GitHub.
+
+[CONTRIBUTING.md](../CONTRIBUTING.md) has the rest: where things are, the rules the design holds to, and what is out of scope.

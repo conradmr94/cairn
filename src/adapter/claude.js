@@ -18,7 +18,7 @@
 //   adapter.history(sessionId) -> Promise<SessionEvent[]>   a past session, as the events the live mapper would have sent
 //   adapter.renameSession(sessionId, title) -> Promise<string>   a session that is not live: the SDK's static function; the title as stored
 //   adapter.forkPoint(sessionId, promptId) -> Promise<{ messageId }>   the message just before that prompt (the SDK's cut is inclusive)
-//   adapter.checkOptions({ mode?, connection? })   throws what open() would throw for them (nothing is opened)
+//   adapter.checkOptions({ mode?, connection?, cwd? })   throws what open() would throw for them (nothing is opened)
 //   adapter.heldElsewhere([{ sessionId, updatedAt? }]) -> Promise<Map<sessionId, { held: true | false | null, status? }>>   whether another
 //        process has the session open (E3, below)
 //   adapter.forkSession(sessionId, { upToMessageId?, title? }) -> Promise<{ sessionId }>   a new session; the original is untouched
@@ -103,12 +103,16 @@
 //   the tools or the permissions is set. The list the agent keeps reaches the state through claude-map.js.
 // - Status: at the end of each turn (never on a timer) getContextUsage({ detail: "summary" }) is asked once and its
 //   totalTokens, maxTokens and percentage are carried as a `context` event; a failure leaves what was known. When a query
-//   starts, and once more after its first turn, accountInfo() is asked: its subscriptionType (the plan name) is carried, and a `connection` event
+//   starts, and after each turn, accountInfo() is asked: its subscriptionType (the plan name) is carried, and a `connection` event
 //   { name, words, differs, perUse } says in words what the session runs on (describeReport of src/connections.js). The account's
 //   email and organisation are never read into anything.
 // - Connections: Claude Code's environment and the settings pinned above every settings file come from src/connections.js, which says
 //   what that holds against and what not. The settings go over stdin (`settingsDelivery`), never as an argument of the process.
-//   They are worked out again for each Claude Code process. Every saved key is taken out of every event before it leaves this adapter.
+//   They are worked out again for each Claude Code process. Claude Code reads the person's settings again when they change, so before each
+//   message that starts a turn they are looked at here too: when they changed, that process is ended and the message goes to a new one, which
+//   resumes the session on the new settings or refuses in words. A message sent while a turn runs goes with the turn, on what it started with.
+//   Every saved key is taken out of every event before it leaves this adapter. Text that streams arrives in pieces, and a key can be cut
+//   anywhere: the end of a piece that could be the start of one is held back until the next piece, or the end of the block.
 // - /compact and /clear go through send() as the slash commands they are. /compact keeps the session id and is marked;
 //   /clear starts a new session id, which the mapper announces, and the next query resumes that one.
 // - Never a bypass mode (N4): `bypassPermissions` is refused in open() and setMode(), and
@@ -141,13 +145,15 @@ import { assertSessionId, isSessionId } from "./session-id.js";
 import { checkImages, describeImages, imageBlocks } from "./images.js";
 import { checkCommand, cliOnlyNames, offeredCommands, slashName, terminalCommandsOf } from "./commands.js";
 import { ActRefused, checkTitle, rewindAnswer } from "./acts.js";
-import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, pinnedSettings, readUserSettings, redact } from "../connections.js";
+import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, createKeyStream, pinnedSettings, readProjectSettings, readUserSettings, redact } from "../connections.js";
 
 // Every mode Claude Code has but the bypass one (N4): `auto` lets its classifier decide and still asks when unsure; `dontAsk` denies
 // what is not already allowed.
 const MODES = ["default", "acceptEdits", "plan", "auto", "dontAsk"];
 const LOGIN_ONLY = { name: "Claude login", kind: "login" };
 const TASK_TOOLS = ["TaskCreate", "TaskGet", "TaskList", "TaskUpdate"]; // the agent's own task list; see "How a session is run"
+const DELTAS = new Set(["text_delta", "thinking_delta"]);
+const ENDS_TEXT = new Set(["prompt", "sending", "turn_end", "turn_error", "cleared"]); // what closes text that was still arriving (state.js)
 const PROMPT_KIND = { AskUserQuestion: "question", ExitPlanMode: "plan" };
 
 function checkMode(mode) {
@@ -184,6 +190,7 @@ function pastEntry(e) {
 const MAX_REGISTRY_FILES = 500;
 const MAX_REGISTRY_BYTES = 64 * 1024;
 const HELD_WINDOW_MS = 60_000;
+const END_MS = 5000; // how long a process that was ended is waited for before the next one starts
 const STATUS = /^[a-z_-]{1,20}$/;
 
 /** A process id is running (a process we may not signal still is). */
@@ -273,16 +280,18 @@ export function createAdapter({ query, sessions, env = process.env, connections 
     return { known: complete && (names.length === 0 || recognised > 0), byId };
   }
 
+  const withoutKeys = (value) => (connections ? connections.redact(value) : value);
+
   /**
    * What a query on a connection starts with: { connection, user, env, options }. `options` are the environment and the pinned settings.
    * Throws ConnectionRefused when the connection cannot be used, or when a credential would go where it does not belong.
    */
-  const connect = (name) => connectTo(connections ? connections.resolve(name) : LOGIN_ONLY);
+  const connect = (name, cwd) => connectTo(connections ? connections.resolve(name) : LOGIN_ONLY, cwd);
 
-  /** The same for a connection that is already known, on the person's settings as they are now. */
-  function connectTo(connection) {
+  /** The same for a connection that is already known, on the person's settings as they are now. `cwd`: the folder, when it is for one. */
+  function connectTo(connection, cwd) {
     const user = readUserSettings(env);
-    const no = connectionRefusal(env, connection, user);
+    const no = connectionRefusal(env, connection, user, cwd ? readProjectSettings(cwd) : []);
     if (no) throw new ConnectionRefused(no, "login");
     const child = childEnv(env, connection, { variables: connections?.variables() ?? [], user });
     return { connection, user, env: child, options: { env: child, settings: pinnedSettings(env, connection, user), settingsDelivery: "initialize" } };
@@ -328,7 +337,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
   const folderInFlight = new Map(); // cwd -> Promise<{ value, until }>
 
   async function askFolder(cwd) {
-    const connected = connect();
+    const connected = connect(undefined, cwd);
     const fn = await getQuery();
     const input = createChannel(); // nothing is ever sent to it: no prompt, so no model is asked and nothing is saved
     // Nobody has started a session in this folder: its hooks are not run and its MCP servers are not connected to, only its commands are read.
@@ -448,7 +457,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       const mod = query ? null : await loadSdk();
       const fn = query ?? mod.query;
       const input = createChannel();
-      const q = fn({ prompt: input, options: { cwd, ...connect().options, systemPrompt: { type: "preset", preset: "claude_code" }, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
+      const q = fn({ prompt: input, options: { cwd, ...connect(undefined, cwd).options, systemPrompt: { type: "preset", preset: "claude_code" }, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
       try {
         const init = await q.initializationResult();
         const account = (await q.accountInfo?.()) ?? init.account ?? {};
@@ -479,13 +488,13 @@ export function createAdapter({ query, sessions, env = process.env, connections 
      * Past sessions of every project, newest first. Reads only. Without `limit`: all of them, a page at a time
      * (the SDK itself stops at 300), up to MAX_PAST. With `limit`: that many from `offset`.
      */
-    listSessions: (page) => listPast(page),
+    listSessions: async (page) => withoutKeys(await listPast(page)),
 
     /** One past session as SessionEvents (what the live mapper would have sent for it). Reads only. */
     async history(sessionId) {
       assertSessionId(sessionId);
       const list = await historyEvents({ sessionId, sdk: await getReaders() });
-      return connections ? connections.redact(list) : list;
+      return withoutKeys(list);
     },
 
     /**
@@ -536,9 +545,9 @@ export function createAdapter({ query, sessions, env = process.env, connections 
     },
 
     /** Throws what open() would throw for these options (a mode Undivided does not allow), without opening anything. */
-    checkOptions({ mode, connection } = {}) {
+    checkOptions({ mode, connection, cwd } = {}) {
       if (mode != null) checkMode(mode);
-      connect(connection);
+      connect(connection, cwd);
     },
 
     open(opts = {}) {
@@ -546,12 +555,42 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       if (!cwd) throw new Error("open() needs a cwd");
       if (resume !== null) assertSessionId(resume);
       if (opts.mode != null) checkMode(opts.mode); // no mode given: the user's own default applies
-      let connected = connect(opts.connection); // the session keeps this connection, whatever is chosen, changed or removed later; see ensure() for the rest
+      let connected = connect(opts.connection, cwd); // the session keeps this connection, whatever is chosen, changed or removed later; see ensure() for the rest
       const secrets = [connected.connection.key];
-      const without = (e) => redact(connections ? connections.redact(e) : e, secrets);
+      const without = (e) => redact(withoutKeys(e), secrets);
 
       const channel = createChannel();
-      const events = { push: (e) => channel.push(without(e)), end: () => channel.end() };
+      // Text that is still arriving: kind and agent -> { keys, last }. What is held back of it goes out before whatever ends it; the whole
+      // block (`text`, `thinking`) says it all again, so nothing has to.
+      const arriving = new Map();
+      const letGo = (which = () => true) => {
+        for (const [name, a] of [...arriving]) {
+          if (!which(a.last)) continue;
+          arriving.delete(name);
+          const rest = a.keys.end();
+          if (rest) channel.push(without({ ...a.last, text: rest }));
+        }
+      };
+      const events = {
+        push(e) {
+          const agentId = e.agentId ?? null;
+          if (DELTAS.has(e.kind)) {
+            const name = `${e.kind} ${agentId}`;
+            const a = arriving.get(name) ?? { keys: connections?.keyStream ? connections.keyStream(secrets) : createKeyStream(() => secrets) };
+            arriving.set(name, { ...a, last: e });
+            const text = a.keys.push(e.text);
+            if (text) channel.push(without({ ...e, text }));
+            return;
+          }
+          if (e.kind === "text" || e.kind === "thinking") arriving.delete(`${e.kind}_delta ${agentId}`);
+          else if (ENDS_TEXT.has(e.kind)) letGo((last) => (last.agentId ?? null) === agentId || e.kind !== "prompt");
+          channel.push(without(e));
+        },
+        end() {
+          letGo();
+          channel.end();
+        },
+      };
       const initialId = resume ?? randomUUID();
       const mapper = createMapper({ sessionId: initialId, cwd, tasks: opts.tasks });
       mapper.state.mode = opts.mode ?? null;
@@ -673,8 +712,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         events.push(e);
         if (e.kind === "turn_end" && c) {
           refreshContext(c);
-          if (!c.asked) learnAccount(c); // once more: the first answer can come before a helper of the person's settings gave its key
-          c.asked = true;
+          learnAccount(c); // each time: a helper of the person's settings may have given its key since, and what a session runs on may change
         }
       }
 
@@ -692,7 +730,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       async function learnAccount(c) {
         try {
           const info = await c.q?.accountInfo?.();
-          if (!info || closed) return;
+          if (!info || closed || cur !== c) return;
           const plan = typeof info.subscriptionType === "string" && info.subscriptionType ? info.subscriptionType : null;
           const report = { name: connected.connection.name, ...describeReport(connected.connection, info, connected.user) };
           if (plan && plan !== saidPlan) push(mapper.note({ plan: (saidPlan = plan) }));
@@ -708,6 +746,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       }
 
       function endRun(c, error) {
+        if (c.replaced) return; // ended by startAgain(): what comes next is another process's
         if (cur === c) cur = null;
         for (const [id] of [...pending]) {
           const p = closeRequest(id, false, pending.get(id)?.agentId ?? null);
@@ -726,6 +765,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       async function pump(c) {
         try {
           for await (const m of c.q) {
+            if (c.replaced) break;
             if (m?.type === "system" && m.subtype === "init") {
               terminalOnly = terminalCommandsOf(m);
               blocked = cliOnlyNames(rowsSeen, terminalOnly);
@@ -738,17 +778,43 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         }
       }
 
-      function ensure() {
+      /** Whether the person's settings, or whether they can be used here, are not what the running process was started on. */
+      function settingsChanged() {
+        if (!cur?.q || (connected.connection.kind !== "login" && connected.connection.kind !== "cloud")) return false; // with a saved key they do not count
+        try {
+          const next = connectTo(connected.connection, cwd);
+          if (next.user.unread) return false; // half written, perhaps: what runs goes on as it is, on one pair of address and key
+          return JSON.stringify(next.options.settings) !== JSON.stringify(connected.options.settings);
+        } catch {
+          return true; // the new process says why, in words
+        }
+      }
+
+      /** Ends the running process between two turns, so that the next message starts one on the settings as they are now. */
+      function endBeforeNext() {
+        const c = cur;
+        cur = null;
+        c.replaced = true;
+        push(mapper.lost());
+        push([mapper.event("notice", { message: "Your Claude Code settings changed. Claude Code starts again on them for this session." })]);
+        c.input.end();
+        try { c.q.close(); } catch { /* it has gone already */ }
+        return Promise.race([c.pumped, new Promise((r) => setTimeout(r, END_MS).unref?.())]);
+      }
+
+      function ensure(after = null) {
         if (cur) return cur;
-        const c = { input: createChannel(), q: null, ready: null };
+        const c = { input: createChannel(), q: null, ready: null, pumped: null, replaced: false };
         cur = c;
         c.ready = (async () => {
           const fn = await getQuery();
+          await after; // two processes do not write one transcript
+          if (closed) return null;
           // The person's settings may have changed since the session was opened, or since its last process ended: what is pinned above them, and
           // whether the session may run at all, is worked out again for each process.
-          connected = connectTo(connected.connection);
+          connected = connectTo(connected.connection, cwd);
           c.q = fn({ prompt: c.input, options: buildOptions() });
-          pump(c);
+          c.pumped = pump(c);
           learnAccount(c);
           return c.q;
         })().catch((err) => {
@@ -769,7 +835,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           const images = checkImages(options?.images); // refused here, before anything is sent
           checkCommand(text, blocked);
           const words = images.length && !String(text ?? "").trim() ? "" : text; // an image alone has no text block
-          const c = ensure();
+          const c = ensure(!busy && settingsChanged() ? endBeforeNext() : null);
           const entry = { text: words, queueId: null };
           if (busy) {
             entry.queueId = `q${++queueSeq}`;

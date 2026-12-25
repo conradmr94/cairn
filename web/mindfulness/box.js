@@ -2,7 +2,7 @@
 // each session keeps its own draft. Its look is box.css.
 import { setProp, dropProp } from "./common.js";
 
-const BOX_MAX_REM = 11; // the message box grows with what is typed, to this height, then scrolls
+const BOX_MAX_REM = 15; // the message box grows with what is typed, up from the line, to this height; then it scrolls
 
 /** @param {import("./view.js").Page} page */
 export function createBox(page) {
@@ -27,9 +27,14 @@ export function createBox(page) {
   }
 
   let boxFilled = false;
-  function sizeBox() {
+  let sizedFor = 0;
+  function sizeBox(again = false) {
     const box = sn.prompt;
     if (typeof box.scrollHeight !== "number" || !box.style?.setProperty) return;
+    // Longer, and it still fits: nothing is measured again, so a key costs nothing however long the conversation is.
+    const longer = !again && sizedFor > 0 && box.value.length > sizedFor;
+    sizedFor = box.value.length;
+    if (longer && box.scrollHeight <= box.clientHeight) return void (boxFilled = true);
     setProp(box, "--box-h", "0px");
     const rem = parseFloat(globalThis.getComputedStyle?.(document.documentElement)?.fontSize ?? "16") || 16;
     const want = Math.min(box.scrollHeight, BOX_MAX_REM * rem);
@@ -37,17 +42,16 @@ export function createBox(page) {
     else dropProp(box, "--box-h");
     boxFilled = Boolean(box.value);
   }
-  // The message box grows with what is typed (a pill of one line, up to a few), then scrolls.
   sn.prompt.addEventListener("input", () => sizeBox());
 
   return {
     /** Before the page takes a new state: the draft goes with its session. */
     keepDrafts,
     /** Measures the box again (a change of text size changes how tall a line is). */
-    size: sizeBox,
-    /** After each render: once its words were sent, the box goes back to one line. */
+    size: () => sizeBox(true),
+    /** After each render: once its words were sent, the box goes back to one line; and words put back in it by the kit have their room. */
     drawn() {
-      if (boxFilled && !sn.prompt.value) sizeBox();
+      if (sn.prompt.value.length !== sizedFor || (boxFilled && !sn.prompt.value)) sizeBox(true);
     },
     /** The cursor back to the work: the message box when it takes text, else the conversation. */
     focusWork() {

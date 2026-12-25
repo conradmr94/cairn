@@ -9,7 +9,7 @@
 // Everything is built with createElement and textContent.
 import { el } from "../kit/dom.js";
 import { displayName } from "../kit/composer.js";
-import { backButton } from "./fresh.js";
+import { createBelow } from "./below.js";
 
 export const KINDS = [
   { value: "anthropic", label: "Anthropic API key" },
@@ -24,8 +24,8 @@ const NEVER_OVER_NETWORK = "Connections are added and removed on the computer Un
  *   remove: (name: string) => Promise<object>, close: () => void }} actions each answers with the list, or { ok: false, error, reason? }
  */
 export function createConnectionsPane(document, actions) {
-  const back = backButton(document, "Back to projects (Esc)");
-  const title = el("h1", { id: "conns-title", tabIndex: -1, text: "Connections" });
+  const back = el("button", { type: "button", text: "Back" });
+  const title = el("h1", { id: "conns-title", class: "say", tabIndex: -1, text: "Connections" });
   const say = el("p", { id: "conns-say", class: "hint", role: "status" });
   const problem = el("p", { id: "conns-problem", class: "problem", role: "alert" });
   const formProblem = el("p", { id: "conns-form-problem", class: "problem", role: "alert" }); // over Save and over what may have to be accepted
@@ -33,9 +33,7 @@ export function createConnectionsPane(document, actions) {
   list.setAttribute("aria-label", "Saved connections");
   const offers = el("ul", { id: "conns-offers", class: "conns-list" });
   offers.setAttribute("aria-label", "Keys found in the environment");
-  const adder = el("button", { id: "conns-add", type: "button", class: "pill", text: "Add a connection" });
-  adder.setAttribute("aria-expanded", "false");
-  adder.setAttribute("aria-controls", "conns-form");
+  const adder = el("button", { id: "conns-add", type: "button", class: "press", text: "Add a connection" });
   const away = el("p", { class: "hint", text: NEVER_OVER_NETWORK });
 
   const field = (label, control, hint = null) => el("label", { class: "conns-field" }, el("span", { text: label }), control, hint);
@@ -51,8 +49,9 @@ export function createConnectionsPane(document, actions) {
   plain.setAttribute("aria-describedby", "conns-form-problem"); // why it is asked, said with it
   const use = el("input", { id: "conns-use", type: "checkbox" });
   const check = (input, words) => el("label", { class: "check" }, input, el("span", { text: words }));
-  const save = el("button", { type: "submit", class: "pill go", text: "Save" });
-  const cancel = el("button", { type: "button", class: "pill", text: "Cancel" });
+  // On the line, where every page has its one press; it is the form's all the same.
+  const save = el("button", { type: "submit", class: "press", text: "Save", hidden: true });
+  save.setAttribute("form", "conns-form");
   const addressField = field("Address", address, el("span", { class: "hint", text: "It has to speak Anthropic's format." }));
   const headerField = field("How the key is sent", header);
   const keyField = field("Key", key);
@@ -61,15 +60,19 @@ export function createConnectionsPane(document, actions) {
   const form = el("form", { id: "conns-form", class: "conns-form", hidden: true },
     field("Kind", kind), addressField, headerField, keyField, check(fromEnv, "Read the key from an environment variable instead"), variableField,
     field("Name", name, el("span", { class: "hint", text: "What it is called here. It can be left empty." })),
-    check(use, "Use it for new sessions"), formProblem, plainField, el("div", { class: "row" }, save, cancel));
+    check(use, "Use it for new sessions"), formProblem, plainField);
 
+  // The list and the form are two pages in one: while one is added there is nothing on the page but that.
+  const lead = el("p", { class: "lead", text: "What new sessions run on. A session keeps the one it started with." });
+  const notes = el("div", { class: "conns-notes" }, away,
+    el("p", { class: "hint", text: "A key is kept in a file on the computer Undivided runs on, which only your user there can read, and not in the system's keychain. Commands an agent runs may be able to read it, as in a terminal." }),
+    el("p", { class: "hint", text: "Amazon Bedrock, Google Vertex AI and Microsoft Foundry have no form here. When Claude Code is set up for one of them where Undivided starts, it is in this list." }));
+  const above = el("div", { class: "above" }, title, lead, say, problem, list, offers, form, notes);
+  const below = createBelow(above, () => (form.hidden ? (adder.hidden ? back : adder) : save).focus());
+  const sill = el("div", { class: "sill" }, adder, save, below.node);
   const node = el("section", { id: "conns", class: "pane conns", hidden: true },
-    el("header", { class: "pane-head" }, back, title),
-    el("div", { class: "pane-col" },
-      el("p", { class: "conns-lead", text: "What new sessions run on. A session keeps the one it started with." }),
-      say, problem, list, offers, el("div", { class: "row" }, adder), away, form,
-      el("p", { class: "hint", text: "A key is kept in a file on this computer that only your user can read, not in the system's keychain. Commands an agent runs may be able to read it, as in a terminal." }),
-      el("p", { class: "hint", text: "Amazon Bedrock, Google Vertex AI and Microsoft Foundry have no form here. When Claude Code is set up for one of them in the environment Undivided starts in, it is in this list." })));
+    above, sill,
+    el("div", { class: "under" }, el("div", { class: "under-do" }, back)));
   node.setAttribute("aria-labelledby", "conns-title");
 
   let shown = null; // the list as the server last gave it
@@ -97,13 +100,19 @@ export function createConnectionsPane(document, actions) {
   }
 
   function showForm(on) {
-    form.hidden = !on;
-    adder.setAttribute("aria-expanded", on ? "true" : "false");
-    if (!on) emptyForm();
+    form.hidden = save.hidden = !on;
+    for (const n of [lead, list, notes]) n.hidden = on;
+    offers.hidden = on || !offers.children.length;
+    adder.hidden = on || shown?.canChange !== true;
+    title.textContent = on ? "Add a connection" : "Connections";
+    if (on) say.textContent = problem.textContent = "";
+    else emptyForm();
+    above.scrollTop = 0;
+    below.check();
   }
 
-  const button = (text, label, press, cls = "pill") => {
-    const b = el("button", { type: "button", class: cls, text });
+  const button = (text, label, press) => {
+    const b = el("button", { type: "button", text });
     b.setAttribute("aria-label", label);
     b.addEventListener("click", press);
     return b;
@@ -122,7 +131,7 @@ export function createConnectionsPane(document, actions) {
       if (c.inUse) doing.append(el("span", { class: "conns-now", text: "New sessions use this" }));
       else doing.append(button("Use for new sessions", `Use for new sessions: ${called}`, () => change(actions.use(c.name), `New sessions now use ${called}.`)));
       if (!c.builtIn && shown.canChange) {
-        const remove = button("Remove", `Remove: ${called} (asks first)`, () => ask(c.name), "pill quiet");
+        const remove = button("Remove", `Remove: ${called} (asks first)`, () => ask(c.name));
         remove.dataset.remove = c.name;
         doing.append(remove);
       }
@@ -151,10 +160,8 @@ export function createConnectionsPane(document, actions) {
     offers.textContent = "";
     for (const c of shown?.connections ?? []) list.append(row(c));
     if (can) for (const o of shown.offers) offers.append(offer(o));
-    offers.hidden = !offers.children.length;
-    adder.hidden = !can;
     away.hidden = !shown || can;
-    if (!can) showForm(false);
+    showForm(can && !form.hidden);
   }
 
   /** Asks before a removal (`which`), or stops asking and goes back to the button that asked. */
@@ -183,20 +190,23 @@ export function createConnectionsPane(document, actions) {
     }
     asking = null;
     shown = r;
+    form.hidden = true; // what it held is saved: the list again
     draw();
     say.textContent = typeof done === "function" ? done() : done;
     title.focus(); // the button pressed is gone: the cursor stays on this page
     return true;
   }
 
-  back.addEventListener("click", () => actions.close());
-  adder.addEventListener("click", () => {
-    showForm(form.hidden);
-    if (!form.hidden) kind.focus();
-  });
-  cancel.addEventListener("click", () => {
+  /** From adding one back to the list, with nothing kept of what was typed. */
+  function leaveForm() {
     showForm(false);
     adder.focus();
+  }
+  back.addEventListener("click", () => (form.hidden ? actions.close() : leaveForm()));
+  adder.addEventListener("click", () => {
+    emptyForm();
+    showForm(true);
+    kind.focus();
   });
   for (const control of [kind, fromEnv]) control.addEventListener("change", fields);
   form.addEventListener("submit", async (e) => {
@@ -208,8 +218,8 @@ export function createConnectionsPane(document, actions) {
     if (fromEnv.checked) entry.keyFrom = variable.value.trim();
     else entry.key = key.value;
     const plainWasAsked = !plainField.hidden;
-    if (await change(actions.add(entry), use.checked ? "Saved. New sessions use it." : "Saved. New sessions do not use it until you choose it.", formProblem)) showForm(false);
-    else if (!plainField.hidden && !plainWasAsked) {
+    if (await change(actions.add(entry), use.checked ? "Saved. New sessions use it." : "Saved. New sessions do not use it until you choose it.", formProblem)) return;
+    if (!plainField.hidden && !plainWasAsked) {
       plain.focus();
       formProblem.scrollIntoView?.({ block: "nearest" }); // the reason with the box, when the window is short
     }
@@ -218,7 +228,7 @@ export function createConnectionsPane(document, actions) {
   return {
     node,
     async open(backLabel) {
-      if (backLabel) back.setAttribute("aria-label", backLabel);
+      if (backLabel) back.title = backLabel;
       const mine = ++seq;
       busy = false;
       shown = null;
@@ -242,9 +252,12 @@ export function createConnectionsPane(document, actions) {
       showForm(false); // empties the key's box
       node.hidden = true;
     },
-    /** Keeps the connection whose removal is being asked about, as "Keep it" does. False when nothing is being asked. */
-    keep() {
-      if (asking === null || busy) return false;
+    /** One step back inside the page: out of the form, or keeping the connection whose removal is being asked about, as "Keep it" does. False when
+        there is no such step. */
+    step() {
+      if (busy) return false;
+      if (!form.hidden) return (leaveForm(), true);
+      if (asking === null) return false;
       ask(null, asking);
       return true;
     },

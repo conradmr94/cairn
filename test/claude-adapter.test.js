@@ -648,6 +648,13 @@ test("a stopped turn is marked on its end", async (t) => {
   assert.deepEqual(ends.map((e) => e.stopped === true), [false, false, false, false, false, true], "only the interrupted turn says it was stopped");
 });
 
+test("a turn stopped while a tool ran is stopped too, not failed", () => {
+  // What Claude Code 2.1.337 sends when it is interrupted in a Bash command (seen with a dummy server).
+  const result = { type: "result", subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_tools", errors: ["[ede_diagnostic] result_type=user last_content_type=n/a stop_reason=tool_use"], session_id: "s" };
+  const out = createMapper({ sessionId: "s" }).map(result);
+  assert.deepEqual(out.map((e) => [e.kind, e.ok, e.stopped]), [["turn_end", false, true]], "and Claude Code's own words about it are not shown as an error");
+});
+
 // The rows of a prompt with an image and of slash commands (the rest is in test/composer.test.js).
 test("an image alone, a custom command's XML and a local command's output map to a prompt and a reply, not to unknown", () => {
   const m = createMapper({ sessionId: "s" });

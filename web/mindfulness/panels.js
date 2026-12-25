@@ -1,4 +1,5 @@
-// Mindfulness: the panels beside the conversation (changes, files, terminal, background tasks), one click or one key away.
+// Mindfulness: the panels beside the conversation (changes, files, terminal, tasks), one word or one key away. The words stand under the line at all
+// times; where there is no room for them (a phone) they stand first in More.
 // A panel is a place for one of the kit's parts; what the part does is the kit's. One is open at a time. Opening one sends
 // nothing to the session; the changes are read from git when asked for. In a wide window a panel lies beside the work and its
 // width can be dragged (grip.js); in a narrow one it lies over the conversation, never over the foot. Its look is panels.css.
@@ -15,6 +16,7 @@ const PANELS = {
   terminal: { title: "Terminal", key: "x", past: false },
   tasks: { title: "Background tasks", key: "a", past: false },
 };
+const NARROW = "(max-width: 44rem)";
 
 /** @param {import("./view.js").Page} page */
 export function createPanels(page) {
@@ -29,8 +31,18 @@ export function createPanels(page) {
   $("side-terminal").append(terminalPart.node);
   const filesPart = createFilesPart(document, { tree: (p) => actions.tree(p), file: (p) => actions.file(p) });
   $("side-files").append(filesPart.node);
+  // What acts on a whole panel stands beside Close: reading it again, for the two that are read from the folder; Stop, for a command that runs.
+  const again = { changes: sn.changesRefresh, files: $("files-refresh"), terminal: $("terminal-stop") };
+  for (const b of Object.values(again)) $("side-close").parentNode.insertBefore(b, $("side-close"));
   const panelBtn = (name) => $(`panel-${name}`);
   const panelBody = (name) => $(`side-${name}`);
+  // One set of buttons, in one of two places: under the line, or first in More.
+  const buttons = $("panel-buttons");
+  const narrow = globalThis.matchMedia?.(NARROW);
+  const under = buttons.parentNode;
+  const putButtons = () => (narrow?.matches ? $("tray-panels").append(buttons) : under.insertBefore(buttons, under.children[0] ?? null));
+  if (narrow?.matches) putButtons();
+  narrow?.addEventListener?.("change", putButtons);
   let sideOpen = null;
   let sideFrom = null; // where the cursor was, so closing puts it back
   const panelOffered = (name) => Boolean(PANELS[name] && panelBtn(name) && !panelBtn(name).hidden);
@@ -48,6 +60,7 @@ export function createPanels(page) {
     sideOpen = name;
     side.hidden = false;
     side.dataset.panel = name;
+    for (const [n, b] of Object.entries(again)) b.hidden = n !== name;
     for (const n of Object.keys(PANELS)) {
       if (panelBody(n)) panelBody(n).hidden = n !== name;
       panelBtn(n)?.setAttribute("aria-expanded", String(n === name));
@@ -59,6 +72,7 @@ export function createPanels(page) {
       sn.status.open = true;
     }
     syncSide();
+    page.lightChanged(); // the column is narrower: the light stands at its edge
     if (focusIn) sideTitle.focus();
     // The terminal takes the cursor to its own line: that is where you type.
     if (name === "terminal") terminalPart.open();
@@ -81,8 +95,9 @@ export function createPanels(page) {
     side.hidden = true;
     delete side.dataset.panel;
     for (const n of Object.keys(PANELS)) panelBtn(n)?.setAttribute("aria-expanded", "false");
-    const to = sideFrom && sideFrom.isConnected && !sideFrom.hidden ? sideFrom : panelBtn(name);
+    const to = sideFrom && sideFrom.isConnected && !sideFrom.hidden ? sideFrom : narrow?.matches ? $("tray-toggle") : panelBtn(name);
     sideFrom = null;
+    page.lightChanged();
     // The cursor never falls to the page: from there Esc would be the kit's, and could stop a turn.
     if (!had) return;
     if (back || document.body.dataset.screen === "session") (to && !to.hidden ? to : sn.log).focus();
@@ -98,10 +113,10 @@ export function createPanels(page) {
     const out = live ? (state?.agents ?? []).filter((a) => a.status === "running").length + (state?.background ?? []).filter((b) => b.running === true).length : 0;
     setTextIfChanged(tasksCount, out ? String(out) : "");
     sideTasksNone.hidden = out > 0 || (state?.agents ?? []).length > 0 || (state?.background ?? []).length > 0;
-    // A run that is going shows on the terminal's icon, whichever panel is open; the part draws what the store holds.
+    // A run that is going shows by the word Terminal, whichever panel is open; the part draws what the store holds.
     terminalPart.session(meta?.handle ?? ""); // its own history of commands per session, and a run the session kept
     terminalPart.update(meta?.shell ?? null);
-    setTextIfChanged($("panel-terminal-on"), meta?.shell?.running ? "•" : "");
+    setTextIfChanged($("panel-terminal-on"), meta?.shell?.running ? "running" : "");
     if (sideOpen && !panelOffered(sideOpen)) return closeSide(false);
     // The kit closed the changes itself (another session came): its panel goes with it.
     if (sideOpen === "changes" && sn.changes.hidden) closeSide(false);

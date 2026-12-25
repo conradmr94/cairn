@@ -427,7 +427,7 @@ test("cost and plan are carried", async (t) => {
   const results = tcc.filter((m) => m.type === "result");
   assert.deepEqual(live.state.usage, { costUsd: results[0].total_cost_usd, turns: 1 });
   assert.deepEqual(live.state.account, { plan: "max" }, "the plan name, from subscriptionType and nothing else");
-  await waitFor(() => ctl.last().accountInfo === 2); // when the query started, and once more after its first turn
+  await waitFor(() => ctl.last().accountInfo === 2); // when the query started, and after its first turn
 
   live.send(typedOf(TASKS_B));
   await ctl.play(TASKS_B);
@@ -437,7 +437,7 @@ test("cost and plan are carried", async (t) => {
   await ctl.play(COMPACT);
   await waitFor(() => live.state.usage.costUsd === results[2].total_cost_usd);
   assert.equal(live.state.usage.turns, 2, "a command that is not a model turn is not counted");
-  assert.equal(ctl.last().accountInfo, 2, "not asked again");
+  await waitFor(() => ctl.last().accountInfo === 4); // after each turn, because the settings a session runs on may have changed
 });
 
 test("cost and plan are carried: the account's email and organisation never enter state, stream or log (N6)", async (t) => {

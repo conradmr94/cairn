@@ -13,6 +13,18 @@
 /** A key pressed in the message box keeps y and n from answering for this long. */
 export const KEY_WINDOW_MS = 2000;
 
+/**
+ * One letter pressed alone is an answer; a letter in a word is typing. So y and n answer only when nothing was typed in the LETTER_BEFORE_MS before
+ * them, and then only once they were let go and LETTER_AFTER_MS have passed with no other key (typing.js createAlone keeps the time). Before is the
+ * same wait as after a key in the message box, so there is one rule to know. After is longer than the gap between two letters of someone who types
+ * slowly (about 20 words a minute): the y of "yes" must not answer because the e took its time.
+ */
+export const LETTER_BEFORE_MS = KEY_WINDOW_MS;
+export const LETTER_AFTER_MS = 700;
+
+/** A button that answers is not pressed by Space or Enter this soon after something typed at the page: "I agree" has a space in it. */
+export const PRESS_AFTER_TYPING_MS = 1000;
+
 /** The one chord that goes to a waiting request from anywhere, the message box included. It answers nothing. */
 export const TO_REQUEST_CHORD = "Ctrl+.";
 
@@ -31,18 +43,20 @@ export function requestKind(request) {
  * y and n answer only a plain tool request, only when the key is on its own (no modifier, not held down, not
  * part of a composition), not typed into a field, not on any control of the message form (the box, a chip's Remove,
  * Attach, Send, the picker: `inComposer`), and not within KEY_WINDOW_MS of a key or focus move in that form (so the
- * start of a message, typed as a request pops up, is never an answer). Enter answers nothing.
+ * start of a message, typed as a request pops up, is never an answer). Nor within LETTER_BEFORE_MS of anything typed on the page: "hello y"
+ * is a sentence, wherever the cursor is. What this allows is still held for LETTER_AFTER_MS before it is sent. Enter answers nothing.
  *
- * @param {{ key: string, ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean, shiftKey?: boolean, repeat?: boolean, isComposing?: boolean }} e
- * @param {{ request: object | null, inField: boolean, inComposer?: boolean, sinceBoxKeyMs: number, inSession?: boolean }} ctx
+ * @param {{ key: string, ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean, shiftKey?: boolean, repeat?: boolean, isComposing?: boolean, keyCode?: number }} e
+ * @param {{ request: object | null, inField: boolean, inComposer?: boolean, sinceBoxKeyMs: number, sinceKeyMs?: number, inSession?: boolean }} ctx
  *        inComposer: the key is on a control of the message form. sinceBoxKeyMs: milliseconds since the last key or focus move in that form (Infinity: none).
+ *        sinceKeyMs: milliseconds since something else was typed anywhere on the page (Infinity: nothing was).
  */
-export function keyCommand(e, { request, inField, inComposer = false, sinceBoxKeyMs, inSession = Boolean(request) }) {
+export function keyCommand(e, { request, inField, inComposer = false, sinceBoxKeyMs, sinceKeyMs = Infinity, inSession = Boolean(request) }) {
   // Ctrl+. is the way to a waiting request from inside the message box, where r is a letter. It only moves the focus.
   if (e.key === "." && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.repeat && !e.isComposing) return request && inSession ? "to-request" : null;
-  if (inField || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.isComposing) return null;
+  if (inField || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.repeat || e.isComposing || e.keyCode === 229) return null; // 229: an input method has the key
   const k = typeof e.key === "string" ? e.key.toLowerCase() : "";
-  if ((k === "y" || k === "n") && requestKind(request) === "tool" && inSession && !inComposer && sinceBoxKeyMs >= KEY_WINDOW_MS) return k === "y" ? "allow" : "deny";
+  if ((k === "y" || k === "n") && requestKind(request) === "tool" && inSession && !inComposer && sinceBoxKeyMs >= KEY_WINDOW_MS && sinceKeyMs >= LETTER_BEFORE_MS) return k === "y" ? "allow" : "deny";
   if (k === "r" && request) return "to-request";
   if (k === "/" && inSession) return "to-prompt";
   return null;
@@ -53,11 +67,11 @@ export function keyHelp(request) {
   const common = `Tab moves between the controls; Enter or Space presses the one you are on; r (outside a box) or ${TO_REQUEST_CHORD} (from anywhere, the message box too) comes back to this request; Esc stops the whole turn.`;
   switch (requestKind(request)) {
     case "tool":
-      return `Press y to allow or n to deny, when you are not typing in a box and the cursor is not in the message form; after a key there they wait about 2 seconds, so a word being typed is never an answer. y never picks one of the "always" choices: use Tab to reach one. ${common}`;
+      return `Press y to allow or n to deny, once, and let go, when the cursor is not in the message form or another box. Each answers only when it is pressed alone: within about 2 seconds of anything typed, or with another key just after it, it is part of a word, and answers nothing. y never picks one of the "always" choices: use Tab to reach one. ${common}`;
     case "question":
       return `Tab to each question, use the arrow keys to choose an option (Space ticks a box) or type your own words in its box, then Tab to Submit. Enter in a box moves on; it does not send. ${common}`;
     case "plan":
-      return `Tab to the plan to scroll it with the arrow keys, then to Approve, Approve and accept edits, or the box to say what to change and Reject. ${common}`;
+      return `Tab to the plan to scroll it with the arrow keys, then to Approve, Reject, Approve and accept edits, or the line to say what should change; Reject then sends those words. ${common}`;
     default:
       return `This client can only allow or deny this kind of request, with the buttons. ${common}`;
   }
@@ -82,7 +96,8 @@ export const denyAnswer = () => ({ allow: false });
 /**
  * One control per suggestion the request offers, in words. `index` is what an answer sends as `choice`;
  * `broad` marks one that would be saved for all the user's projects, which must look different and say so.
- * @returns {Array<{ index: number, text: string, broad: boolean, warning: string | null }>}
+ * `text` is all of it, for the control's name; `place` is where it is kept, as a line over the control, and `rule` what is kept.
+ * @returns {Array<{ index: number, text: string, place: string, rule: string, broad: boolean, warning: string | null }>}
  */
 export function suggestionChoices(request) {
   if (requestKind(request) !== "tool" || !Array.isArray(request.suggestions)) return [];
@@ -91,11 +106,14 @@ export function suggestionChoices(request) {
     if (!s || typeof s.label !== "string" || !s.label) return;
     const broad = s.destination === "userSettings";
     const where = typeof s.where === "string" && s.where ? s.where : `saved in ${s.destination}`;
+    const warning = broad ? "This would be saved for all your projects, not just this one." : null;
     out.push({
       index,
+      place: warning ?? (s.where ? `For ${where}` : `${where[0].toUpperCase()}${where.slice(1)}`),
+      rule: s.label,
       text: `${broad ? "ALL YOUR PROJECTS: " : ""}${where}: ${s.label}`, // where it is saved first, so a long label cannot push it out of view; the label is never cut: it is the rule
       broad,
-      warning: broad ? "This would be saved for all your projects, not just this one." : null,
+      warning,
     });
   });
   return out;
@@ -193,6 +211,3 @@ export function planAnswer(request, action, message = "") {
   if (action === "acceptEdits") return { allow: true, mode: "acceptEdits" };
   return null;
 }
-
-/** What the reject control says: a plain rejection, or the user's changes being sent back. */
-export const planChangesLabel = (message) => (typeof message === "string" && message.trim() ? "Send these changes back" : "Reject the plan");

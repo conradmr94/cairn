@@ -1,0 +1,9 @@
+/* Waiting (wait.js): a sentence, your own line, the light. What is under the horizon keeps to the left, so that beside it the water has the light (scene.js). */
+.moment[data-kind="wait"] .lead { font-size: var(--t-small); color: var(--page-ink-quiet); }
+.moment[data-kind="wait"] .under > * { max-width: 36rem; }
+/* the bell, a word that can be changed (bell.js), here and in the settings */
+.bell { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 1rem; }
+.bell .hint:empty { display: none; }
+.under-do > .bell { line-height: 1.4; }
+@media (max-width: 44rem) { .under-do > .bell select { padding-top: 1rem; } }
+.under-do > .bell .hint { flex: 1 1 100%; max-width: 34rem; }

@@ -1,11 +1,15 @@
-// Mindfulness's text size, width and density: three settings, each a few choices, the same everywhere on the page. Text size sets data-size
-// on the root, which sets the root's font size: the whole page is measured in rem, so the type and the parts change together.
-// Width sets data-width: how wide the work is, in a session and on the page of projects. Density sets data-density: how large
-// replies are and how much air is between turns (style.css). Each is
-// kept in localStorage and set again before the first paint by face-early.js. Choosing one moves no focus and answers nothing.
+// Mindfulness's look: light or dark, text size, width and density. Four settings, each a few choices, the same everywhere on the page. Light is as the
+// computer is set, unless it is chosen here. Text size sets data-size on the root, and every size of type is multiplied by it; the parts and the gaps
+// stay. Width is how wide the work is, in a session and on every page; density is how much air there is between lines and turns. Each is an attribute
+// on the root (data-light, data-size, data-width, data-density, read by style.css), kept in localStorage, and set again before the first paint by
+// face-early.js. Choosing one moves no focus and answers nothing.
 import { el } from "../kit/dom.js";
 
 export const SETTINGS = Object.freeze([
+  Object.freeze({
+    name: "light", legend: "Light", key: "undivided.light", fallback: "auto",
+    choices: Object.freeze([{ id: "auto", label: "As this computer" }, { id: "dark", label: "Dark" }, { id: "day", label: "Daylight" }]),
+  }),
   Object.freeze({
     name: "size", legend: "Text size", key: "undivided.size", fallback: "medium",
     choices: Object.freeze([{ id: "small", label: "Small" }, { id: "medium", label: "Medium" }, { id: "large", label: "Large" }, { id: "larger", label: "Larger" }]),
@@ -41,32 +45,33 @@ export function setChoice(document, storage, setting, id) {
   } catch {
     // Storage refused: the choice holds for this page only.
   }
-  for (const r of document.querySelectorAll(`input.set-${setting.name}`)) r.checked = r.value === choice;
+  for (const s of document.querySelectorAll(`select.set-${setting.name}`)) s.value = choice;
   return choice;
 }
 
-let groups = 0;
+/** A row of the settings: what it is, and what it is set to. */
+export const settingRow = (label, ...control) => el("div", { class: "setrow" }, el("span", { class: "setname", text: label }), el("span", { class: "setvalue" }, ...control));
+
+/** A choice as a real select: `choices` are { id, label }. */
+export function choiceOf(label, choices, value, changed, cls = "") {
+  const select = el("select", { class: cls }, ...choices.map((c) => el("option", { value: c.id, text: c.label })));
+  select.setAttribute("aria-label", label);
+  select.value = value;
+  select.addEventListener("change", () => changed(select.value));
+  return select;
+}
 
 /**
- * The control: a fieldset of radios under the setting's name.
+ * One setting as a row.
  * @param {Document} document
  * @param {Storage | null} storage
  * @param {(typeof SETTINGS)[number]} setting
  * @param {() => void} [changed] called after a choice is applied
  */
 export function settingControl(document, storage, setting, changed) {
-  const name = `${setting.name}-${++groups}`;
   const current = document.documentElement.getAttribute(`data-${setting.name}`) || savedChoice(storage, setting);
-  const set = el("fieldset", { class: "faces" }, el("legend", { text: setting.legend }));
-  for (const c of setting.choices) {
-    const input = el("input", { type: "radio", name, value: c.id, class: `set-${setting.name}` });
-    input.checked = c.id === current;
-    input.addEventListener("change", () => {
-      if (!input.checked) return;
-      setChoice(document, storage, setting, c.id);
-      changed?.();
-    });
-    set.append(el("label", { class: "face" }, input, el("span", { text: c.label })));
-  }
-  return set;
+  return settingRow(setting.legend, choiceOf(setting.legend, setting.choices, current, (id) => {
+    setChoice(document, storage, setting, id);
+    changed?.();
+  }, `set-${setting.name}`));
 }

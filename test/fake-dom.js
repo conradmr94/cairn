@@ -113,17 +113,22 @@ class FakeNode {
     for (const n of this._descendants()) if (test(n)) return n;
     return null;
   }
-  addEventListener(type, fn) {
-    (this._listeners[type] ??= []).push(fn);
+  addEventListener(type, fn, capture = false) {
+    const c = capture === true || capture?.capture === true;
+    ((c ? (this._captures ??= {}) : this._listeners)[type] ??= []).push(fn);
   }
   removeEventListener(type, fn) {
-    this._listeners[type] = (this._listeners[type] ?? []).filter((f) => f !== fn);
+    for (const set of [this._listeners, this._captures ?? {}]) set[type] = (set[type] ?? []).filter((f) => f !== fn);
   }
   dispatchEvent(e) {
     if (!e.target) e.target = this;
     e.defaultPrevented ??= false;
     e.preventDefault ??= () => void (e.defaultPrevented = true);
     e.stopPropagation ??= () => void (e.stopped = true);
+    // Those that listen on the way down hear it first, from the document to here, as in a browser.
+    const above = [];
+    for (let n = this; n; n = n.parentNode) above.unshift(n);
+    for (const n of above) for (const fn of e.stopped ? [] : [...(n._captures?.[e.type] ?? [])]) fn.call(n, ((e.currentTarget = n), e));
     for (let n = this; n && !e.stopped; n = n.parentNode) {
       e.currentTarget = n;
       for (const fn of [...(n._listeners[e.type] ?? [])]) fn.call(n, e);
@@ -230,6 +235,11 @@ export class FakeElement extends FakeNode {
     return this._attrs.has(k) ? this._attrs.get(k) : null;
   }
   hasAttribute(k) { return this.getAttribute(k) !== null; }
+  toggleAttribute(k, on = !this.hasAttribute(k)) {
+    if (on) this.setAttribute(k, "");
+    else this.removeAttribute(k);
+    return on;
+  }
   removeAttribute(k) {
     if (k === "hidden") this.hidden = false;
     else if (k.startsWith("data-")) delete this.dataset[camel(k.slice(5))];

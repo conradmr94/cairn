@@ -3,14 +3,19 @@
 // A session's phase in words (turnActive, phaseWords, summaryWords) is the kit's (web/kit/phase.js), so every theme says the same.
 export { turnActive, phaseWords, summaryWords } from "./phase.js";
 
-/** Mode names as Claude Code and the SDK call them, with the plain meaning beside them. */
-const MODE_HINTS = {
-  default: "ask before acting",
-  acceptEdits: "accept edits",
-  plan: "plan only",
-  auto: "auto",
+/** The modes, by what each means for you, so that a choice reads as the end of a sentence that starts with "It". */
+const MODE_WORDS = {
+  default: "asks before it changes or runs anything new",
+  acceptEdits: "changes files without asking",
+  plan: "only makes a plan",
+  auto: "decides for itself when to ask",
+  dontAsk: "never asks, and does only what is already allowed",
+  bypassPermissions: "never asks",
 };
-export const modeLabel = (mode) => (MODE_HINTS[mode] ? `${mode} (${MODE_HINTS[mode]})` : String(mode));
+/** A mode in words, the same everywhere; one that is not known here is its own name. */
+export const modeLabel = (mode) => (Object.hasOwn(MODE_WORDS, mode) ? MODE_WORDS[mode] : String(mode));
+
+export const effortLabel = (effort) => (effort === "xhigh" ? "extra high effort" : `${effort} effort`);
 
 /** Whole numbers with a thousands separator, for "N more characters". */
 export const count = (n) => Number(n).toLocaleString("en-US");

@@ -1,0 +1,43 @@
+/* A new session (fresh.js): one question, close over the line that answers it; under the line, one sentence of choices. */
+.fresh .above { display: flex; flex-direction: column; padding-bottom: 1.4rem; -webkit-mask-image: linear-gradient(to bottom, transparent, black 3rem); mask-image: linear-gradient(to bottom, transparent, black 3rem); }
+.fresh .above > * { flex: none; }
+.fresh .say { margin-top: auto; max-width: none; text-wrap: wrap; }
+/* the project and the mark after it stay together, on a line of their own when they do not fit; a very long name gives way in its middle (fresh.js) */
+.fresh .say .tail, .fresh .whole { display: inline-flex; align-items: baseline; max-width: 100%; white-space: pre; }
+.fresh .say select { font: inherit; letter-spacing: inherit; }
+.fresh :is(.tail, .whole) select { flex: 0 1 auto; min-width: 0; overflow-x: clip; }
+.fresh .row { display: flex; flex-wrap: wrap; gap: 0.4rem 1.4rem; align-items: baseline; }
+.fresh .above > .row { margin-top: 1.1rem; }
+.fresh .row > input { flex: 1 1 16rem; }
+.fresh .above > :is(.hint, .problem) { margin-top: 0.8rem; max-width: 36rem; text-wrap: pretty; overflow-wrap: anywhere; }
+.fresh .above > :is(.hint, .problem):empty { display: none; }
+.fresh-form { grid-row: 2; display: flex; flex-direction: column; min-height: 0; }
+.fresh-form > :not(.sill) { margin-inline: var(--x); }
+.fresh-form > .problem { max-width: 36rem; margin-bottom: 0.5rem; text-wrap: pretty; overflow-wrap: anywhere; }
+.fresh-form textarea { resize: none; height: var(--box-h, 3.1rem); min-height: 3.1rem; max-height: 40vh; }
+.fresh-form.dropping .sill::after { height: 3px; background: var(--focus); }
+/* the lists open over the question, never over what you have written */
+.fresh .under ::picker(select) { position-area: block-start span-inline-end; position-try-fallbacks: none; margin-block-end: calc(min(var(--box-h, 3.1rem), 40vh) + 3.4rem); }
+.fresh .under { overflow-y: auto; scrollbar-width: none; } /* large text on a phone: all of the sentence can be reached */
+.fresh .under-say { line-height: 1.6; }
+/* what goes wrong here is said on this page, beside what it is about, and not at the top of the window as well */
+body:has(#fresh:not([hidden])) #error { display: none; }
+/* the sentence breaks between its two halves, not before its last word */
+.fresh .clause { display: inline-block; max-width: 100%; }
+.fresh .does { display: inline-flex; align-items: baseline; white-space: pre; }
+.fresh .does > select { min-width: 0; white-space: normal; }
+:root[data-size="larger"] .fresh .does > span { align-self: last baseline; }
+.fresh-model { margin-top: 1.1rem; max-width: 36rem; }
+.fresh-model > .hint { margin-top: 0.4rem; }
+.browser { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 1.1rem; }
+.crumbs, .crumb { font-size: var(--t-small); color: var(--page-ink-quiet); overflow-wrap: anywhere; }
+.crumb { min-height: 0; padding: 0.1rem 0; }
+.dirlist { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0 1.5rem; }
+.dir { width: 100%; overflow-wrap: anywhere; color: var(--page-ink); }
+.dir.up { color: var(--page-ink-quiet); }
+
+/* a small window: attaching and the way back are at the top, so the sentence has the room under the line */
+@media (max-width: 44rem), (max-height: 700px) {
+  .fresh .under-do { position: absolute; z-index: 1; top: 0.9rem; left: var(--x); right: var(--x); flex-direction: row-reverse; justify-content: space-between; }
+  .fresh .above { padding-top: 4.4rem; -webkit-mask-image: linear-gradient(to bottom, transparent 3rem, black 4.4rem); mask-image: linear-gradient(to bottom, transparent 3rem, black 4.4rem); }
+}

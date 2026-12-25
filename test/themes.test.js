@@ -19,6 +19,7 @@ import { loadPage, FakeElement } from "./fake-dom.js";
 import { initialState } from "../src/session/state.js";
 import { createAdapter } from "../src/adapter/fake.js";
 import { startSessionServer } from "../src/session/server.js";
+import { LETTER_AFTER_MS, LETTER_BEFORE_MS } from "../web/kit/request.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WEB = path.join(ROOT, "web");
@@ -327,6 +328,7 @@ async function world(t, { html, script }) {
     async press(key, mods = {}, target = doc.activeElement ?? doc.body) {
       const e = { type: "keydown", bubbles: true, key, code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, target, ...mods };
       target.dispatchEvent(e);
+      if (!mods.repeat && !mods.down) target.dispatchEvent({ type: "keyup", bubbles: true, key, code: "", target }); // `down: true`: it is not let go
       await settle();
       return e.defaultPrevented === true;
     },
@@ -405,9 +407,9 @@ const mindfulnessPage = {
     };
     return {
       ...w,
-      places: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")], ["a project in the overview", () => w.$("projects").querySelector("a.go")], ["New session among the session's controls", inTray(() => w.$("new-here"))], ["the typeface among the session's controls", inTray(() => w.$("tray-face").querySelector("input"))]],
-      boxes: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")]],
-      controls: () => [...w.$("overview").querySelectorAll("a, button"), ...w.$("orb-zone").querySelectorAll("button")],
+      places: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")], ["a project in the overview", () => w.$("projects").querySelector("a.go")], ["New session among the session's controls", inTray(() => w.$("new-here"))], ["the typeface among the session's controls", inTray(() => w.$("tray-face").querySelector("select"))], ["your own line, in the head", () => w.$("here-one")]],
+      boxes: [["the filter", () => w.$("filter")], ["the folder box", () => w.$("cwd")], ["your own line, in the head", () => w.$("here-one")]],
+      controls: () => [...w.$("overview").querySelectorAll("a, button"), ...w.$("elsewhere-zone").querySelectorAll("button")],
       async showPast(requests) {
         w.setPast(stateOf(requests, { id: PAST_ID }));
         w.loc.search = `?p=${PAST_ID}`;
@@ -426,22 +428,173 @@ const PAGES = [smallPage, mindfulnessPage];
 async function answerRules(t, page) {
   await t.test("y allows and n denies a plain tool request, once it has been on screen for half a second", async (st) => {
     for (const [key, allow] of [["y", true], ["n", false], ["Y", true]]) {
+      for (const early of [0, 499]) {
+        const q = await page.build(st);
+        await q.show([request()]);
+        q.$("log").focus();
+        await q.clock(early);
+        await q.press(key);
+        await q.clock(1000);
+        assert.deepEqual(q.answers(), [], `${key} ${early} ms after the request came answers nothing, then or later`);
+      }
       const p = await page.build(st);
       await p.show([request()]);
       p.$("log").focus();
-      await p.press(key);
-      assert.deepEqual(p.answers(), [], `${key} at once answers nothing: the request has only just appeared`);
-      await p.clock(499);
-      await p.press(key);
-      assert.deepEqual(p.answers(), [], `${key} at 499 ms answers nothing`);
-      await p.clock(2);
+      await p.clock(501);
       assert.equal(await p.press(key), true, "the page takes the key");
+      await p.clock(LETTER_AFTER_MS - 1);
+      assert.deepEqual(p.answers(), [], "it is held until it is known to be a letter alone");
+      await p.clock(1);
       assert.deepEqual(p.answers(), [["q1", { allow }]], `${key} answers`);
+      await p.clock(LETTER_BEFORE_MS);
       await p.press(key);
+      await p.clock(LETTER_BEFORE_MS);
       await p.press(key === "y" ? "n" : "y");
+      await p.clock(LETTER_BEFORE_MS);
       assert.equal(p.answers().length, 1, "one answer only, whatever is pressed after");
       assert.ok(p.posts.every((x) => x.headers["X-Undivided-Token"] === TOKEN || !/\/answer$/.test(x.url)), "the answer goes with the store's token");
     }
+  });
+
+  await t.test("typing never answers: a letter answers only with no other key shortly before it or shortly after it, whatever kind of request waits", async (st) => {
+    const kinds = [["a command", request()], ["an edit", request({ tool: "Edit", input: { file_path: "/work/alpha/a.js", old_string: "a", new_string: "b" } })], ["a tool nobody knows", request({ tool: "mcp__x__do", input: { a: 1 } })], ["one with rules to save", request({ suggestions: [{ label: "Bash(ls:*)", where: "saved for this project", destination: "localSettings" }] })], ["a subagent's", request({ agentId: "agent-1" })], ["a question", QUESTION], ["a plan", PLAN], ["a kind nobody knows", OTHER]];
+    for (const [name, r] of kinds) {
+      let p;
+      // A new page for each text: a letter of it may be one of the page's own keys (s leaves the project), and then the request is not there to be answered.
+      const fresh = async () => {
+        p = await page.build(st);
+        await p.show([r]);
+        p.$("log").focus();
+        await p.clock(LETTER_BEFORE_MS * 3);
+      };
+      const type = async (text, gap) => {
+        for (const c of text) {
+          await p.press(c);
+          await p.clock(gap);
+        }
+      };
+      for (const at of ["log", "request"]) {
+        for (const [text, gap] of [["hello y", 120], ["hello n", 120], ["yes", 120], ["no, not that one", 120], ["y", 40], ["my name", 200], ["any", 330], ["try", 340], ["yes please", 30], ["yes please", 450], ["yes please", 650], ["no thanks", 650], ["hello y", 1500]]) {
+          await fresh();
+          p.$(at).focus();
+          if (text === "y") {
+            await p.press("y");
+            await p.clock(LETTER_AFTER_MS - 1);
+            await p.press("e"); // the last moment another letter can come
+          } else await type(text, gap);
+          await p.clock(LETTER_BEFORE_MS * 3);
+          assert.deepEqual(p.answers(), [], `${name}, the cursor on the ${at}: ${JSON.stringify(text)} answers nothing`);
+          assert.equal(p.posts.filter((x) => /\/(answer|prompt|mode)$/.test(x.url)).length, 0);
+        }
+      }
+      // A letter pressed on its own does what it did: it answers a tool request, and nothing else.
+      await fresh();
+      await p.press("n");
+      await p.clock(LETTER_AFTER_MS);
+      assert.deepEqual(p.answers(), r.type === "tool" ? [["q1", { allow: false }]] : [], `${name}: n alone`);
+    }
+  });
+
+  await t.test("a key held down never answers: not while it is down, not when it is let go after it repeated", async (st) => {
+    for (const r of [request(), request({ tool: "mcp__x__do", input: { a: 1 } })]) for (const key of ["y", "n"]) {
+      const p = await page.build(st);
+      await p.show([r]);
+      p.$("log").focus();
+      await p.clock(3000);
+      const up = () => p.doc.activeElement.dispatchEvent({ type: "keyup", bubbles: true, key, target: p.doc.activeElement });
+      await p.press(key, { down: true });
+      for (let i = 0; i < 60; i++) {
+        await p.clock(i ? 33 : 500);
+        await p.press(key, { repeat: true });
+      }
+      up();
+      await p.clock(3000);
+      assert.deepEqual(p.answers(), [], `${key}: it repeated, so it was held down`);
+      // A keyboard that sends no repeats: it waits for the key to come up, and then it was one press.
+      await p.press(key, { down: true });
+      await p.clock(5000);
+      assert.deepEqual(p.answers(), [], `${key} is still down`);
+      up();
+      assert.deepEqual(p.answers(), [["q1", { allow: key === "y" }]], `${key} was let go`);
+    }
+  });
+
+  await t.test("an input method and a paste are typing: a letter beside them answers nothing", async (st) => {
+    const p = await page.build(st);
+    await p.show([request()]);
+    p.$("log").focus();
+    const fire = (type) => p.$("log").dispatchEvent({ type, bubbles: true, target: p.$("log") });
+    const quiet = async (what) => {
+      await p.clock(LETTER_BEFORE_MS * 3);
+      assert.deepEqual(p.answers(), [], what);
+    };
+    await quiet("nothing yet");
+    for (const key of [{ key: "Process", keyCode: 229 }, { key: "y", keyCode: 229 }, { key: "Unidentified" }, { key: "Dead" }, { key: "y", isComposing: true }]) {
+      await p.press(key.key, key);
+      await p.press("y");
+      await quiet(`y after ${JSON.stringify(key)}`);
+      await p.press("y");
+      await p.clock(300);
+      await p.press(key.key, key);
+      await quiet(`y before ${JSON.stringify(key)}`);
+    }
+    for (const type of ["paste", "drop", "compositionstart", "compositionend"]) {
+      fire(type);
+      await p.press("y");
+      await quiet(`y after ${type}`);
+      await p.press("n");
+      await p.clock(300);
+      fire(type);
+      await quiet(`n before ${type}`);
+    }
+    // A press of the pointer, or any key at all, takes back a letter that is held.
+    for (const takeBack of [() => fire("pointerdown"), () => p.press("Escape"), () => p.press("Tab"), () => p.press("ArrowDown")]) {
+      await p.press("y");
+      await p.clock(300);
+      await takeBack();
+      p.$("log").focus();
+      await quiet("taken back");
+    }
+    // Keys that write nothing do not make the letter after them wait.
+    await p.press("PageDown");
+    await p.press("y");
+    await p.clock(LETTER_AFTER_MS);
+    assert.deepEqual(p.answers(), [["q1", { allow: true }]]);
+  });
+
+  await t.test("Space and Enter on a button that answers: not in the middle of typing, not held down; pressed on their own they do", async (st) => {
+    for (const [r, label] of [[request(), "Allow"], [request(), "Deny"], [PLAN, "Approve"], [PLAN, "Approve and accept edits"], [OTHER, "Allow"], [QUESTION, "Decline to answer"]]) for (const key of [" ", "Enter"]) {
+      const p = await page.build(st);
+      await p.show([r]);
+      await p.clock(3000);
+      const b = p.$("request").querySelectorAll("button").find((x) => x.textContent.startsWith(label));
+      b.focus();
+      // As a browser does: the key presses the button unless the page took it.
+      const press = async (mods) => void ((await p.press(key, mods, b)) || b.click());
+      for (const c of "I") await p.press(c, {}, b);
+      await p.clock(120);
+      assert.equal(await p.press(key, {}, b), true, `${label}: the page takes the key`);
+      b.click(); // a browser that presses all the same
+      await p.clock(LETTER_BEFORE_MS * 2);
+      assert.deepEqual(p.answers(), [], `${label}, ${JSON.stringify(key)}: part of a sentence`);
+      await press({ repeat: true });
+      assert.deepEqual(p.answers(), [], `${label}, ${JSON.stringify(key)}: a key held down since before the cursor came here`);
+      await p.clock(LETTER_BEFORE_MS);
+      await press();
+      assert.equal(p.answers().length, 1, `${label}, ${JSON.stringify(key)}: pressed on its own`);
+    }
+  });
+
+  await t.test("a letter that was held answers only the request it was pressed for", async (st) => {
+    const p = await page.build(st);
+    await p.show([request()]);
+    p.$("log").focus();
+    await p.clock(3000);
+    await p.press("y");
+    await p.clock(100);
+    await p.show([request({ requestId: "q-next" })]);
+    await p.clock(3000);
+    assert.deepEqual(p.answers(), [], "another request came in its place before the letter was sent");
   });
 
   await t.test("the Allow and Deny buttons answer, through the kit, after half a second and once", async (st) => {
@@ -470,7 +623,10 @@ async function answerRules(t, page) {
       await p.show([r]);
       p.$("log").focus();
       await p.clock(3000);
-      for (const k of ["y", "n", "Enter"]) await p.press(k);
+      for (const k of ["y", "n", "Enter"]) {
+        await p.press(k);
+        await p.clock(LETTER_BEFORE_MS);
+      }
       assert.deepEqual(p.answers(), [], `${r.type}: nothing answered`);
     }
   });
@@ -482,7 +638,9 @@ async function answerRules(t, page) {
     await p.clock(3000);
     for (const mods of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { shiftKey: true }, { repeat: true }, { isComposing: true }]) {
       await p.press("y", mods);
+      await p.clock(LETTER_BEFORE_MS);
       await p.press("n", mods);
+      await p.clock(LETTER_BEFORE_MS);
     }
     assert.deepEqual(p.answers(), []);
   });
@@ -505,7 +663,9 @@ async function answerRules(t, page) {
     for (const find of [() => p.$("prompt"), ...p.boxes.map(([, f]) => f)]) {
       find().focus();
       await p.press("y");
+      await p.clock(3000);
       await p.press("n");
+      await p.clock(3000);
     }
     await p.show([]);
     p.$("rename").click();
@@ -514,7 +674,9 @@ async function answerRules(t, page) {
     await p.show([request({ requestId: "q9" })]);
     await p.clock(3000);
     await p.press("y");
+    await p.clock(3000);
     await p.press("n");
+    await p.clock(3000);
     assert.deepEqual(p.answers(), []);
   });
 
@@ -526,13 +688,12 @@ async function answerRules(t, page) {
     await p.press("a");
     p.$("log").focus();
     await p.press("y");
-    await p.clock(1000);
-    await p.press("y");
-    await p.clock(998);
+    await p.clock(1998);
     await p.press("n");
     assert.deepEqual(p.answers(), [], "within 2 s of the key in the box");
-    await p.clock(2);
+    await p.clock(LETTER_BEFORE_MS);
     await p.press("y");
+    await p.clock(LETTER_AFTER_MS);
     assert.deepEqual(p.answers(), [["q1", { allow: true }]]);
   });
 
@@ -545,7 +706,9 @@ async function answerRules(t, page) {
     for (const target of [...formButtons, ...p.controls(), ...p.places.map(([, f]) => f()).filter(Boolean)]) {
       target.focus();
       await p.press("y", {}, target);
+      await p.clock(3000);
       await p.press("n", {}, target);
+      await p.clock(3000);
     }
     assert.deepEqual(p.answers(), []);
   });
@@ -584,7 +747,9 @@ async function answerRules(t, page) {
       same(p.doc.activeElement, box, `${name}: the request arrived with the cursor in the box, and it stayed there`);
       await p.clock(600);
       await p.press("y");
+      await p.clock(LETTER_BEFORE_MS);
       await p.press("n");
+      await p.clock(LETTER_BEFORE_MS);
       assert.deepEqual(p.answers(), [], `${name}: y and n typed in the box answer nothing`);
       // A key in the box, then the cursor leaves it: y within 2 seconds answers nothing.
       await p.press("a");
@@ -595,10 +760,12 @@ async function answerRules(t, page) {
       await p.press("y");
       assert.deepEqual(p.answers(), [], `${name}: within 2 seconds of a key in the box`);
       // After 2 seconds, with the cursor on the request, y answers it, once.
-      await p.clock(600);
+      await p.clock(LETTER_BEFORE_MS);
       p.$("request").focus();
       await p.press("y");
+      await p.clock(LETTER_AFTER_MS);
       await p.press("y");
+      await p.clock(LETTER_AFTER_MS);
       assert.deepEqual(p.answers(), [[`box-${name}`, { allow: true }]], `${name}: y answers once`);
       p.posts.length = 0;
     }
@@ -625,7 +792,9 @@ async function answerRules(t, page) {
     p.$("log").focus();
     await p.clock(3000);
     await p.press("y");
+    await p.clock(3000);
     await p.press("n");
+    await p.clock(3000);
     assert.deepEqual(p.answers(), []);
   });
 

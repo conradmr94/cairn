@@ -1,15 +1,13 @@
-// Mindfulness: the pages over the overview: a project's sessions (project.js), the new-session window (fresh.js) and the connections
+// Mindfulness: the pages in place of the overview: a project's sessions (project.js), the new-session page (fresh.js) and the connections
 // (connections.js). Each file draws its own page; this opens and closes them, one at a time, and keeps where each was opened from, so
 // that Back and Esc go one step back and the cursor lands where it was. Their look is pages.css.
 import { createConnectionsPane } from "./connections.js";
 import { createFresh } from "./fresh.js";
 import { createProjectPane } from "./project.js";
-import { isAside, rootOf } from "./words.js";
-import { keyOf } from "./overview.js";
+import { isAside, keyOf, rootOf } from "./words.js";
 
 /** @param {import("./view.js").Page} page */
 export function createPages(page) {
-  const body = document.body;
   const { actions, nodes } = page;
 
   let paneFrom = null; // the project (its key) a page was opened from, so closing goes back to it
@@ -41,12 +39,13 @@ export function createPages(page) {
     },
   });
   const projPane = createProjectPane(document, {
-    go: (href, r) => page.arrive.goIn(href, projPane.key || null, Boolean(r.live && !r.ended && r.phaseKind === "waiting")),
+    go: (href, r) => page.arrive.goIn(href, projPane.key || null, Boolean(r.live && !r.ended && r.stands === "waiting")),
     fresh: (cwd) => openFresh(cwd),
     close: () => closePane(true),
+    next: (cwd) => page.lines.next(cwd),
   });
   let connsFrom = null; // where the cursor goes back to from the connections: the welcome's button, or that of the settings (which have closed)
-  let connsFromFresh = false; // the connections were opened from the new-session window: Back returns to it, with what was written there
+  let connsFromFresh = false; // the connections were opened from the new-session page: Back returns to it, with what was written there
   const conns = createConnectionsPane(document, {
     list: () => actions.connections(),
     add: (entry) => actions.addConnection(entry),
@@ -63,7 +62,7 @@ export function createPages(page) {
     connsFromFresh = fromFresh;
     if (fromFresh) fresh.pause();
     nodes.ovCol.hidden = true;
-    conns.open(fromFresh ? "Back to the new session (Esc)" : "Back to projects (Esc)");
+    conns.open(fromFresh ? "Back to the new session (Esc)" : "Back to the projects (Esc)");
   }
   function closeConnections() {
     if (!connsFromFresh) {
@@ -80,10 +79,6 @@ export function createPages(page) {
     if (!projPane.isOpen && cwd !== null) paneFrom = rootOf(cwd);
     freshFrom = projPane.isOpen ? projPane.key : null;
     projPane.close();
-    if (body.dataset.pane) {
-      delete body.dataset.pane;
-      page.arrive.room(null);
-    }
     nodes.ovCol.hidden = true;
     actions.loadCapabilities?.();
     fresh.open(cwd, as);
@@ -98,32 +93,22 @@ export function createPages(page) {
     fresh.close();
     nodes.ovCol.hidden = true;
     projPane.open(p);
-    // the project's page is already in its room: its colour rises behind its sessions
-    body.dataset.pane = "project";
-    page.arrive.room(p.cwd);
-    page.leave.render();
   }
   function closePane(back) {
     if (!paneOpen()) return;
     fresh.close();
     projPane.close();
     conns.close();
-    if (body.dataset.pane) {
-      delete body.dataset.pane;
-      if (body.dataset.screen !== "session") page.arrive.room(null);
-    }
     nodes.ovCol.hidden = false;
-    page.leave.render();
     if (page.overview.welcome.isShown) page.overview.askReady(); // a connection may have been added, or chosen
     if (!back) return;
     if (page.overview.welcome.isShown) return void page.overview.welcome.focus();
     if (!page.overview.focusOn(paneFrom)) nodes.newSession.focus();
   }
   nodes.newSession.addEventListener("click", () => beginNew());
-  document.getElementById("new-project").addEventListener("click", () => beginNew("project"));
 
   return {
-    /** The project's page and the new-session window themselves: isOpen, and what each file says of its own. */
+    /** The project's page and the new-session page themselves: isOpen, and what each file says of its own. */
     project: projPane,
     fresh,
     /** Whether any of them is open, in place of the overview. */
@@ -131,7 +116,7 @@ export function createPages(page) {
       return paneOpen();
     },
     openProject,
-    /** The new-session window, in the folder `cwd`. */
+    /** The new-session page, in the folder `cwd`. */
     openFresh,
     beginNew,
     /** The connections. `from`: what the cursor goes back to. */
@@ -140,13 +125,9 @@ export function createPages(page) {
     close: closePane,
     /** Esc, in whichever is open: one step back. */
     escape() {
-      if (conns.isOpen && conns.keep()) return; // a question about removing one: Esc keeps it
+      if (conns.isOpen && conns.step()) return; // out of its form, or a question about removing one: Esc keeps it
       if (conns.isOpen) closeConnections();
       else closePane(true);
-    },
-    /** Whether the page that is open is one that takes Esc before the note about the project just left does. */
-    get escapeFirst() {
-      return fresh.isOpen || conns.isOpen;
     },
   };
 }

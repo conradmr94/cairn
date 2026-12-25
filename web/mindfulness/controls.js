@@ -1,12 +1,15 @@
 // Mindfulness: the session's controls, in a sheet one step away: the kit's bar (mode, model, effort, rename, fork, stop, close), this
-// project's sessions, the look and the keys. The sheet is a step aside, not a place that stays over the work: it closes when the cursor
-// goes elsewhere. place.js puts the kit's parts in it; settings.js the look; its own look is controls.css.
+// project's sessions, the look and the keys. On the page it is called More. The sheet is a step aside, not a place that stays over the work: it
+// closes when the cursor goes elsewhere. place.js puts the kit's parts in it; settings.js the look; its own look is controls.css.
 import { el, put } from "../kit/dom.js";
 import { setTextIfChanged } from "../kit/composer.js";
 import { shownTitle } from "../kit/acts.js";
 import { projects, agoWords } from "../kit/portfolio.js";
 import { hrefOf } from "./words.js";
+import { plainClick } from "./common.js";
 
+// Where each of them stands, in a word or two beside its name.
+const STANDS = { waiting: "needs an answer", working: "working", finished: "finished", stopped: "stopped", failed: "stopped by an error", new: "nothing asked yet" };
 const HERE_SHOWN = 8; // sessions of this project listed among the controls before "Show all"
 
 /** @param {import("./view.js").Page} page */
@@ -46,6 +49,7 @@ export function createControls(page) {
     tray.hidden = false;
     trayToggle.setAttribute("aria-expanded", "true");
     renderTray();
+    page.lightChanged();
     if (focusIn) trayHead.focus();
   }
   function closeTray(back) {
@@ -53,6 +57,7 @@ export function createControls(page) {
     const had = tray.contains(document.activeElement);
     tray.hidden = true;
     trayToggle.setAttribute("aria-expanded", "false");
+    page.lightChanged();
     if (back && had) trayToggle.focus();
   }
 
@@ -61,7 +66,7 @@ export function createControls(page) {
     if (tray.hidden || !state || !meta) return;
     const waits = Boolean(meta.handle) && (state.requests?.length ?? 0) > 0;
     trayNote.hidden = !waits;
-    setTextIfChanged(trayNote, waits ? "A request in this session is waiting on you, below. Esc closes these controls; Ctrl+. goes to it." : "");
+    setTextIfChanged(trayNote, waits ? "This session needs an answer from you. Esc closes this; Ctrl+. goes to the request." : "");
     renderHere();
   }
 
@@ -87,15 +92,15 @@ export function createControls(page) {
       const a = el("a", { href, dir: "auto", text: shownTitle(r.title, 80) });
       if (current) a.setAttribute("aria-current", "page");
       a.addEventListener("click", (e) => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        if (!plainClick(e)) return;
         e.preventDefault();
         closeTray(false);
         if (current) return void page.box.focusWork();
-        page.arrive.picking(r.live && r.phaseKind === "waiting");
+        page.arrive.picking(r.live && r.stands === "waiting");
         page.actions.navigate(href);
       });
-      const when = r.live && !r.ended ? (r.phase ?? "open") : r.updatedAt !== null ? `last active ${agoWords(r.updatedAt, now)}` : "";
-      hereSessions.append(put(el("li", { class: current ? "current" : "" }), a, when ? el("span", { class: "when", text: when }) : null));
+      const when = r.live && !r.ended ? STANDS[r.stands] ?? "open" : r.updatedAt !== null ? `last active ${agoWords(r.updatedAt, now)}` : "";
+      hereSessions.append(put(el("li", { class: current ? "current" : "" }), a, when ? el("span", { class: r.stands === "waiting" && r.live ? "when needs" : "when", text: when }) : null));
     }
     if (!rows.length) hereSessions.append(el("li", { class: "when", text: "No other session is recorded for this folder yet." }));
     hereAllButton.hidden = hereAll || rows.length <= HERE_SHOWN;

@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
+import { LETTER_AFTER_MS, LETTER_BEFORE_MS } from "../web/kit/request.js";
 import { loadPage } from "./fake-dom.js";
 import { initialState, reduce } from "../src/session/state.js";
 
@@ -261,6 +262,7 @@ test("the kit builds a session on a bare page", async (t) => {
   };
   const press = async (key, mods = {}, target = doc.activeElement ?? doc.body) => {
     target.dispatchEvent({ type: "keydown", bubbles: true, key, code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, target, ...mods });
+    if (!mods.repeat && !mods.down) target.dispatchEvent({ type: "keyup", bubbles: true, key, code: "", target }); // `down: true`: it is not let go
     await settle();
   };
   const show = (events) => {
@@ -280,7 +282,8 @@ test("the kit builds a session on a bare page", async (t) => {
   $("log").focus();
   show([{ kind: "prompt", text: "tidy up", promptId: "p-2" }, { kind: "request", requestId: "q1", type: "tool", tool: "Bash", input: { command: "rm a.log" }, title: null, description: "Remove a log", suggestions: [] }]);
   assert.ok(parts.request.checkVisibility(), "the request is shown");
-  assert.match(page.text(parts.request), /Waiting on you: Claude wants to use Bash/);
+  assert.match(page.text(parts.request), /It wants to run a command\./, "what it wants, in a sentence");
+  assert.match(page.text(parts.request), /It has not run yet\./, "and what has not happened");
   assert.match(page.text(parts.request), /rm a\.log/);
   same(doc.activeElement, parts.request, "from the conversation, the request takes the cursor");
   await press("y");
@@ -297,6 +300,7 @@ test("the kit builds a session on a bare page", async (t) => {
   assert.deepEqual(sent.filter((c) => c[0] === "answer"), [], "nothing typed in the box answered");
   await clock(2100);
   await press("y");
+  await clock(LETTER_AFTER_MS);
   assert.deepEqual(sent.filter((c) => c[0] === "answer"), [["answer", "q1", { allow: true }]], "y allows it, through the kit");
   await press("y");
   assert.equal(sent.filter((c) => c[0] === "answer").length, 1, "once");
@@ -369,6 +373,7 @@ async function bareSession(t, { body = '<div id="theme"></div>', place = PART_NA
     },
     async press(key, mods = {}, target = doc.activeElement ?? doc.body) {
       target.dispatchEvent({ type: "keydown", bubbles: true, key, code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, target, ...mods });
+      if (!mods.repeat && !mods.down) target.dispatchEvent({ type: "keyup", bubbles: true, key, code: "", target }); // `down: true`: it is not let go
       await settle();
     },
   };
@@ -395,10 +400,12 @@ test("with no typing option, any box the theme has is a typing place: a request 
   await p.press("y");
   assert.deepEqual(p.answers(), [], "within 2 seconds of a key in the box");
   // After 2 seconds, with the cursor on the request, y answers it, once.
-  await p.clock(600);
+  await p.clock(LETTER_BEFORE_MS);
   p.parts.request.focus();
   await p.press("y");
+  await p.clock(LETTER_AFTER_MS);
   await p.press("y");
+  await p.clock(LETTER_AFTER_MS);
   assert.deepEqual(p.answers(), [["answer", "q1", { allow: true }]], "y answers once");
 });
 
@@ -430,6 +437,7 @@ test("a part passed but never placed on the page breaks nothing: a request is an
   same(p.doc.activeElement, p.parts.request, "the request took the cursor from the conversation");
   await p.clock(2100); // the page's first focus went into the message box: its 2 seconds are over
   await p.press("y");
+  await p.clock(LETTER_AFTER_MS);
   assert.deepEqual(p.answers(), [["answer", "q1", { allow: true }]]);
   p.show([{ kind: "request_closed", requestId: "q1" }, { kind: "turn_end", ok: true }]);
   p.$("prompt").focus();

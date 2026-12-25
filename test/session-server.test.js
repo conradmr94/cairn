@@ -56,7 +56,7 @@ function scripted() {
   return out;
 }
 
-const ROW_KEYS = ["cwd", "effort", "ended", "id", "mode", "model", "phase", "sessionId", "title", "turnOk", "waiting", "waitingFor"];
+const ROW_KEYS = ["cwd", "effort", "ended", "id", "mode", "model", "now", "phase", "sessionId", "title", "turnEnd", "turnEndedAt", "turnMs", "turnOk", "turnStartedAt", "waiting", "waitingFor"];
 const SECRET = "sk-live-0123456789-do-not-show";
 
 test("the list says what a session waits for", async (t) => {
@@ -73,7 +73,7 @@ test("the list says what a session waits for", async (t) => {
     const row = raw.json.find((r) => r.id === id);
     assert.equal(row.waiting, 1);
     assert.equal(row.waitingFor, "Write notes.txt", "the tool and what it is for, as the request card says them");
-    assert.deepEqual(Object.keys(row).sort(), ROW_KEYS, "one new field and no other");
+    assert.deepEqual(Object.keys(row).sort(), ROW_KEYS, "these fields and no other");
     assert.ok(!raw.body.includes(SECRET), "the content of the file is nowhere in the list");
     assert.ok(!raw.body.includes("file_path"), "nor is the request's input");
 
@@ -82,6 +82,47 @@ test("the list says what a session waits for", async (t) => {
     assert.equal((await ctx.post(`/api/sessions/${id}/answer`, { requestId: req.requestId, answer: { allow: true } })).status, 200);
     await waitFor(() => ctx.srv.service.get(id).state.requests.length === 0);
     assert.equal((await ctx.rows()).find((r) => r.id === id).waitingFor, null, "answered: null again");
+  });
+
+  await t.test("a working session says what it does and since when; one that has ended its turn, how", async (st) => {
+    const s = scripted();
+    const ctx = await start(st, s.adapter);
+    const id = (await ctx.post("/api/sessions", { cwd: ctx.cwd })).json.id;
+    const row = async () => (await ctx.rows()).find((r) => r.id === id);
+    const turn = ({ now, turnStartedAt, turnEndedAt, turnMs, turnEnd }) => ({ now, turnStartedAt, turnEndedAt, turnMs, turnEnd });
+    assert.deepEqual(turn(await row()), { now: null, turnStartedAt: null, turnEndedAt: null, turnMs: null, turnEnd: null }, "no turn yet");
+    const at = (ms) => new Date(Date.now() - ms).toISOString();
+    const began = at(90_000);
+    s.push("prompt", { text: "fix it", ts: began });
+    await waitFor(() => ctx.srv.service.get(id).state.phase === "working");
+    let r = await row();
+    assert.deepEqual([r.now, r.turnStartedAt, r.turnEndedAt, r.turnEnd], ["Working", began, null, null]);
+    assert.ok(r.turnMs >= 90_000 && r.turnMs < 100_000, String(r.turnMs));
+    s.push("tool", { callId: "a", name: "Read", input: { file_path: SECRET }, detail: "token\u202E.ts\nx" });
+    s.push("prompt", { text: "and this", ts: at(5000) });
+    s.push("tool", { callId: "b", name: "Read", input: { file_path: SECRET }, detail: "token\u202E.ts\nx" });
+    await waitFor(() => /^Read/.test(ctx.srv.service.get(id).state.now));
+    r = await row();
+    assert.equal(r.now, "Read token.ts x", "the step it is at, as one plain line");
+    assert.equal(r.turnStartedAt, began, "a message read while it works does not begin another turn");
+    assert.ok(!JSON.stringify(r).includes(SECRET));
+    s.push("request", { requestId: "q", type: "tool", tool: "Read", input: {}, title: null, description: null, suggestions: [] });
+    await waitFor(() => ctx.srv.service.get(id).state.requests.length === 1);
+    r = await row();
+    assert.deepEqual([r.now, r.phase, r.turnStartedAt], [null, "waiting", began], "one that waits does nothing: waitingFor says for what");
+    s.push("request_closed", { requestId: "q", allowed: true });
+    for (const [kind, fields, end] of [["turn_end", { ok: true }, "ok"], ["turn_end", { ok: false, stopped: true }, "stopped"], ["turn_end", { ok: false }, "failed"], ["turn_error", { message: "x" }, "failed"]]) {
+      const ended = at(1000);
+      s.push(kind, { ...fields, ts: ended });
+      await waitFor(() => ctx.srv.service.get(id).state.turnEnd === end);
+      r = await row();
+      assert.deepEqual([r.now, r.turnEnd, r.turnEndedAt], [null, end, ended]);
+      assert.equal(r.turnMs, Date.parse(ended) - Date.parse(r.turnStartedAt));
+      const next = at(2000);
+      s.push("prompt", { text: "again", ts: next });
+      await waitFor(() => ctx.srv.service.get(id).state.turnEnd === null);
+      assert.deepEqual([(await row()).turnStartedAt, (await row()).turnEndedAt], [next, null], "the next message begins another");
+    }
   });
 
   await t.test("a question is its first line; a plan is 'a plan to approve'", async (st) => {

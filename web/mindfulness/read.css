@@ -1,0 +1,6 @@
+/* Something to read (read.js): four titles, and a page of plain text. */
+.pieces { list-style: none; margin: 1.6rem 0 0; padding: 0; }
+.pieces button { font-size: var(--t-read); color: var(--page-ink); min-height: 2.75rem; }
+.pieces button:focus-visible { outline: none; text-decoration-color: currentColor; } /* as the word on the horizon has it (style.css, .press) */
+.piece { display: grid; gap: 1.1rem; max-width: 36rem; margin-top: 1.4rem; line-height: 1.75; color: var(--page-ink-said); text-wrap: pretty; }
+.moment[data-kind="read"] .above { padding-top: max(3.5rem, calc(var(--top) * 0.7)); }

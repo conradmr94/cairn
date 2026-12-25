@@ -1,0 +1,72 @@
+# Security
+
+Undivided starts Claude Code and runs commands on your computer, as you. A fault in it can matter a great deal, so reports are welcome, also when you are not sure.
+
+## Reporting a problem
+
+Please do not open an issue, a discussion or a pull request for a security problem. Report it privately:
+
+1. Open the **Security** tab of this repository on GitHub.
+2. Choose **Report a vulnerability** and fill in the form. Only the maintainers can read it.
+
+If that button is not there, open an issue that says only that you have a security report and need a private way to send it. Leave out every detail.
+
+It helps to say which version or commit, which system, how it was started (`--host`, `--no-auth`), what you did, and what happened. Use made-up keys and passwords. If a real one was exposed, replace it first and do not send it.
+
+This is a small project. There is no bounty, and no promised time for an answer. You will be told what we find, and credited in the notes for the fix if you want to be.
+
+## Which version is covered
+
+The latest one: the newest release, or the default branch while there is no release. There are no fixes for older versions.
+
+## What Undivided protects, and from whom
+
+Undivided is a web server on your own computer whose page can start an agent, answer its requests, read files in a session's folder and run commands. Whoever can use the page can act as you. So most of the design is about who can use it, and where your credentials go.
+
+### Another web page in your browser
+
+- By default Undivided listens on 127.0.0.1 only.
+- It refuses a request whose `Host` is not its own address, which stops DNS rebinding.
+- Everything that changes something needs a random token made at each start, and an `Origin` that is Undivided's own. Reading folders, files, past sessions and the list of connections needs the token too.
+- It sends no CORS headers, cannot be framed, and its content policy allows only its own scripts and styles. Text from the agent, from files and from commands is put on the page as text, never as markup.
+
+### Another device on your network
+
+- Nothing, unless you start it with `--host`. That needs a password, which is kept as a salted scrypt hash, and guessing is slowed down.
+- Keys cannot be added or removed on the page while it is open to the network.
+- It is **plain HTTP**. Someone on the way can read everything, the password included. Use it on a network you trust, or behind a proxy that does TLS.
+- `--no-auth` switches the login off. Anyone who can reach the port can then run commands as you.
+
+### A folder you open
+
+- Choosing a folder on the page, or looking at its files and changes, must not run anything from it: no hook, no MCP server, no program named in its git config.
+- A session's file and change panels stay inside its folder, and never show Undivided's own files that hold a key or a password.
+- A project's Claude Code settings cannot change which address or credential Undivided gave the session.
+- **Starting a session in a folder is different.** Its hooks, MCP servers and settings then work as they do in the terminal, as you. Do that only in folders you trust.
+
+### Your keys and your Claude login
+
+- A session is given one credential, and that goes only to its own address. A Claude login does not go to a gateway, and a gateway's key does not go to Anthropic.
+- A key found in your shell is offered, and never used without your saying so.
+- Saved keys are in `~/.undivided/connections.json`, readable only by your user. They are never sent to the page, and are taken out of what a session or a command prints where they can be recognised.
+
+### Answering by accident
+
+A request is answered only by a person, on purpose. No timer answers one, typing does not, and a request that has just appeared takes no answer for a moment. A way to make the page say yes that the person did not mean is a security problem, and we want to know of it.
+
+A way around any of the rules above is a vulnerability. Please report it.
+
+## What it does not protect against
+
+These are known, and mostly the same as using Claude Code in a terminal:
+
+- **The agent itself.** Commands you allow run as you. Undivided shows you the request and is not a sandbox.
+- **A program already running as you.** It can read your files, the saved keys among them, and could run `claude` itself.
+- **Another user of the same computer.** Without `--host` there is no login, and anyone who can open 127.0.0.1 on that computer can use the page as you. Do not run Undivided on a computer you share with people you do not trust.
+- **Commands and hooks reading the session's key.** Claude Code has to have the key, and what it starts may be able to see it. Use a key with a spending limit.
+- **A key in another form.** One that is printed in pieces, or encoded, may still show. Claude Code's own transcripts are not cleaned.
+- **Settings managed by an administrator.** They stand above everything Undivided sets.
+- **What Claude Code, a gateway or a cloud does** with what a session sends them.
+- **The key file is not encrypted**, and is not in the system's keychain.
+
+The [guide](docs/guide.md#what-is-sent-where) has the detail on credentials. The comments at the top of `src/session/server.js`, `src/connections.js` and `src/session/changes.js` say how each rule is kept.

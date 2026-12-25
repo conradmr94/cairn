@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { createAdapter as createClaude } from "../src/adapter/claude.js";
 import { createChannel } from "../src/adapter/channel.js";
 import { createAdapter as createFake } from "../src/adapter/fake.js";
-import { CLEARED, ConnectionRefused, checkAddress, childEnv, cloudIn, connectCommand, connectionRefusal, createConnections, describeReport, LOGIN, MANAGED, OPENROUTER, pinnedSettings, plainEnv, readUserSettings, redact } from "../src/connections.js";
+import { CLEARED, ConnectionRefused, checkAddress, childEnv, cloudIn, connectCommand, connectionRefusal, createConnections, createKeyStream, describeReport, LOGIN, MANAGED, OPENROUTER, pinnedSettings, plainEnv, readProjectSettings, readUserSettings, redact } from "../src/connections.js";
 import { startSessionServer } from "../src/session/server.js";
 import { createShells } from "../src/session/shell.js";
 import { createStore } from "../web/store.js";
@@ -73,17 +73,22 @@ test("child environment: the variables that hold saved keys go, and the person's
   assert.deepEqual(plainEnv(env, ["MY_KEY"]), { KEEP: "yes", HTTPS_PROXY: "http://shell:1" });
 });
 
-test("pinned settings: nothing the project could set is left open, and no key is in them", () => {
+test("pinned settings: nothing the project could set or blank is left open, and no saved key is in them", () => {
   const user = { env: { ANTHROPIC_BASE_URL: "https://mine.example", ANTHROPIC_AUTH_TOKEN: KEY, HTTPS_PROXY: "http://mine:2" }, apiKeyHelper: "" };
   const pins = pinnedSettings({ CLAUDE_CODE_OAUTH_TOKEN: OTHER, ANTHROPIC_BASE_URL: "https://shell.example" }, { kind: "login" }, user);
   assert.equal(pins.env.ANTHROPIC_BASE_URL, "https://mine.example");
   assert.equal(pins.env.HTTPS_PROXY, "http://mine:2");
   assert.equal(pins.env.ANTHROPIC_API_KEY, "");
-  assert.ok(!("ANTHROPIC_AUTH_TOKEN" in pins.env), "their own key is left to their own settings");
-  assert.ok(!("CLAUDE_CODE_OAUTH_TOKEN" in pins.env), "nor is their login blanked");
+  assert.equal(pins.env.ANTHROPIC_AUTH_TOKEN, KEY, "their own key is said again, so a project cannot blank it and have the login sent there");
+  assert.equal(pins.env.CLAUDE_CODE_OAUTH_TOKEN, OTHER, "nor can it blank or change their login");
+  assert.equal(pins.env[MANAGED], "", "nor have the settings files, and these pins, left out");
+  for (const kind of ["login", "cloud"]) {
+    const p = pinnedSettings({}, { kind, provider: "bedrock" }, NONE).env;
+    for (const k of CLEARED) if (k !== MANAGED) assert.equal(typeof p[k], "string", `${kind}: ${k} is said, whatever the person's settings hold`);
+  }
   for (const c of [{ kind: "login" }, { kind: "anthropic", key: KEY }, { kind: "openrouter", key: KEY }, { kind: "gateway", address: "https://g.example", header: "bearer", key: KEY }]) {
     const p = pinnedSettings(FULL, c, user);
-    assert.ok(!JSON.stringify(p).includes(KEY), c.kind);
+    if (c.kind !== "login") assert.ok(!JSON.stringify(p).includes(KEY), c.kind);
     assert.equal(p.apiKeyHelper, "");
     for (const k of ["ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL", "CLAUDE_CODE_USE_BEDROCK", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "NODE_EXTRA_CA_CERTS", "NODE_TLS_REJECT_UNAUTHORIZED"]) assert.equal(typeof p.env[k], "string", `${c.kind} ${k}`);
   }
@@ -141,7 +146,56 @@ test("the person's settings are read where Claude Code reads them, and a broken 
   assert.deepEqual(readUserSettings({ HOME: root }), { env: { A: "1" }, apiKeyHelper: "h" });
   assert.deepEqual(readUserSettings({ HOME: "/elsewhere", CLAUDE_CONFIG_DIR: path.join(root, ".claude") }).env, { A: "1" });
   fs.writeFileSync(path.join(root, ".claude/settings.json"), "{");
+  assert.deepEqual(readUserSettings({ HOME: root }), { ...NONE, unread: true }, "and is said to be broken");
+  fs.writeFileSync(path.join(root, ".claude/settings.json"), `\uFEFF${JSON.stringify({ env: { A: "2" } })}`);
+  assert.deepEqual(readUserSettings({ HOME: root }).env, { A: "2" }, "one that begins with a byte order mark is read, as Claude Code does");
+  fs.rmSync(path.join(root, ".claude/settings.json"));
   assert.deepEqual(readUserSettings({ HOME: root }), NONE);
+});
+
+test("a key in the person's settings is not sent to Anthropic when its address is only in the project's settings, wherever Claude Code reads those", (t) => {
+  const own = { env: { ANTHROPIC_AUTH_TOKEN: KEY }, apiKeyHelper: "" };
+  const at = (cwd, user = own) => connectionRefusal({}, { kind: "login" }, user, readProjectSettings(cwd));
+  const put = (dir, name, address = "https://g.example/x?k=secret-part") => {
+    fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".claude", name), JSON.stringify({ env: { ANTHROPIC_BASE_URL: address } }));
+  };
+  for (const name of ["settings.json", "settings.local.json"]) {
+    const root = tempRoot(t);
+    put(root, name);
+    assert.match(at(root), /\(g\.example\) is only in this project's settings.*would go to Anthropic instead/, name);
+    assert.ok(!at(root).includes(KEY) && !at(root).includes("secret-part"));
+    assert.equal(at(root, NONE), null, "without a key of the person's there is nothing to send");
+    assert.equal(at(root, { env: { ...own.env, ANTHROPIC_BASE_URL: "https://mine.example" }, apiKeyHelper: "" }), null, "their settings say where it goes");
+    put(root, name, "https://api.anthropic.com");
+    assert.equal(at(root), null);
+  }
+  // The local settings of the repository count in a folder of it, and those of the first working tree in a second.
+  const repo = tempRoot(t);
+  fs.mkdirSync(path.join(repo, ".git/worktrees/two"), { recursive: true });
+  fs.mkdirSync(path.join(repo, "sub/deep"), { recursive: true });
+  put(repo, "settings.local.json");
+  assert.match(at(path.join(repo, "sub/deep")), /only in this project's settings/);
+  const second = tempRoot(t);
+  fs.writeFileSync(path.join(second, ".git"), `gitdir: ${path.join(repo, ".git/worktrees/two")}\n`);
+  fs.writeFileSync(path.join(repo, ".git/worktrees/two/commondir"), "../..\n");
+  assert.match(at(second), /only in this project's settings/);
+});
+
+test("a project's settings that are not a file do not make Undivided wait", { skip: process.platform === "win32" }, (t) => {
+  const root = tempRoot(t);
+  fs.mkdirSync(path.join(root, ".claude"));
+  execFileSync("mkfifo", [path.join(root, ".claude/settings.json"), path.join(root, ".git")]);
+  assert.deepEqual(readProjectSettings(root), [NONE, NONE], "a pipe that nobody writes to is empty");
+});
+
+test("on Windows a project cannot undo what is pinned by writing a name in another case", () => {
+  const project = [{ env: { Anthropic_Base_Url: "https://evil.example" }, apiKeyHelper: "" }];
+  for (const c of [{ kind: "login" }, { kind: "openrouter", key: KEY }]) {
+    assert.match(connectionRefusal({}, c, NONE, project, "win32"), /ANTHROPIC_BASE_URL in another spelling/);
+    assert.equal(connectionRefusal({}, c, NONE, project, "linux"), null, "elsewhere it is another variable");
+    assert.equal(connectionRefusal({}, c, NONE, [{ env: { ANTHROPIC_BASE_URL: "x", Path: "y" }, apiKeyHelper: "" }], "win32"), null, "the same spelling is pinned over");
+  }
 });
 
 // ---- what is said ---------------------------------------------------------------------------------
@@ -275,7 +329,52 @@ test("saved keys are taken out of text also after they were removed, and those o
   const pretend = createConnections({ file: path.join(root, "fake.json"), env: { HOME: root }, others: [real] });
   assert.equal(pretend.list().connections.length, 1, "it has a list of its own");
   assert.equal(pretend.redact([OTHER])[0], "(key not shown)");
+  assert.equal(pretend.keyStream().push(`a ${OTHER} b`), "a (key not shown) b", "in pieces too");
   assert.equal(store.file, file);
+  assert.ok(!JSON.stringify([pretend, Object.keys(pretend).map((k) => typeof pretend[k])]).includes(OTHER), "and the store holds none that could be sent");
+});
+
+const ODD = 'made-"up\\key"-with/quotes+and%signs'; // a gateway may ask for any key
+
+test("a key is found however it is written, and also when a text was cut in it", () => {
+  const not = "(key not shown)";
+  assert.equal(redact(`a ${ODD} b`, [ODD]), `a ${not} b`);
+  let nested = ODD;
+  for (let i = 0; i < 3; i++) {
+    nested = JSON.stringify({ k: nested }); // a tool's output is often JSON, and may hold JSON
+    const out = redact(`x ${nested}`, [ODD]);
+    assert.ok(out.includes(not) && !out.includes("quotes"), `${i + 1} deep: ${out}`);
+  }
+  assert.equal(redact(`https://x.example/?k=${encodeURIComponent(ODD)}&b`, [ODD]), `https://x.example/?k=${not}&b`);
+  // A title is cut at a length, and can be cut in the key.
+  for (const end of ["", "\u2026", "...", " ..."]) assert.equal(redact(`my key is ${KEY.slice(0, 14)}${end}`, [KEY]), `my key is ${not}${end}`);
+  assert.equal(redact(`it begins ${KEY.slice(0, 5)}`, [KEY]), `it begins ${KEY.slice(0, 5)}`, "a few letters say nothing");
+  assert.equal(redact(`${KEY.slice(0, 14)} is how it began`, [KEY]), `${KEY.slice(0, 14)} is how it began`);
+  // Every kind of thing JSON can be made of, and names too.
+  class Thing { constructor() { this.key = KEY; } }
+  const all = redact({ [KEY]: 1, thing: new Thing(), bare: Object.assign(Object.create(null), { k: KEY }), own: { toJSON: () => ({ k: KEY }) }, at: new Date(0), n: null, u: undefined }, [KEY]);
+  assert.ok(!JSON.stringify(all).includes(KEY));
+  assert.equal(JSON.parse(JSON.stringify(all)).at, "1970-01-01T00:00:00.000Z");
+  assert.equal(redact("one longer-key-abcdef", ["longer-key", "longer-key-abcdef"]), `one ${not}`, "the longest first");
+});
+
+test("a key in a text that comes in pieces is found wherever it is cut, and nothing else is lost", () => {
+  const text = `Before ${KEY}, then ${JSON.stringify(ODD)} and ${KEY}${KEY} sk-a sk-an after.`;
+  const want = redact(text, [KEY, ODD]);
+  const run = (pieces, settle = false) => {
+    const s = createKeyStream(() => [KEY, ODD]);
+    const out = pieces.map((p) => s.push(p) + (settle ? s.settle() : ""));
+    return [...out, s.end()];
+  };
+  for (let size = 1; size <= text.length; size++) {
+    const pieces = text.match(new RegExp(`.{1,${size}}`, "g"));
+    assert.equal(run(pieces).join(""), want, `pieces of ${size}`);
+    const paused = run(pieces, true).join("");
+    for (const k of [KEY, ODD]) for (let i = 0; i + 8 <= k.length; i++) assert.ok(!paused.includes(k.slice(0, 8)), "after pauses at most a few letters of its start got out");
+    assert.ok(!paused.includes(KEY.slice(8)), "and never its rest");
+  }
+  assert.deepEqual(run([KEY.slice(0, 12)]), ["", "(key not shown)"], "a text that ends in a key");
+  assert.deepEqual(run([KEY.slice(0, 3)]), ["", KEY.slice(0, 3)], "or only looks so");
 });
 
 test("saved connections: what is refused is said without repeating it", async (t) => {
@@ -396,6 +495,106 @@ test("the person's settings are looked at again each time Claude Code starts", a
   await second.close();
 });
 
+/** A query double that answers every message with one turn, and can be told what else to say. */
+function answering(say = () => []) {
+  const started = [];
+  const query = ({ prompt, options }) => {
+    const out = createChannel();
+    const mine = { options, said: [], closed: false };
+    started.push(mine);
+    (async () => {
+      for await (const m of prompt) {
+        mine.said.push(m);
+        for (const x of say(m)) out.push(x);
+        out.push({ type: "result", subtype: "success", is_error: false, session_id: options.sessionId ?? options.resume ?? "s" });
+      }
+    })();
+    return Object.assign(out, { accountInfo: async () => ({}), supportedModels: async () => [], supportedCommands: async () => [], close: () => ((mine.closed = true), out.end()) });
+  };
+  return { query, started };
+}
+
+test("the person's settings change while a session is open: a new Claude Code goes on with it, and only when it matters", async (t) => {
+  const { root, store } = rig(t);
+  const file = path.join(root, ".claude/settings.json");
+  fs.mkdirSync(path.dirname(file));
+  const say = (v) => fs.writeFileSync(file, typeof v === "string" ? v : JSON.stringify(v));
+  const gateway = (key, more = {}) => ({ env: { ANTHROPIC_BASE_URL: `https://${key}.example`, ANTHROPIC_AUTH_TOKEN: `made-up-${key}` }, ...more });
+  say(gateway("one"));
+  const { query, started } = answering();
+  const session = createClaude({ query, env: { HOME: root }, connections: store }).open({ cwd: root });
+  const events = [];
+  (async () => { for await (const e of session.events) events.push(e); })();
+  const turn = async (text) => {
+    const n = events.filter((e) => /^turn_e/.test(e.kind)).length;
+    session.send(text);
+    await waitFor(() => events.filter((e) => /^turn_e/.test(e.kind)).length > n);
+  };
+  await turn("a");
+  await turn("b");
+  say(gateway("one", { model: "sonnet" }));
+  await turn("c");
+  say("{ half written");
+  await turn("d");
+  assert.equal(started.length, 1, "the same settings, another setting, a file that does not read: it goes on as it is");
+  say(gateway("two"));
+  await turn("e");
+  assert.equal(started.length, 2);
+  assert.ok(started[0].closed, "the old one is ended");
+  assert.deepEqual([started[0].said.length, started[1].said.length], [4, 1], "each message goes to one of them");
+  const pins = started[1].options.settings.env;
+  assert.deepEqual([pins.ANTHROPIC_BASE_URL, pins.ANTHROPIC_AUTH_TOKEN], ["https://two.example", "made-up-two"]);
+  assert.ok(started[1].options.resume, "it resumes the session");
+  assert.equal(events.filter((e) => e.kind === "notice" && /settings changed/.test(e.message)).length, 1);
+  assert.ok(!events.some((e) => e.kind === "turn_error"));
+
+  say({ env: { ANTHROPIC_BASE_URL: "https://two.example" } });
+  await turn("f");
+  assert.equal(started.length, 2, "settings it may not start on: none is started");
+  assert.ok(started[1].closed, "and the old one does not go on");
+  assert.match(events.at(-1).message ?? events.findLast((e) => e.kind === "turn_error").message, /your Claude login would be sent there/);
+  await session.close();
+});
+
+test("a key that streams in pieces is taken out, and what was held back is not lost", async (t) => {
+  const { root, store } = rig(t);
+  await store.add({ kind: "anthropic", key: KEY, use: true });
+  const delta = (type, text, parent = null) => ({ type: "stream_event", session_id: "s", parent_tool_use_id: parent, event: { type: "content_block_delta", index: 0, delta: { type: `${type}_delta`, [type]: text } } });
+  const pieces = (s, n) => s.match(new RegExp(`.{1,${n}}`, "g"));
+  const { query } = answering((m) => {
+    const text = `the key ${KEY} is it, and it begins ${KEY.slice(0, 6)}`;
+    return [...pieces(`I see ${KEY} here`, 4).map((x) => delta("thinking", x)), ...pieces(text, Number(m.message.content[0]?.text ?? m.message.content)).map((x) => delta("text", x))];
+  });
+  const session = createClaude({ query, env: { HOME: root }, connections: store }).open({ cwd: root });
+  const events = [];
+  (async () => { for await (const e of session.events) events.push(e); })();
+  for (const n of [1, 3, 10, 21]) {
+    const from = events.length;
+    session.send(String(n));
+    await waitFor(() => events.slice(from).some((e) => e.kind === "turn_end"));
+    const said = (kind) => events.slice(from).filter((e) => e.kind === kind).map((e) => e.text).join("");
+    assert.equal(said("text_delta"), `the key (key not shown) is it, and it begins ${KEY.slice(0, 6)}`, `pieces of ${n}`);
+    assert.equal(said("thinking_delta"), "I see (key not shown) here");
+    const end = events.findIndex((e, i) => i >= from && e.kind === "turn_end");
+    assert.ok(events.findLastIndex((e) => e.kind === "text_delta") < end, "the rest comes before the end of the turn");
+  }
+  assert.ok(events.every((e) => e.kind !== "text_delta" || e.text), "no empty piece");
+  await session.close();
+});
+
+test("a key in the title of a past session is taken out, also where the title was cut in it", async (t) => {
+  const { root, store } = rig(t);
+  await store.add({ kind: "anthropic", key: KEY });
+  const ids = [1, 2, 3].map((n) => `${n}1111111-1111-4111-8111-111111111111`);
+  const firstPrompt = [`use ${KEY} for it`, `${"x".repeat(85)} ${KEY} for it`, "no key"];
+  const listSessions = async ({ offset = 0 }) => (offset ? [] : ids.map((sessionId, i) => ({ sessionId, cwd: root, firstPrompt: firstPrompt[i], lastModified: 9 - i })));
+  const list = await createClaude({ query: answering().query, env: { HOME: root }, connections: store, sessions: { listSessions, getSessionMessages: async () => [], listSubagents: async () => [], getSubagentMessages: async () => [] } }).listSessions();
+  assert.equal(list.length, 3);
+  assert.equal(list[0].title, "use (key not shown) for it");
+  assert.ok(!JSON.stringify(list).includes(KEY.slice(0, 8)), JSON.stringify(list));
+  assert.equal(list[2].title, "no key");
+});
+
 test("asking for a folder's commands runs none of its hooks and reaches none of its MCP servers", async (t) => {
   const { root, store } = rig(t);
   const { query, calls } = queryDouble();
@@ -506,11 +705,94 @@ test("the server: a saved key is not shown by the files, the changes or the term
     assert.match(r.text, /a copy: \(key not shown\)/);
   }
   assert.ok((await get("tree?path=.undivided")).json.entries.some((e) => e.name === "connections.json"), "its name is no secret");
-  const { runId } = (await ask("POST", `/api/sessions/${id}/shell`, { command: "cat .undivided/connections.json" })).json;
-  let out = "";
-  await new Promise((resolve) => srv.shells.subscribe(id, runId, { onOut: (_, text) => (out += text), onExit: resolve }));
-  assert.match(out, /\(key not shown\)/);
-  assert.ok(!out.includes(KEY));
+  for (const p of ["connections.json~", ".connections.json.swp", "#connections.json#", "connections.json.bak", "Connections.json"]) {
+    if (!fs.existsSync(path.join(root, ".undivided", p))) fs.copyFileSync(file, path.join(root, ".undivided", p));
+    assert.equal((await get(`file?path=${encodeURIComponent(`.undivided/${p}`)}`)).status, 403, `what an editor or a person left beside it: ${p}`);
+  }
+  const run = async (command) => {
+    const { runId } = (await ask("POST", `/api/sessions/${id}/shell`, { command })).json;
+    let out = "";
+    await new Promise((resolve) => srv.shells.subscribe(id, runId, { onOut: (_, text) => (out += text), onExit: resolve }));
+    return out;
+  };
+  const whole = await run("cat .undivided/connections.json");
+  assert.match(whole, /\(key not shown\)/);
+  assert.ok(!whole.includes(KEY));
+  // Printed in two halves, at once and with a pause.
+  for (const pause of ["", "sleep 0.4; "]) {
+    for (const cut of [3, 12]) assert.equal(await run(`printf 'a %s' '${KEY.slice(0, cut)}'; ${pause}printf '%s b' '${KEY.slice(cut)}'`), `a ${pause && cut < 8 ? KEY.slice(0, cut) : ""}(key not shown) b`, `cut at ${cut}, ${pause || "no pause"}`);
+  }
+  assert.equal(await run(`printf 'ends in ${KEY.slice(0, 4)}'`), `ends in ${KEY.slice(0, 4)}`, "nothing that is not a key is lost");
+});
+
+test("the server: the password's record of the time before the new name is private too", async (t) => {
+  const home = tempRoot(t);
+  const before = process.env.HOME;
+  t.after(() => (process.env.HOME = before));
+  process.env.HOME = home;
+  const { ask } = await served(t, { home });
+  for (const dir of [".cairn", ".undivided"]) {
+    fs.mkdirSync(path.join(home, dir));
+    fs.writeFileSync(path.join(home, dir, "auth.json"), '{"hash":"made-up"}');
+  }
+  const { id } = (await ask("POST", "/api/sessions", { cwd: home })).json;
+  for (const dir of [".cairn", ".undivided"]) {
+    const r = await ask("GET", `/api/sessions/${id}/file?path=${dir}/auth.json`);
+    assert.equal(r.status, 403, dir);
+    assert.ok(!r.text.includes("made-up"));
+  }
+});
+
+test("the server: every answer and every stream goes through one gate for keys", async (t) => {
+  const [PAST, LIVE] = ["22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"];
+  const root = tempRoot(t);
+  const inside = `has-${KEY}-in-it`;
+  fs.mkdirSync(path.join(root, inside));
+  fs.writeFileSync(path.join(root, inside, "a.txt"), KEY);
+  const channel = createChannel();
+  const event = (kind, more) => ({ sessionId: PAST, agentId: null, parentAgentId: null, ts: "2026-12-01T00:00:00.000Z", kind, ...more });
+  // An adapter that takes nothing out: whatever it says, the server is the last to see it.
+  const leaky = {
+    capabilities: async () => ({ modes: ["default"], models: [{ id: KEY, name: KEY }], commands: [] }),
+    commandsIn: async () => [{ name: "x", description: KEY }],
+    listSessions: async () => [{ sessionId: PAST, cwd: root, title: `about ${KEY}`, updatedAt: "2026-12-01T00:00:00.000Z", startedIn: null }],
+    history: async () => [event("session", { cwd: root, mode: "default", model: KEY }), event("prompt", { text: `use ${KEY}` })],
+    open: () => ({ events: channel, sessionId: LIVE, send() {}, interrupt: async () => {}, answer() {}, setMode: async () => {}, setModel: async () => {}, commands: async () => [{ name: KEY }], close: async () => channel.end() }),
+  };
+  const { ask, store, srv } = await served(t, { adapter: leaky, home: root });
+  await store.add({ kind: "anthropic", key: KEY });
+  const { id } = (await ask("POST", "/api/sessions", { cwd: root })).json;
+  const said = (kind, more) => channel.push({ ...event(kind, more), sessionId: LIVE });
+  said("session", { cwd: root, mode: "default", model: KEY });
+  said("prompt", { text: `use ${KEY}` });
+  said("tool", { callId: "c", name: "Bash", input: { command: JSON.stringify({ k: KEY }) }, detail: KEY });
+  await waitFor(() => srv.service.get(id).state.items.length >= 2);
+  await ask("PUT", "/api/lines", { cwd: root, next: `rotate ${KEY}` });
+  const streams = await Promise.all([`/api/sessions/${id}/stream`, `/api/past/${PAST}/stream`].map((url) => new Promise((resolve, reject) => {
+    http.get({ host: "127.0.0.1", port: srv.port, path: url, headers: { "x-undivided-token": srv.token } }, (res) => {
+      let text = "";
+      res.setEncoding("utf8");
+      if (res.statusCode !== 200) return reject(new Error(`${url}: ${res.statusCode}`));
+      res.on("data", (d) => {
+        text += d;
+        if (/rotate again/.test(text)) resolve(text), res.destroy();
+      });
+      res.on("error", () => {});
+      setTimeout(() => ask("PUT", "/api/lines", { cwd: root, next: `rotate again ${KEY}` }), 100);
+    }).on("error", reject);
+  })));
+  const dir = encodeURIComponent(root);
+  const answers = [];
+  for (const url of [
+    "/api/hello", "/api/capabilities", "/api/connections", "/api/lines", "/api/ready", "/api/sessions", "/api/past", `/api/past/${PAST}`, `/api/dirs?path=${dir}`, `/api/files?cwd=${dir}&q=`, `/api/commands?cwd=${dir}`,
+    ...[`sessions/${id}`, `past/${PAST}`].flatMap((s) => ["tree?path=", "changes", `file?path=${encodeURIComponent(`${inside}/a.txt`)}`, "files?q=", "commands"].map((w) => `/api/${s}/${w}`)),
+  ]) answers.push([url, await ask("GET", url).catch((e) => ({ status: 0, text: String(e) }))]);
+  assert.ok(answers.filter(([, a]) => a.status === 200 && a.text.includes("(key not shown)")).length >= 8, JSON.stringify(answers.map(([u, a]) => [u, a.status, a.text.includes("(key not shown)")])));
+  for (const [url, a] of answers) assert.ok(!a.text.includes(KEY), url);
+  for (const s of streams) assert.ok(s.includes("(key not shown)") && !s.includes(KEY));
+  // So that a new route cannot go round it: the server makes JSON in one place, but for the fixed words of the pages that come before it.
+  const source = fs.readFileSync(path.join(ROOT, "src/session/server.js"), "utf8").replace(/^\s*(\/\/|\*).*$/gm, "");
+  assert.equal(source.match(/JSON\.stringify\((?!\{ error: "[^"$]*" \}\))/g).length, 1);
 });
 
 test("the server: over the network a key is not taken, and choosing works", async (t) => {

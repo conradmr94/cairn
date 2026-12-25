@@ -21,9 +21,10 @@ import {
   denyAnswer,
   planText,
   planAnswer,
-  planChangesLabel,
   keyHelp,
   TO_REQUEST_CHORD,
+  LETTER_BEFORE_MS,
+  LETTER_AFTER_MS,
 } from "../web/kit/request.js";
 import {
   IMAGE_TYPES, MAX_IMAGES, MAX_IMAGE_BASE64, MAX_TOTAL_IMAGE_BASE64, base64Size, typeWords, sizeWords, chipWords, checkAttach, attachAll, imagesWords,
@@ -35,6 +36,7 @@ import {
   agoWords, folderName, resumeCheck, sessionRows, groupRows, filterRows, latestInFolder, closeCheck, rowWhen, NO_FOLDER,
 } from "../web/kit/portfolio.js";
 import { screenKey, promptState } from "../web/kit/screen.js";
+import { createAlone, isTypingKey } from "../web/kit/typing.js";
 import { agentList, outNow, outWords, agentsHeading } from "../web/kit/agents.js";
 import * as S from "../web/kit/status.js";
 import { splitActions } from "../web/kit/layout.js";
@@ -108,7 +110,47 @@ test("a key typed in a field, with a modifier, held down or part of a compositio
   for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) assert.equal(keyCommand(key("y", { [m]: true }), { request, inField: false, ...idle }), null, m);
   assert.equal(keyCommand(key("y", { repeat: true }), { request, inField: false, ...idle }), null);
   assert.equal(keyCommand(key("y", { isComposing: true }), { request, inField: false, ...idle }), null);
+  assert.equal(keyCommand(key("y", { keyCode: 229 }), { request, inField: false, ...idle }), null, "an input method has the key");
   assert.equal(keyCommand(key("y"), { request: null, inField: false, ...idle }), null, "nothing is waiting");
+});
+
+test("a letter alone: what counts as typing, how long before and after, and why it was not an answer", (t) => {
+  assert.ok(LETTER_BEFORE_MS >= 2000 && LETTER_AFTER_MS >= 600, "long enough for someone who types slowly");
+  for (const e of [{ key: "a" }, { key: " " }, { key: "\u00e9" }, { key: "\u{1f600}" }, { key: "Dead" }, { key: "Process" }, { key: "Backspace" }, { key: "Enter", isComposing: true }, { key: "Tab", keyCode: 229 }, { key: "@", ctrlKey: true, altKey: true }]) assert.equal(isTypingKey(e), true, JSON.stringify(e));
+  for (const e of [{ key: "Tab" }, { key: "Escape" }, { key: "Enter" }, { key: "PageDown" }, { key: "." , ctrlKey: true }, { key: "c", metaKey: true }, { key: undefined }]) assert.equal(isTypingKey(e), false, JSON.stringify(e));
+
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let clock = 10_000;
+  const on = {}, why = [];
+  let blur;
+  const alone = createAlone({ doc: { addEventListener: (type, fn) => (on[type] = fn) }, win: { addEventListener: (_, fn) => (blur = fn) }, now: () => clock, dropped: (w) => why.push(w) });
+  const wait = (ms) => ((clock += ms), t.mock.timers.tick(ms));
+  const down = (key, more = {}) => on.keydown({ key, target: null, ...more });
+  let sent = 0;
+  const hold = (key) => (down(key), alone.hold(key, () => sent++));
+
+  assert.equal(alone.sinceOther(), Infinity);
+  down("h"), wait(100), down("y");
+  assert.equal(alone.sinceOther(), 100);
+  down("Shift"), wait(900), down("y");
+  assert.equal(alone.sinceOther(), 1000, "the same letter again does not start the wait again, and a modifier is nothing");
+  wait(100), down("y");
+  assert.equal(alone.sinceOther(), 100, "but twice at once is typing");
+  wait(5000);
+
+  hold("y"), wait(LETTER_AFTER_MS);
+  assert.equal(sent, 0, "still down");
+  on.keyup({ key: "x" });
+  assert.equal(sent, 0, "another key's");
+  on.keyup({ key: "y" });
+  assert.equal(sent, 1);
+  for (const [what, act] of [["typed", () => down("e")], ["held", () => down("y", { repeat: true })], ["other", () => down("Tab")], ["other", () => on.pointerdown()], ["other", () => blur()], ["typed", () => on.paste({ target: null })]]) {
+    wait(5000), hold("y"), wait(LETTER_AFTER_MS - 1), act(), on.keyup({ key: "y" }), wait(5000);
+    assert.deepEqual([sent, why.pop()], [1, what]);
+  }
+  assert.equal(why.length, 0, "said once each");
+  down("q"), alone.reset(), down("y");
+  assert.equal(alone.sinceOther(), Infinity, "a deliberate move clears it");
 });
 
 test("no y or n answers within two seconds of a key pressed in the message box", () => {
@@ -303,9 +345,6 @@ test("a plan is approved, approved with edits accepted, or sent back with an opt
   assert.equal(planAnswer(r, "bypassPermissions"), null, "no other mode can be asked for");
   assert.equal(planAnswer(r, undefined), null);
   assert.equal(planAnswer(toolRequest(), "approve"), null, "not a plan");
-  assert.equal(planChangesLabel(""), "Reject the plan");
-  assert.equal(planChangesLabel("  "), "Reject the plan");
-  assert.equal(planChangesLabel("fewer steps"), "Send these changes back");
 });
 
 // ---- the view is wired through all of it --------------------------------------------------------------
@@ -1552,7 +1591,8 @@ test("what is passed to mayTakeFocus is whether the box or anything in its form 
 test("the stay note no longer says Tab, then r (a picker would take the Tab)", () => {
   const view = code("session.js");
   assert.ok(!/Tab, then r/.test(view));
-  assert.match(view, /class:\s*"stayed"[^\n]*TO_REQUEST_CHORD/);
+  assert.match(view, /class:\s*"stayed sr"[^\n]*TO_REQUEST_CHORD/);
+  assert.match(view, /"aria-hidden": "true", text: `\$\{TO_REQUEST_CHORD\} to answer`/, "in the box, in two words, for the eye; the whole sentence for a screen reader");
 });
 
 test("after Remove and after the file chooser closes, the focus returns to the message box", () => {
@@ -1637,7 +1677,7 @@ test("announcements: a text is written only when it changed", () => {
   assert.equal(writes, 2);
   const ui = code("composer-ui.js");
   assert.match(ui, /setTextIfChanged\(nodes\.pickerWords/);
-  assert.match(code("session.js"), /setTextIfChanged\(nodes\.requestHint/);
+  assert.match(code("session.js"), /if \(request && request\.requestId !== shownRequest\?\.requestId\) \{\s*nodes\.requestHint\.hidden = false/, "the hint by the box is drawn when a request comes, and not again");
 });
 
 test("picker rows are rebuilt only when the rows change; moving the choice updates in place", () => {
@@ -2578,13 +2618,18 @@ test("changes: a diff's lines are told apart by a +/- column, and the lines befo
   ].join("\n");
   const rows = diffRows(diff);
   assert.deepEqual(rows.map((r) => r.kind), ["head", "head", "head", "head", "hunk", "context", "remove", "add", "context", "note", "remove", "add"]);
-  assert.deepEqual(rows.map((r) => r.mark), ["", "", "", "", "@@", " ", "-", "+", " ", "", "-", "+"]);
+  assert.deepEqual(rows.map((r) => r.mark), ["", "", "", "", "", " ", "-", "+", " ", "", "-", "+"]);
   assert.equal(rows[6].text, "two", "the marker is its own column: the text is without it");
   assert.equal(rows[10].text, "-- looks like a header", "inside a hunk a line that begins with --- is a removed line");
   assert.equal(rows[11].text, "++ so does this");
   assert.equal(rows.length, 12, "no empty last row from the trailing line break");
   // An untracked file: a hunk header and added lines, no file header.
-  assert.deepEqual(diffRows("@@ -0,0 +1,2 @@\n+u1\n+u2\n").map((r) => r.mark), ["@@", "+", "+"]);
+  assert.deepEqual(diffRows("@@ -0,0 +1,2 @@\n+u1\n+u2\n").map((r) => r.mark), ["", "+", "+"]);
+  // Where a hunk is, in words; a line that is not git's usual one is shown as it came, once.
+  const at = (line) => diffRows(`${line}\n+x`)[0].text;
+  assert.deepEqual([at("@@ -1,3 +1,3 @@"), at("@@ -9,6 +10,8 @@ function slackAt("), at("@@ -0,0 +1,2 @@"), at("@@ -40,2 +39,0 @@"), at("@@@ -1 -1 +1 @@@")],
+    ["Line 1", "Line 10, in function slackAt(", "Line 1", "Line 40", "@@@ -1 -1 +1 @@@"]);
+  assert.doesNotMatch(at("@@ -1 +1 @@ a\u202eb"), /\u202e/);
   // A second file section starts again with headers.
   assert.equal(diffRows("@@ -1 +1 @@\n-a\n+b\ndiff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+c\n").map((r) => r.kind).join(","), "hunk,remove,add,head,head,head,hunk,add");
   // Nothing, or something that is not text, gives no rows; tabs are spaces and hidden characters are visible.

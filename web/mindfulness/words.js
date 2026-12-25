@@ -1,14 +1,18 @@
-// Mindfulness's words: what the overview says of each project, where going in leads, what the orb says, and where a project left
-// stands. No DOM, no network. Everything a person reads is said plainly, from their side; nothing is counted on a badge (R8).
+// Mindfulness's words: what is said of a project, of all of them, of a session that waits elsewhere, and of when. No DOM, no network. Where
+// something stands is the kit's (stands.js), and what the agent is doing is too (plain.js): this only puts them in sentences with names in them.
+// Everything a person reads is said plainly, from their side; nothing is a count on a badge.
 import { agoWords, folderName } from "../kit/portfolio.js";
 import { cutWords, oneLine } from "../kit/format.js";
 import { markdownWords } from "../kit/markdown.js";
 import { displayName } from "../kit/composer.js";
-import { phaseWords } from "../kit/phase.js";
 import { watchedElsewhere } from "../kit/watch.js";
+import { projectStands } from "../kit/stands.js";
+import { nowWords, wantsWords } from "../kit/plain.js";
 
-/** The most projects shown before the rest recede behind "Show all" (the user has ~80); and the most shown as large covers. */
-export const NEAR = 3;
+/** What a project is known by on the page: its folder, or "" for sessions that say none. */
+export const keyOf = (p) => p.cwd ?? "";
+
+/** The most projects shown before the rest recede behind "Show all". */
 export const SHOWN = 24;
 
 /**
@@ -19,7 +23,7 @@ export const SHOWN = 24;
 export function targetOf(project) {
   const rows = project?.sessions ?? [];
   const open = rows.filter((r) => r.live && !r.ended);
-  return open.find((r) => r.phaseKind === "waiting") ?? open[0] ?? rows.find((r) => r.sessionId) ?? rows[0] ?? null;
+  return open.find((r) => r.stands === "waiting") ?? open[0] ?? rows.find((r) => r.sessionId) ?? rows[0] ?? null;
 }
 
 /** The address of a session: live, watched (held by another program), or read. */
@@ -37,51 +41,97 @@ function newest(project) {
   return best;
 }
 
+const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
+
+/** How long, in the largest measure that is true: "less than a minute", "6 minutes", "2 hours". Never seconds: nothing here counts. */
+export function spanWords(ms) {
+  if (!(ms >= MINUTE)) return "less than a minute";
+  const of = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+  if (ms < HOUR) return of(Math.floor(ms / MINUTE), "minute");
+  if (ms < DAY) return of(Math.floor(ms / HOUR), "hour");
+  return of(Math.floor(ms / DAY), "day");
+}
+
+/** When, as one would say it: "today at 09:40", "yesterday at 18:12", "on Tuesday at 16:05", "on 12 December". */
+export function whenWords(ms, now = Date.now()) {
+  const d = new Date(ms), today = new Date(now);
+  const clock = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(ms).setHours(0, 0, 0, 0)) / DAY);
+  if (days <= 0) return `today at ${clock}`;
+  if (days === 1) return `yesterday at ${clock}`;
+  if (days < 7) return `on ${d.toLocaleDateString("en-GB", { weekday: "long" })} at ${clock}`;
+  return `on ${d.toLocaleDateString("en-GB", { day: "numeric", month: "long", ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) })}`;
+}
+
+const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What a working row says it is at: a command by its own words, which is what one looks for in a list; anything else as the kit says it. */
+function atWords(row) {
+  const ran = /^Bash\s+(\S.*)$/.exec(oneLine(row?.now, 200));
+  if (ran) return `running ${displayName(cutWords(ran[1], 48))}`;
+  return nowWords(row)?.replace(/^It (is|has) /, (_, v) => (v === "is" ? "" : "has ")).replace(/\.$/, "") ?? "working";
+}
+const REST = { finished: "Finished", stopped: "Stopped", failed: "Stopped by an error", new: "Open, nothing asked yet" };
+
 /**
- * What the overview says of a project: whether anything there waits on you (and for what, as the list says it), is working, or is
- * open; else when it was last active. Only what the list of sessions knows (R5: the project just left says more, see leftWords).
+ * What a row of the overview says of a project: what it wants of you, what it does and for how long, or how it was left. Only what the list of
+ * sessions knows, and nothing that it does not.
  * @param {{ cwd: string | null, name: string, sessions: Array<object> }} project  as the kit's projects() gives it
- * @param {Map<string, object>} liveById the server's list of live sessions, by id (for waitingFor)
- * @returns {{ kind: "waiting" | "working" | "open" | "quiet", state: string, when: string }}
+ * @param {Map<string, object>} liveById the server's list of live sessions, by id
+ * @returns {{ stands: string, say: string, old: boolean }}  `old`: nothing happened there for more than a day
  */
 export function projectWords(project, liveById, now = Date.now()) {
-  const open = project.sessions.filter((r) => r.live && !r.ended);
-  const last = newest(project);
-  const when = last === null ? (open.length ? "" : "Last active at a time not known.") : `Last active ${agoWords(last, now)}.`;
-  const waiting = open.filter((r) => r.phaseKind === "waiting");
-  if (waiting.length) {
-    const fors = waiting.map((r) => liveById.get(r.liveId)?.waitingFor).filter((x) => typeof x === "string" && x.trim());
-    const what = fors.length ? `: ${displayName(oneLine(fors[0], 90)).replace(/[.?!:;,]+$/, "")}` : "";
-    const others = waiting.length - 1;
-    const more = others === 1 ? ", and in another session here" : others > 1 ? `, and in ${others} other sessions here` : "";
-    return { kind: "waiting", state: `Waiting on you${what}${more}.`, when: "" };
+  const stands = projectStands(project.sessions);
+  const rows = project.sessions.filter((r) => r.live && !r.ended && r.stands === stands);
+  const live = rows.map((r) => liveById.get(r.liveId)).filter(Boolean);
+  if (stands === "waiting") {
+    const others = rows.length - 1;
+    const more = others === 1 ? ", and so does another session here" : others > 1 ? `, and so do ${others} other sessions here` : "";
+    const first = live.find((x) => x.waitingFor) ?? live[0];
+    const say = wantsWords(first?.waitingFor);
+    return { stands, say: `${capital(more && !say.startsWith("wants") ? "needs an answer" : say)}${more}`, old: false };
   }
-  const working = open.filter((r) => r.phaseKind === "working" || r.phaseKind === "failed");
-  if (working.length) return { kind: "working", state: working.length === 1 ? "Working now." : "Working now, in more than one session.", when: "" };
-  if (open.length) return { kind: "open", state: "Open, and done for now.", when };
-  return { kind: "quiet", state: "", when };
+  if (stands === "working") {
+    const first = live[0];
+    const doing = atWords(first);
+    const long = Number.isFinite(first?.turnMs) && first.turnMs >= MINUTE ? `, ${spanWords(first.turnMs)} so far` : "";
+    const others = rows.length - 1;
+    return { stands, say: `${capital(doing)}${long}${others ? `, and ${others === 1 ? "another session" : `${others} other sessions`} too` : ""}`, old: false };
+  }
+  const ended = Math.max(...live.map((x) => Date.parse(x.turnEndedAt ?? "")).filter(Number.isFinite), -Infinity); // a session open here may not be in the list of past ones yet
+  const known = newest(project);
+  const last = ended > (known ?? -Infinity) ? ended : known;
+  const ago = last === null ? "" : agoWords(last, now);
+  const how = REST[stands] ?? "";
+  return { stands, say: how ? `${how}${ago ? `, ${ago}` : ""}` : ago ? capital(ago) : "Some time ago", old: last === null || now - last > DAY };
 }
+
+/** Names as one says them: "a", "a and b", "a, b and 2 others". */
+export function namesOf(names, most = 2) {
+  if (names.length <= 1) return names[0] ?? "";
+  if (names.length <= most) return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const rest = names.length - most;
+  return `${names.slice(0, most).join(", ")} and ${rest === 1 ? "one other" : `${rest} others`}`;
+}
+
+const COUNT = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 
 /**
- * What a cover or card says at a glance: one short line ("Waiting on you", "Working", "4 minutes ago", "Yesterday"). A cover may
- * add what the session waits for, when that is short. The whole sentence (projectWords) is said to a screen reader and in a tooltip.
- * @returns {{ kind: string, short: string, full: string }}
+ * The overview's one large sentence, in names, two at most, as the sentences it is made of. What waits always comes first, and is never left out.
+ * @param {{ waiting: string[], working: string[], others: number }} all names of projects, and how many projects are neither
  */
-export function shortWords(project, liveById, now = Date.now(), { cover = false } = {}) {
-  const w = projectWords(project, liveById, now);
-  const full = [w.state, w.when].filter(Boolean).join(" ");
-  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-  if (w.kind === "waiting") {
-    const what = /^Waiting on you: ([^,]*?)(,|\.$)/.exec(w.state)?.[1] ?? "";
-    return { kind: w.kind, short: cover && what && what.length <= 34 ? `Waiting on you: ${what}` : "Waiting on you", full };
+export function headline({ waiting, working, others }) {
+  const out = [];
+  if (waiting.length) out.push(`${namesOf(waiting)} ${waiting.length === 1 ? "needs" : "need"} an answer.`);
+  if (working.length) {
+    const room = Math.max(0, 2 - waiting.length);
+    const who = room > 0 ? namesOf(working, room) : `${COUNT[working.length] ?? working.length} ${working.length === 1 ? "other" : "others"}`;
+    out.push(`${who} ${working.length === 1 ? "is" : "are"} at work.`);
   }
-  if (w.kind === "working") return { kind: w.kind, short: "Working", full };
-  const last = newest(project);
-  if (last !== null) return { kind: w.kind, short: cap(agoWords(last, now)), full };
-  return { kind: w.kind, short: w.kind === "open" ? "Open" : "Some time ago", full };
+  if (!out.length) return ["Nothing is running, and nothing needs you."];
+  if (others > 0) out.push("The rest can wait.");
+  return out;
 }
 
-/** Whether a project holds every word typed (any case): in its name, its folder, or a session's title. */
 const TREE = /^(.+?)[\\/](?:\.claude[\\/]worktrees|\.worktrees)[\\/][^\\/]+(?:[\\/].*)?$/;
 
 /** The project a folder belongs to: a git worktree kept inside a repository (.claude/worktrees/x, .worktrees/x) belongs to the repository. */
@@ -103,7 +153,7 @@ export function gather(list) {
     if (g) g.sessions.push(...p.sessions);
     else byRoot.set(root, { cwd: root, name: root === p.cwd ? p.name : folderName(root), sessions: [...p.sessions] });
   }
-  const rank = (r) => (r.live && !r.ended ? (r.phaseKind === "waiting" ? 0 : 1) : 2);
+  const rank = (r) => (r.live && !r.ended ? (r.stands === "waiting" ? 0 : 1) : 2);
   const time = (r) => (r.updatedAt === null ? (r.live ? Infinity : -Infinity) : r.updatedAt);
   for (const g of byRoot.values()) g.sessions.sort((a, b) => rank(a) - rank(b) || (time(a) === time(b) ? 0 : time(a) > time(b) ? -1 : 1));
   return [...byRoot.values()];
@@ -116,10 +166,11 @@ export function gather(list) {
  * @param {string | null} cwd
  */
 export function isAside(cwd) {
-  if (typeof cwd !== "string") return false;
+  if (typeof cwd !== "string" || /[\\/]\.undivided[\\/]demo[\\/]/.test(cwd)) return false; // --demo's own projects are there to be seen
   return /^\/(private\/)?(tmp|var\/folders)(\/|$)/.test(cwd) || /\/Library\/Application Support\/Claude\/scratch-workspaces(\/|$)/.test(cwd) || /[\\/]\.(undivided|cairn)[\\/]scratch([\\/]|$)/.test(cwd) || /^[A-Za-z]:\\Users\\[^\\]+\\AppData\\Local\\Temp(\\|$)/i.test(cwd);
 }
 
+/** Whether a project holds every word typed (any case): in its name, its folder, or a session's title. */
 export function matches(project, query) {
   const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return true;
@@ -127,87 +178,51 @@ export function matches(project, query) {
   return words.every((w) => hay.includes(w));
 }
 
+const sameProject = (x, here) => here !== null && rootOf(x.cwd) === rootOf(here);
+
 /**
- * The orb's words, for the sessions other than the one shown that wait on you (the kit's waitingElsewhere): what it says once, to
- * a screen reader, and its name as a control. Both empty when nothing waits.
+ * What is said while sessions other than the one shown wait for an answer: `label` the short words in the head ({ who, needs }), `say` the sentence a
+ * screen reader is told once. Null and "" when nothing waits. A session is called by its project, or, in the project you are in (`here`, the folder of the
+ * session shown), by its own name.
  */
-export function orbWords(waiting) {
-  if (!waiting.length) return { say: "", label: "" };
-  const where = [...new Set(waiting.map((x) => displayName(folderName(x.cwd))))];
-  const names = where.length === 1 ? where[0] : `${where.slice(0, -1).join(", ")} and ${where.at(-1)}`;
+export function elsewhereWords(waiting, here = null) {
+  if (!waiting.length) return { say: "", label: null };
+  const names = [...new Set(waiting.map((x) => (sameProject(x, here) ? `“${displayName(oneLine(x.title, 28))}”` : displayName(folderName(rootOf(x.cwd))))))];
   const one = waiting.length === 1 ? waiting[0] : null;
-  const what = one?.waitingFor ? `: ${displayName(oneLine(one.waitingFor, 90))}` : "";
-  const say = one ? `A session in ${names} is waiting on you${what}.` : `Sessions in ${names} are waiting on you.`;
-  return { say, label: `Waiting on you elsewhere, in ${names}. Open to see what for (o).` };
+  const pair = names.slice(0, 2).join(" and ");
+  // `who` may be cut short where there is little room, so two names are said only when they are short; `needs` never is.
+  const who = names.length === 1 ? names[0] : names.length === 2 && pair.length <= 24 ? pair : `${names.length} others`;
+  const label = { who, needs: names.length === 1 ? "needs an answer" : "need an answer" };
+  const where = one ? (sameProject(one, here) ? `Another session here, ${names[0]},` : names[0]) : null;
+  return { label, say: one ? `${where} ${wantsWords(one.waitingFor)}.` : `${namesOf(names)} need an answer.` };
 }
 
-/** One waiting session in the orb's panel: the project, the session, and what it waits for. */
+/** One session that waits, in the note: the project, the session, and what it wants. */
 export function waitingEntry(x) {
-  return {
-    project: displayName(folderName(x.cwd)),
-    session: displayName(oneLine(x.title, 80)),
-    what: x.waitingFor ? `Waiting on you: ${displayName(oneLine(x.waitingFor, 160))}` : `Waiting on you: ${x.words}`,
-  };
+  return { project: displayName(folderName(rootOf(x.cwd))), session: displayName(oneLine(x.title, 80)), what: `${capital(wantsWords(x.waitingFor))}.` };
 }
 
-// ---- the project just left (R5) -----------------------------------------------------------------------------------------------------
+// ---- what was asked, and how it ended ------------------------------------------------------------------------------------------------
 
-const ASKED_MAX = 120;
-const SAID_MAX = 200;
-const READ_MAX = 6000; // of a long reply only the beginning is read: more than enough for what is shown
+const own = (it) => (it.agentId ?? null) === null;
+/** Whether a message says what is wanted, and does not only answer ("yes, go on") or give a command. */
+const saysWhat = (text) => text.split(/\s+/).length >= 5 && !text.startsWith("/");
 
-/**
- * What is kept of a session at the moment you leave it: its state then, what you last asked and the last thing it said, as words.
- * `seen` is { which, past, cwd, standing } (standing: the kit's, or null when its first state never came).
- */
-export function leftOff({ which, past, cwd, standing }) {
-  const saying = standing?.saying === true;
-  const start = String(standing?.lastSaid ?? "").slice(0, READ_MAX);
-  let said = standing?.saidSince ? markdownWords(start) : "";
-  if (saying) said = said.replace(/\*\*|`/g, ""); // marks that were not closed yet
-  return {
-    which,
-    past: Boolean(past),
-    name: displayName(folderName(cwd)),
-    word: standing?.phaseWords.word ?? null,
-    asked: displayName(cutWords(standing?.lastAsked, ASKED_MAX)),
-    said: displayName(cutWords(said, SAID_MAX, { more: saying })),
-  };
+/** The request that set the work going: the newest message of yours that says what to do, not a word along the way. "" when there is none. */
+export function askedFor(state, max = 200) {
+  const mine = (state?.items ?? []).filter((it) => own(it) && it.type === "prompt" && !it.source && it.text?.trim()).map((it) => it.text.trim());
+  const text = mine.findLast(saysWhat) ?? mine.at(-1) ?? "";
+  return displayName(cutWords(text, max));
 }
 
-const NOW = {
-  Working: { kind: "working", now: "It is still working." },
-  "Failed step": { kind: "working", now: "It is still working." }, // one step failed; the turn goes on
-  "Waiting on you": { kind: "waiting", now: "It is waiting on you." },
-  Finished: { kind: "done", now: "It has finished." },
-  Stopped: { kind: "done", now: "It was stopped." },
-  "Stopped by an error": { kind: "done", now: "It was stopped by an error." },
-  Ready: { kind: "done", now: "Nothing has been asked there yet." },
-};
-
-/**
- * What the note about the project just left says now. `left` is leftOff()'s; `live` and `past` are the lists, or null while neither has
- * been read since you left (then it says how it stood as you left). The state follows the lists. What was said is what was there as
- * you left, and says so whenever the agent went on after that (`went`: it was seen at work or waiting since).
- * @returns {{ kind: "working" | "waiting" | "done", now: string, went: boolean, lines: Array<{ label: string, text: string }> }}
- */
-export function leftWords(left, { live = null, past = null, went = false } = {}) {
-  const row = live?.find((s) => s.id === left.which) ?? null;
-  const own = NOW[left.word] ?? null;
-  let state = own ?? { kind: "done", now: "" };
-  if (left.past) {
-    const held = past?.find((p) => p.sessionId === left.which && !p.liveId);
-    state = { kind: "done", now: "You were reading a past session. Nothing runs in it here." };
-    if (held?.heldElsewhere === true) state = held.heldStatus === "waiting" ? { kind: "waiting", now: "It is waiting on you in another program." } : held.heldStatus === "busy" ? { kind: "working", now: "It is still working, in another program." } : { kind: "done", now: "It is open in another program." };
-  } else if (row?.ended) state = { kind: "done", now: "The session has ended." };
-  else if (row) state = NOW[row.waiting > 0 ? "Waiting on you" : phaseWords({ phase: row.phase, turnOk: row.turnOk ?? null, now: null }).word];
-  else if (live) state = { kind: "done", now: "The session is closed." };
-  const what = state.kind === "waiting" && row ? displayName(cutWords(row.waitingFor, 50)).replace(/[.:;,]+$/, "") : "";
-  if (what) state = { kind: "waiting", now: `It is waiting on you: ${what}${/[?!\u2026]$/.test(what) ? "" : "."}` };
-  const on = went || state.kind !== "done" || (own !== null && own.kind !== "done");
-  const lines = [];
-  if (left.asked) lines.push({ label: "You last asked", text: left.asked });
-  if (left.said) lines.push({ label: on && !left.past ? "As you left, it had said" : "It last said", text: left.said });
-  else if (left.asked && on && !left.past) lines.push({ label: "As you left", text: "It had not said anything yet." });
-  return { ...state, went: on, lines };
+/** The last thing it said since you asked, as plain words. "" when it said nothing. */
+export function endedWith(state, max = 260) {
+  const items = state?.items ?? [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (!own(it)) continue;
+    if (it.type === "prompt" && !it.source) return "";
+    if (it.type === "reply" && it.text?.trim()) return displayName(cutWords(markdownWords(it.text.slice(0, 6000)), max));
+  }
+  return "";
 }

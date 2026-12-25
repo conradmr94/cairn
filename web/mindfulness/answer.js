@@ -1,27 +1,46 @@
-// Mindfulness: answering. The card of a request that waits here is the kit's, complete (R3), and so are the rules that say which key may
-// answer it and when (web/kit/request.js, guard.js, session.js). This only makes the card calmer once it is drawn, and never
-// answers, binds a key, or removes a word of it. Its look is answer.css.
+// Mindfulness: answering. While a request waits it has the page: what it wants, large; what to judge it by; and the two answers, just over the line. The
+// words, the answers, "There is more below", and the rules that say which key may answer and when are the kit's (web/kit: plain.js, ask.js, request.js,
+// guard.js, typing.js). This only gives it the room, the line (which says no with a reason, unless the message box is in use), and the way to read what
+// led to it and come back. It never answers, binds no key, and takes no word of the request away. Its look is answer.css.
 import { el } from "../kit/dom.js";
 
 /** @param {import("./view.js").Page} page */
 export function createAnswer(page) {
-  const { sn } = page;
+  const { sn, nodes } = page;
+  const screen = nodes.sessionScreen;
+  const attachments = document.getElementById("attachments");
+  const back = el("button", { type: "button", class: "readback", text: "Read the conversation" });
+  back.addEventListener("click", () => read(!screen.hasAttribute("data-reading-back")));
 
-  /**
-   * A calmer card: the kit's long paragraph of key help is put behind a small "Keys" disclosure in the same card (closed, reached by
-   * Tab, read by a screen reader once opened). The kit's element is moved, not changed or removed; the same keys work either way.
-   */
-  function tidyRequest() {
-    const help = sn.request.querySelector("p.hint.keys");
-    if (!help || help.parentNode?.localName === "details") return;
-    const box = el("details", { class: "req-keys" }, el("summary", { text: "Keys" }));
-    help.parentNode.insertBefore(box, help);
-    help.remove();
-    box.append(help);
+  function read(on) {
+    if (on) {
+      screen.setAttribute("data-reading-back", "");
+      sn.log.scrollTop = sn.log.scrollHeight;
+    } else screen.removeAttribute("data-reading-back");
+    back.textContent = on ? "Back to the request" : "Read the conversation";
+    line();
   }
+
+  /** Whose the line is: the request's no, unless the message box holds something, or has the cursor (that much is the stylesheet's, at once). */
+  function line() {
+    const asks = !sn.request.hidden && !screen.hasAttribute("data-reading-back") && Boolean(sn.request.querySelector(".ask-no"));
+    screen.toggleAttribute("data-no-line", asks && !sn.prompt.value && attachments.hidden);
+  }
+  sn.prompt.addEventListener("input", line);
+  sn.form.addEventListener("focusout", line);
 
   return {
     /** With every render inside a project, after the kit has drawn the request. */
-    render: tidyRequest,
+    render() {
+      const asks = !sn.request.hidden;
+      screen.toggleAttribute("data-asking", asks);
+      const answers = asks ? sn.request.querySelector(".actions") : null;
+      if (answers && back.parentNode !== answers) {
+        read(false); // another request: it is what shows
+        answers.insertBefore(back, answers.querySelector(".ask-no")); // over the line, so before it for Tab too
+      }
+      if (!asks && screen.hasAttribute("data-reading-back")) read(false);
+      line();
+    },
   };
 }

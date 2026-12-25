@@ -1,43 +1,18 @@
-/* Mindfulness: the settings (settings.js): the sheet behind the button by the search, and the choices of look, which are in the
- * session's controls too. */
-
-/* the settings: a sheet that opens under the button by the search, over the page (it moves nothing) */
-.ov-foot {
-  position: absolute; top: calc(var(--head) - 0.5rem); right: 0; z-index: 20;
-  width: min(34rem, 100%);
-  display: flex; flex-direction: column; gap: 1rem;
-  padding: 1.25rem;
-  border-radius: 1.25rem;
-  border: 1px solid var(--line-2);
-  background: var(--page-raised-glass);
-  color: var(--page-ink);
-  -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px);
-  box-shadow: 0 24px 70px var(--shadow);
-}
-.ov-foot[hidden] { display: none; }
-.ov-foot .settings { flex-direction: column; align-items: flex-start; gap: 0.75rem; }
-#ov-menu svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-#ov-menu[aria-expanded="true"] { color: var(--page-ink); }
-.settings { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2rem; }
-
-/* the typeface and the other choices of look: small segmented pills */
-.faces {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem;
-  margin: 0;
-  border-radius: 0.625rem;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--page-raised) 45%, transparent);
-  color: var(--page-ink);
-  font-size: calc(0.85rem * var(--text));
-}
-.face { position: relative; display: inline-flex; align-items: center; min-height: 2.2rem; padding: 0 1rem; border-radius: 0.625rem; color: var(--page-ink-quiet); text-decoration: none; cursor: pointer; }
-.face:hover { color: var(--page-ink); }
-.face:has(input:checked) { background: var(--page-raised-glass); color: var(--page-ink); }
-.face:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
-/* the radio itself is not seen; it stays inside its label, so giving it the cursor scrolls nothing */
-.face input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
-.faces legend { float: left; padding: 0 0.5rem 0 0.75rem; color: var(--page-ink-quiet); }
+/* The settings (settings.js): over the line, in place of the list. A name, and what it is set to. */
+.ov-foot { grid-row: 1; grid-column: 1; min-height: 0; overflow-y: auto; padding: var(--top) var(--x) 1rem; scrollbar-width: none; scroll-padding-block: 3.2rem;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 3rem, black calc(100% - 1rem), transparent); mask-image: linear-gradient(to bottom, transparent, black 3rem, black calc(100% - 1rem), transparent); }
+.ov-foot > .settings { margin-top: 1rem; }
+.ov-col:has(> .ov-foot:not([hidden])) > .above, .ov-col:has(> .ov-foot:not([hidden])) > .sill > :not(.on-line), .ov-col:has(> .ov-foot:not([hidden])) .under-do > :not(#ov-menu) { display: none; }
+.setrow { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0 1.5rem; align-items: baseline; min-height: 2.4rem; padding: 0.44rem 0; font-size: var(--t-small); }
+.setrow:has(> .setvalue > button[hidden]) { display: none; }
+.setname { color: var(--page-ink-quiet); }
+.setvalue { min-width: 0; overflow-wrap: anywhere; }
+.setvalue > button { min-height: 0; padding: 0; color: var(--page-ink); text-decoration-color: var(--edge); }
+.setvalue .bell .hint { flex: 1 1 100%; }
+.req-keys > summary { list-style: none; width: max-content; max-width: 100%; font-size: var(--t-small); color: var(--page-ink-quiet); text-decoration: underline 1px var(--edge); text-underline-offset: 0.35em; }
+.req-keys > summary::-webkit-details-marker { display: none; }
+.req-keys > summary:hover { color: var(--page-ink); }
+.req-keys .keys { margin-top: 0.5rem; max-width: 36rem; font-size: var(--t-small); color: var(--page-ink-quiet); }
+.setvalue .ov-keys > summary { color: var(--page-ink); }
+.ov-keys .hint { margin-top: 0.7rem; }
+@media (max-width: 44rem) { .setrow { grid-template-columns: minmax(0, 1fr); padding: 0.4rem 0; } }

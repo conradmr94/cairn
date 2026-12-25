@@ -1,60 +1,111 @@
-/* Mindfulness: answering (answer.js). The card of a request, and what steps aside while it is there. */
+/* A request has the page (answer.js; drawn by the kit's ask.js): what it wants, large; what to judge it by; the two answers, just over the line and always
+   at the same place, in the same ink and weight; and the line itself, which says no with a reason. While the message box is in use (it has the cursor, or
+   words, or a picture) the line is its, and the no stands beside the answers: neither ever moves them. Warm is only the words that say there is more. */
+.session[data-asking]:not([data-reading-back]) { grid-template-rows: 0 minmax(0, 1fr); }
+.session[data-asking]:not([data-reading-back]) > .column { visibility: hidden; }
+.session[data-asking] .request { flex: 1 1 0; }
+.session[data-reading-back] .request-body, .session[data-reading-back] :is(.request-foot > :not(.actions), .actions > :not(.readback)) { display: none !important; }
+.session[data-reading-back] .request { flex: none; }
+.request { min-height: 0; display: flex; flex-direction: column; outline: none; }
+body[data-ready] .request:not([hidden]) { animation: come var(--fade) var(--ease); }
+.request-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--top) 0 1.4rem; display: flex; flex-direction: column; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 3.5rem, black 5.5rem, black calc(100% - 1.4rem), transparent); mask-image: linear-gradient(to bottom, transparent 3.5rem, black 5.5rem, black calc(100% - 1.4rem), transparent); }
+.request-body > * { flex: none; }
+.request h2 { font-family: var(--face-say); font-size: var(--t-say); font-weight: var(--w-say); letter-spacing: -0.012em; line-height: 1.24; overflow-wrap: anywhere; text-wrap: balance; }
+.request:focus-visible { outline: none; }
+.request:focus-visible h2 { text-decoration: underline 1px var(--edge); text-underline-offset: 0.25em; }
+.request :is(.note, .from, .hint, .stayed, .more-waiting, .status, .optdesc, .warn, .tell) { color: var(--page-ink-quiet); font-size: var(--t-small); }
+.request .note, .request h2 + :is(.from, .hint) { margin-top: 1.2rem; }
+.request .note .place { color: var(--page-ink); margin-right: 0.7rem; overflow-wrap: anywhere; }
+/* the agent's words, marked as its own: what it says is quiet before what it says */
+.request .says { margin-top: 0.9rem; max-width: 36rem; color: var(--page-ink-said); }
+.request .said { color: var(--page-ink-quiet); }
+.request :is(.stayed, .more-waiting):empty { display: none; }
+.request .stayed, .request .more-waiting { margin-top: 1rem; }
+.ask-diff, .ask-command { margin: 1.4rem 0 0; font: 400 calc(0.875rem * var(--text)) / 1.6 var(--mono); color: var(--page-ink-code); outline-offset: 6px; }
+.ask-command { white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(1rem * var(--text)); color: var(--page-ink); }
+.ask-diff .same { color: var(--page-ink-quiet); }
+.ask-diff .gap { height: 1rem; }
+.request .ask-rest { margin-top: 1rem; display: grid; gap: 0.6rem; }
+.request .plan { margin-top: 1.4rem; outline-offset: 8px; color: var(--page-ink-said); line-height: var(--lead); }
+.request .always { margin-top: 1.1rem; font-size: var(--t-small); color: var(--page-ink-quiet); }
+.request .req-own { font-size: var(--t-small); color: var(--page-ink-quiet); }
+/* the keys of this request are for whoever goes by keyboard: seen once Tab comes to them; they are in More too */
+.request .req-keys:not([open]):not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.request .req-keys { margin-top: 1.1rem; }
+.always > summary { list-style: none; width: max-content; max-width: 100%; padding: 0.3rem 0; color: var(--page-ink); text-decoration: underline 1px var(--edge); text-underline-offset: 0.35em; }
+.always > summary::-webkit-details-marker { display: none; }
+.always > summary::after { content: ""; display: inline-block; width: 0.35rem; height: 0.35rem; margin-left: 0.6rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-0.15rem) rotate(45deg); }
+.always[open] > summary::after { transform: translateY(0.05rem) rotate(-135deg); }
+.suggestions { display: grid; gap: 1rem; padding: 0.6rem 0 0; margin: 0; list-style: none; }
+.suggestion button { min-height: 0; padding: 0.15rem 0; color: var(--page-ink); text-decoration-color: var(--edge); overflow-wrap: anywhere; }
+.suggestion.broad .hint, .suggestion.broad .warn { color: var(--page-ink-warn); }
 
-/* a request waiting here: a complete card, easing in above the message box (U3, R3) */
-.request {
-  flex: 0 1 auto !important;
-  min-height: min(9.5rem, 40cqh);
-  max-height: min(64cqh, 40rem);
-  display: flex;
-  flex-direction: column;
-  border-radius: 1.125rem;
-  background: color-mix(in srgb, var(--page-well) 60%, transparent);
-  color: var(--page-ink);
-  box-shadow: inset 0 2px 12px var(--shadow), 0 1px 0 var(--line);
+.request-foot { flex: none; position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 2rem; padding: 1.8rem 0 0.7rem; }
+/* over the answers, in a place that is always kept, so nothing moves when it comes: that there is more, and what a key did */
+.ask-top { position: absolute; inset: 0 0 auto; height: 1.8rem; display: flex; align-items: center; gap: 1.4rem; font-size: var(--t-small); white-space: nowrap; }
+.ask-top .below { flex: none; min-height: 0; padding: 0; color: var(--page-ink-wait); }
+.ask-top .ask-said { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--page-ink-said); }
+.request .actions { display: contents; }
+.request .actions button { font-size: calc(1.1875rem * var(--text)); font-weight: var(--w-name); color: var(--page-ink); padding: 0.35rem 0; min-height: 2.75rem; min-width: 5rem; }
+.request .actions button:disabled { opacity: 1; font-weight: var(--w-read); color: var(--page-ink-quiet); }
+.request .actions button.coming { text-decoration-color: currentColor; }
+.request .actions kbd { font-size: var(--t-small); font-weight: var(--w-read); color: var(--page-ink-quiet); margin-left: 0.15rem; }
+/* they answer nothing while the cursor is in a box, so they are not offered there; their room stays */
+.foot:has(:is(textarea, input):focus) .request .actions kbd { visibility: hidden; }
+.request .ask-no { flex: 1 1 9rem; display: flex; align-items: baseline; gap: 0 1rem; min-width: 0; }
+.request .actions .tell { flex: none; min-width: 0; font-size: var(--t-small); white-space: nowrap; }
+.request .ask-why { flex: 1 1 auto; width: 100%; font-size: var(--t-small); border-bottom-color: transparent; }
+.request .ask-why:hover, .request .ask-why:focus { border-bottom-color: var(--edge); }
+.request textarea.ask-why { resize: none; field-sizing: content; min-height: 2.2rem; max-height: min(9rem, 24vh); line-height: 1.6; }
+.request .actions .readback { order: 1; margin-left: auto; min-width: 0; font-size: var(--t-small); font-weight: var(--w-read); color: var(--page-ink-quiet); }
+
+/* Where there is no room for it beside the answers it goes over them, and only while it has something to say or the message box is in use for words. */
+.request .ask-no:has(textarea) { order: -1; flex-basis: 100%; }
+.session[data-no-line] .foot:has(> .promptform:focus-within) .ask-no:has(textarea:placeholder-shown) { display: none; }
+
+/* the line is the no's: the message box waits, out of sight, until the cursor is brought to it (/) */
+.session[data-no-line] .promptform:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.session[data-no-line] .foot:not(:has(> .promptform:focus-within)) {
+  .request-foot { padding-bottom: 0; }
+  .ask-no { order: 2; flex: 1 1 100%; margin-top: 0.7rem; min-height: 3.25rem; align-items: flex-end; position: relative; }
+  .ask-no::after { content: ""; position: absolute; inset: auto 0 0; height: 1px; background: var(--edge); }
+  .ask-no:focus-within::after { background: var(--focus); }
+  .ask-why { font-size: var(--t-read); line-height: 1.6; padding: 0.75rem 0; border: 0; box-shadow: none; min-height: 3.25rem; }
+  .tell { min-height: 3.25rem; }
 }
-@keyframes ask-in { from { opacity: 0.4; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
-body[data-ready] .request:not([hidden]) { animation: ask-in 700ms var(--ease); }
-.request:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
-.request-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 1.25rem 1.5rem 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; scrollbar-width: thin; }
-.request h2 { font-size: calc(1.2rem * var(--text)); line-height: 1.35; overflow-wrap: anywhere; }
-.request .what { font-size: calc(0.95rem * var(--text)); overflow-wrap: anywhere; }
-.request .from, .request .hint, .request .stayed, .request .more-waiting, .request .status, .request .optdesc, .request .warn, .request h3, .request .key { color: var(--page-ink-quiet); font-size: calc(0.875rem * var(--text)); }
-.request h3 { font-weight: 500; margin-bottom: 0.25rem; }
-.request .more-waiting:empty { display: none; }
-.request .stayed { color: var(--page-ink-wait); }
-.request .input .part { margin-bottom: 0.4rem; }
-.request pre.text:not(.prose) { max-height: 11rem; padding: 0; border: 0; border-radius: 0; background: none; color: var(--page-ink-code); }
-.request pre.text.prose { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; font-size: calc(0.95rem * var(--text)); max-height: 16rem; overflow: auto; }
-.request-foot { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.6rem; padding: 0.6rem 1.5rem 1.2rem; }
-.request .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; justify-content: flex-end; }
-.request button { min-height: 2.75rem; padding: 0.55rem 1.3rem; border-radius: 0.625rem; font-size: calc(1rem * var(--text)); font-weight: 600; }
-.request button.allow { background: var(--go-ground); color: var(--go-ink); border-color: var(--go-ground); }
-.request button.allow:hover:not(:disabled) { background: var(--go-raised); color: var(--go-ink); }
-.request button.deny { color: var(--page-ink); border-color: var(--edge); }
-.request .suggestions { display: flex; flex-direction: column; gap: 0.5rem; }
-.request .suggestion { display: flex; flex-direction: column; gap: 0.25rem; align-items: flex-start; }
-.request .suggest { text-align: left; font-size: calc(0.875rem * var(--text)); min-height: 2.25rem; font-weight: 500; }
-.request fieldset { border: 0; padding: 0; margin: 0.25rem 0 0; }
-.request legend { padding: 0 0 0.25rem; font-size: calc(0.95rem * var(--text)); color: var(--page-ink); overflow-wrap: anywhere; }
-.request .opt { display: grid; grid-template-columns: auto 1fr; column-gap: 0.6rem; padding-block: 0.2rem; align-items: baseline; }
+.session[data-reading-back] .request-foot { padding-top: 0.3rem; }
+.session[data-reading-back] .request .actions .readback { margin-left: 0; color: var(--page-ink-wait); }
+
+.request fieldset { border: 0; padding: 0; margin: 1.4rem 0 0; }
+.request legend { padding: 0 0 0.5rem; overflow-wrap: anywhere; }
+.request .opt { display: grid; grid-template-columns: auto 1fr; column-gap: 0.7rem; padding-block: 0.25rem; align-items: baseline; }
 .request .opt .optdesc { grid-column: 2; }
-.request .otherline { display: flex; gap: 0.5rem; align-items: baseline; margin-top: 0.4rem; }
-.request input.other { flex: 1; min-width: 0; }
-.request .changes { display: flex; flex-direction: column; gap: 0.4rem; }
-.request .changes label { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); }
+.request .otherline { display: flex; gap: 0.7rem; align-items: baseline; margin-top: 0.4rem; }
+.request input.other { flex: 1; }
 
-/* A calm request: while the card is shown it says that it waits; the line above it and the hint under the box step aside. The hint
-   comes back, quiet, while the cursor is in the message box: there it says that nothing typed can answer. */
-.foot:has(> .request:not([hidden])) > .nowline { display: none; }
-.foot:has(> .request:not([hidden])) #request-hint { display: none; }
-/* when the card itself says the cursor stayed in the box, the hint would say it twice */
-.foot:has(> .request:not([hidden]) p.stayed) .promptform #request-hint { display: none; }
-/* the header keeps only its peach dot then, so "Waiting on you" is said once, by the card */
-.session:has(.foot > .request:not([hidden])) #here-word { display: none; }
-.foot:has(> .request:not([hidden])) .promptform:focus-within #request-hint { display: block; }
-
-@media (max-height: 680px) {
-  .request h2 { font-size: calc(1.05rem * var(--text)); }
-  .request-body { padding-top: 0.9rem; }
-  .request-foot { padding-bottom: 0.9rem; }
+/* no keyboard, no letters beside the answers */
+@media (hover: none) { .request .actions kbd { display: none; } }
+@media (max-width: 56rem) { .request-foot { column-gap: 1.2rem; } }
+@media (max-width: 44rem) {
+  .request-body { padding-top: 6.4rem; }
+  .request-foot { column-gap: 1rem; }
+  .request .ask-no { order: -1; flex-basis: 100%; }
+  .session[data-no-line] .foot:has(> .promptform:focus-within) .ask-no:has(:placeholder-shown) { display: none; }
+  .request .ask-why { min-height: 2.75rem; }
+}
+/* a short window: what is asked starts right under the head */
+@media (max-height: 700px) {
+  .request-body { padding-top: 5rem; -webkit-mask-image: linear-gradient(to bottom, transparent 3rem, black 4.6rem, black calc(100% - 1.2rem), transparent); mask-image: linear-gradient(to bottom, transparent 3rem, black 4.6rem, black calc(100% - 1.2rem), transparent); }
+}
+/* a very short one (a window at 200%): the request has every row that can be spared */
+@media (max-height: 520px) {
+  .request-body { padding: 3.4rem 0 0.8rem; -webkit-mask-image: linear-gradient(to bottom, transparent 2.5rem, black 3.1rem, black calc(100% - 0.7rem), transparent); mask-image: linear-gradient(to bottom, transparent 2.5rem, black 3.1rem, black calc(100% - 0.7rem), transparent); }
+  .request h2 { font-size: calc(1.375rem * var(--text)); }
+  .request .note, .request h2 + :is(.from, .hint) { margin-top: 0.3rem; }
+  .ask-diff, .ask-command, .request .plan, .request fieldset { margin-top: 0.6rem; }
+  .request-foot { padding: 1.6rem 0 0; }
+  .ask-top { height: 1.6rem; }
+  .request .actions button, .request .ask-why { min-height: 2.25rem; padding-block: 0.1rem; }
+  .session[data-no-line] .foot:not(:has(> .promptform:focus-within)) .ask-no { margin-top: 0; }
 }

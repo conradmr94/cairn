@@ -1,11 +1,9 @@
-// Mindfulness's new-session window: an empty session before it exists. It opens in one of two ways. "New session": the project
-// the session belongs to is picked from a list of your projects (or no project, or another folder). "New project": a folder is
-// browsed to (or typed), and its first session begins there. Either way the model, the mode and the effort are chosen and the
-// first message is written. Nothing is started until Start: then the session is made
-// with what was chosen, the first message (if any) is sent to it, and the page goes into it. The message box is the kit's own
-// (composer-ui.js), as in a session: `/` lists the commands, `@` the files of the folder chosen, and an image or any other file
-// can be attached, pasted or dropped. With no folder, Undivided makes an empty
-// scratch folder for it (the server's POST /api/scratch).
+// Mindfulness's new-session page: a session before it exists. One question, the line to answer it on, and one sentence of choices under that. It opens in
+// one of two ways. "New session": the project is a word in the question, picked from a list of yours (or an empty folder, or another folder). "New
+// project": a folder is browsed to (or typed), and its first session begins there. Nothing is started until Begin: then the session is made with what
+// was chosen, the first message (if any) is sent to it, and the page goes into it. The message box is the kit's own (composer-ui.js), as in a session:
+// `/` lists the commands, `@` the files of the folder chosen, and an image or any other file can be attached, pasted or dropped. With no folder,
+// Undivided makes an empty scratch folder for it (the server's POST /api/scratch).
 //
 // Commands of the folder: until a session exists the page only knows the built-in commands (capabilities). So when the window opens with
 // a folder, and whenever the folder chosen changes, it asks `actions.commandsIn(folder)` (GET /api/commands) for what a session started
@@ -21,39 +19,12 @@
 //
 // Everything is built with createElement and textContent.
 import { el, put } from "../kit/dom.js";
-import { modeLabel, modelName } from "../kit/format.js";
-
-/** The modes in the words Claude Code's own app uses; one this page does not know keeps the kit's words. */
-const MODE_WORDS = { default: "Ask permissions", acceptEdits: "Accept edits", plan: "Plan mode", auto: "Auto mode", dontAsk: "Don't ask" };
-const modeWords = (m) => MODE_WORDS[m] ?? modeLabel(m);
-const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+import { modeLabel, modelName, effortLabel } from "../kit/format.js";
 import { displayName, setTextIfChanged } from "../kit/composer.js";
 import { folderInside, folderSteps, isWholePath } from "../kit/portfolio.js";
 import { createComposer } from "../kit/composer-ui.js";
 
 const COMMANDS_DELAY_MS = 500; // how long a typed or browsed-to folder must be still before its commands are asked for
-
-const BACK = "M11.5 5 6.5 10l5 5";
-
-function icon(document, d) {
-  const NS = "http://www.w3.org/2000/svg";
-  if (typeof document.createElementNS !== "function") return null;
-  const svg = document.createElementNS(NS, "svg");
-  svg.setAttribute("viewBox", "0 0 20 20");
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("focusable", "false");
-  const p = document.createElementNS(NS, "path");
-  p.setAttribute("d", d);
-  svg.append(p);
-  return svg;
-}
-
-/** A round Back button with a label for screen readers. */
-export function backButton(document, label) {
-  const b = el("button", { type: "button", class: "round small" }, icon(document, BACK));
-  b.setAttribute("aria-label", label);
-  return b;
-}
 
 /**
  * @param {Document} document
@@ -67,25 +38,24 @@ export function backButton(document, label) {
  *   capabilitiesOf?: (name: string) => Promise<{ ok: boolean, capabilities?: object, error?: string }>, openConnections?: () => void }} actions
  */
 export function createFresh(document, actions) {
-  const back = backButton(document, "Back to projects (Esc)");
-  const title = el("h1", { id: "fresh-title", tabIndex: -1, text: "New session" });
+  const back = el("button", { type: "button", text: "Back", title: "Back to projects (Esc)" });
+  const title = el("h1", { id: "fresh-title", class: "say", tabIndex: -1 });
   const path = el("input", { id: "fresh-path", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false, placeholder: "/path/to/the/folder" });
   path.setAttribute("aria-label", "Folder");
-  const browse = el("button", { type: "button", class: "pill", text: "Browse" });
+  const browse = el("button", { type: "button", text: "Look through the folders" });
   browse.setAttribute("aria-expanded", "false");
   const project = el("select", { id: "fresh-project" });
   project.setAttribute("aria-label", "Project");
   const pathRow = el("div", { class: "row", hidden: true }, path, browse);
-  const whereHead = el("h2", { text: "Project" });
-  const whereSay = el("p", { class: "hint fresh-say", role: "status" });
+  const whereSay = el("p", { class: "hint", role: "status" });
 
   const crumbs = el("p", { class: "crumbs" });
   const list = el("ul", { class: "dirlist" });
   list.setAttribute("aria-label", "Folders here");
-  const use = el("button", { type: "button", class: "pill go", text: "Use this folder" });
+  const use = el("button", { type: "button", class: "press", text: "Use this folder" });
   const hiddenBox = el("input", { type: "checkbox", id: "fresh-hidden" });
   const browserSay = el("p", { class: "hint", role: "status" });
-  const browser = el("div", { class: "browser", hidden: true }, crumbs, list, browserSay, el("div", { class: "row" }, use, el("label", { class: "check" }, hiddenBox, el("span", { text: "Show hidden folders" }))));
+  const browser = el("div", { class: "browser", hidden: true }, crumbs, el("div", { class: "row" }, use, el("label", { class: "check" }, hiddenBox, el("span", { text: "Show hidden folders" }))), list, browserSay);
 
   const model = el("select", { id: "fresh-model" });
   const mode = el("select", { id: "fresh-mode" });
@@ -96,37 +66,43 @@ export function createFresh(document, actions) {
   const runs = el("select", { id: "fresh-runs" });
   runs.setAttribute("aria-label", "Runs on");
   runs.setAttribute("aria-describedby", "fresh-runs-say");
-  const runsMore = el("button", { id: "fresh-connections", type: "button", class: "pill quiet", text: "Connections", title: "Add, choose or remove what sessions run on" });
+  const MORE = "more connections"; // no connection's name: opens the page where they are added
   const runsSay = el("p", { id: "fresh-runs-say", class: "hint", role: "status" });
   // Said before Start is pressed: nobody is signed in, or the connection cannot be used (GET /api/ready). Start stays: only the person knows.
   const runsNeed = el("p", { id: "fresh-runs-need", class: "problem", role: "status" });
-  const runsPart = el("div", { class: "fresh-where", hidden: true }, el("h2", { text: "Runs on" }), el("div", { class: "row" }, runs, runsMore), runsSay, runsNeed);
+  const runsPart = el("span", { class: "whole", hidden: true }, "on ", runs, ".");
+  const runsJoin = el("span", { text: "." }); // what stands before it: a comma, or the end when it is not there
   const modelId = el("input", { id: "fresh-model-id", type: "text", autocomplete: "off", autocapitalize: "off", spellcheck: false, placeholder: "The model's id" });
   modelId.setAttribute("aria-label", "The model's id");
   modelId.setAttribute("aria-describedby", "fresh-model-say");
-  const modelPart = el("div", { class: "fresh-where", hidden: true }, el("div", { class: "row" }, modelId),
+  const modelPart = el("div", { class: "fresh-model", hidden: true }, el("div", { class: "row" }, modelId),
     el("p", { id: "fresh-model-say", class: "hint", text: "The id as the connection knows it. Claude Code does not support models other than Claude through a gateway: they may fail or behave oddly." }));
-  const opts = el("div", { class: "fresh-opts" }, el("label", {}, el("span", { text: "Model" }), model), el("label", {}, el("span", { text: "Mode" }), mode), el("label", {}, el("span", { text: "Effort" }), effort));
+  const opts = el("p", { class: "sentence" }, el("span", { class: "clause does" }, "It ", mode, el("span", { text: "," })), " ", el("span", { class: "clause" }, "uses ", model, " at ", el("span", { class: "whole" }, effort, runsJoin), " ", runsPart));
 
-  const text = el("textarea", { id: "fresh-text", rows: 3, dir: "auto", placeholder: "Say something (or leave empty and start)" });
+  const text = el("textarea", { id: "fresh-text", rows: 1, dir: "auto", placeholder: "Say what you want done, or begin with nothing" });
   text.setAttribute("aria-label", "First message");
   text.setAttribute("aria-controls", "fresh-picker-list");
   text.setAttribute("aria-autocomplete", "list");
-  const send = el("button", { type: "submit", class: "pill go", text: "Start" });
+  const send = el("button", { type: "submit", class: "press", text: "Begin" });
   const pickerWordsNode = el("p", { class: "hint", role: "status" });
   const pickerList = el("ul", { id: "fresh-picker-list", class: "picklist", role: "listbox" });
   const picker = el("div", { class: "picker", hidden: true }, pickerWordsNode, pickerList);
   const chips = el("ul", { class: "attachments", hidden: true });
   chips.setAttribute("aria-label", "Images attached to the first message");
-  const attach = el("button", { type: "button", class: "fresh-attach", title: "Attach an image" });
+  const attach = el("button", { type: "button", text: "Attach", title: "Attach an image, or drop a file on the page" });
   const attachInput = el("input", { type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true, hidden: true });
   const problem = el("p", { class: "problem", role: "alert", hidden: true });
-  const form = el("form", { class: "fresh-form" }, picker, chips, el("div", { class: "fresh-box" }, attach, attachInput, text, send), problem);
+  const form = el("form", { class: "fresh-form" }, picker, chips, problem, el("div", { class: "sill" }, text, attachInput, send));
+  const about = el("span", {});
+  const mark = el("span", {});
+  title.append(about, el("span", { class: "tail" }, project, mark));
+  // What there is to know of the choices stands over the line, by what is written: under it there is room for the sentence and no more. In a window too
+  // short for all of it, the question goes up out of sight before what was just said does.
+  const above = el("div", { class: "above" }, title, pathRow, whereSay, browser, modelPart, runsSay, runsNeed);
+  const near = () => void (browser.hidden && (above.scrollTop = above.scrollHeight));
   const node = el("section", { id: "fresh", class: "pane fresh", hidden: true },
-    el("header", { class: "pane-head" }, back, title),
-    el("div", { class: "pane-col" },
-      el("div", { class: "fresh-where" }, whereHead, project, pathRow, whereSay, browser),
-      runsPart, opts, modelPart, form));
+    above, form,
+    el("div", { class: "under" }, el("div", { class: "under-say" }, opts), el("div", { class: "under-do" }, attach, back)));
   node.setAttribute("aria-labelledby", "fresh-title");
 
   let folderCommands = null; // the commands of `commandsFor`, once they have come
@@ -158,7 +134,10 @@ export function createFresh(document, actions) {
     // `sessionCommands` is the list a folder's own commands come in (null until they do: the built-in list, capabilities', shows then).
     meta: () => ({ capabilities: caps(), sessionCommands: folderCommands, handle: null }),
   });
-  const say = (words) => composer.showProblem(words);
+  const say = (words) => {
+    if (words && words === runsSay.textContent) runsSay.textContent = ""; // the same trouble is said once
+    composer.showProblem(words);
+  };
 
   /**
    * The folder chosen may have changed: ask for its commands (after `delay` ms, if it is still the one chosen by then). Nothing is
@@ -189,21 +168,31 @@ export function createFresh(document, actions) {
   let busy = false;
   let seq = 0;
 
+  /** A name as it fits in the question, which is large: what is too long gives way in its middle, as its end often tells two apart. */
+  function fitting(name) {
+    const size = parseFloat(globalThis.getComputedStyle?.(title)?.fontSize ?? "");
+    const room = size && title.clientWidth ? Math.max(12, Math.floor(title.clientWidth / (size * 0.52)) - 1) : Infinity;
+    return name.length <= room ? name : `${name.slice(0, Math.ceil(room / 2) - 1)}\u2026${name.slice(-Math.floor(room / 2))}`;
+  }
+
   /** The list of projects, newest first as the overview has them, then no project, then any other folder. */
   function fillProjects(cwd) {
+    const option = (at, name) => el("option", { value: at, title: at, text: fitting(displayName(name)) });
     const all = (actions.projects?.() ?? []).filter((x) => x?.cwd);
     const names = new Map();
     for (const x of all) names.set(x.name, (names.get(x.name) ?? 0) + 1);
     project.textContent = "";
-    if (cwd && !all.some((x) => x.cwd === cwd)) project.append(el("option", { value: cwd, text: displayName(cwd) }));
-    for (const x of all) project.append(el("option", { value: x.cwd, text: displayName(names.get(x.name) > 1 ? `${x.name} (${x.cwd})` : x.name) }));
-    project.append(el("option", { value: NONE, text: "No project" }), el("option", { value: OTHER, text: "Another folder…" }));
+    if (cwd && !all.some((x) => x.cwd === cwd)) project.append(option(cwd, cwd));
+    for (const x of all) project.append(option(x.cwd, names.get(x.name) > 1 ? x.cwd : x.name)); // two of one name: by the whole path
+    project.append(el("option", { value: NONE, text: "an empty folder" }), el("option", { value: OTHER, text: "another folder" }));
     project.value = cwd ?? all[0]?.cwd ?? NONE;
   }
 
   /** What shows for the way the folder is chosen now. */
   function where() {
     project.hidden = kind === "project";
+    about.textContent = kind === "project" ? "Which folder is the work in?" : "What do you want to do in ";
+    mark.textContent = kind === "project" ? "" : "?";
     pathRow.hidden = !typed();
     if (!typed()) showBrowser(false);
     whereSay.textContent = noFolder() ? "An empty scratch folder is made for it." : "";
@@ -212,7 +201,7 @@ export function createFresh(document, actions) {
   function showBrowser(on) {
     browser.hidden = !on;
     browse.setAttribute("aria-expanded", on ? "true" : "false");
-    browse.textContent = on ? "Close the browser" : "Browse";
+    browse.textContent = on ? "Hide the folders" : "Look through the folders";
   }
 
   /** Shows a folder in the browser. `walked`: the person went there (a click), so it may be the folder chosen; opening the browser is not. */
@@ -261,16 +250,16 @@ export function createFresh(document, actions) {
     const r = await actions.connections();
     if (mine !== connSeq) return;
     conns = r.ok ? r.connections : null;
-    runsPart.hidden = false;
+    runsPart.hidden = !conns;
+    runsJoin.textContent = conns ? "," : ".";
     if (!conns) {
       // The session then takes the one in use, whichever it is, and says so.
       connection = null;
-      runs.hidden = true;
       return void (runsSay.textContent = r.error);
     }
-    runs.hidden = false;
     runs.textContent = "";
     for (const c of conns) runs.append(el("option", { value: c.name, text: displayName(c.name) }));
+    runs.append(el("option", { value: MORE, text: "another connection" }));
     chooseConnection(conns.find((c) => c.name === before)?.name ?? r.inUse, r.problem);
   }
 
@@ -283,6 +272,7 @@ export function createFresh(document, actions) {
     const r = await actions.ready(which);
     if (mine !== readySeq) return;
     setTextIfChanged(runsNeed, r.ok && (r.state === "signed_out" || r.state === "refused") ? displayName(r.words ?? "") : "");
+    near();
   }
 
   async function chooseConnection(name, problem = null) {
@@ -290,7 +280,9 @@ export function createFresh(document, actions) {
     const c = conns.find((x) => x.name === name);
     connection = c?.name ?? null;
     runs.value = connection ?? "";
-    runsSay.textContent = displayName(problem ?? c?.problem ?? c?.words ?? "");
+    runs.title = displayName(c?.words ?? "");
+    runsSay.textContent = displayName(problem ?? c?.problem ?? (c && !c.builtIn ? c.words : null) ?? ""); // what it is and what it bills, unless it is the login
+    near();
     connCaps = null;
     wantReady();
     if (!connection || c.problem || typeof actions.capabilitiesOf !== "function") return fillOptions();
@@ -312,13 +304,13 @@ export function createFresh(document, actions) {
     // Claude Code's own list usually has a "default" entry; our blank one is only for when it does not.
     const ownModel = models.some((m) => m.id === "default");
     const ownMode = modes.includes("default");
-    if (!ownModel) model.append(el("option", { value: "", text: "Default model" }));
+    if (!ownModel) model.append(el("option", { value: "", text: "the usual model" }));
     for (const m of models) model.append(el("option", { value: m.id, text: modelName(m.id, models) ?? m.id }));
-    model.append(el("option", { value: OTHER_MODEL, text: "Another model, by its id…" }));
+    model.append(el("option", { value: OTHER_MODEL, text: "another model" }));
     model.value = keepModel === OTHER_MODEL || models.some((m) => m.id === keepModel) ? keepModel : ownModel ? "default" : "";
     mode.textContent = "";
-    if (!ownMode) mode.append(el("option", { value: "", text: "Default mode" }));
-    for (const m of modes) mode.append(el("option", { value: m, text: modeWords(m) }));
+    if (!ownMode) mode.append(el("option", { value: "", text: "asks as usual" }));
+    for (const m of modes) mode.append(el("option", { value: m, text: modeLabel(m) }));
     mode.value = modes.includes(keepMode) ? keepMode : ownMode ? "default" : "";
     fillEffort();
   }
@@ -328,8 +320,8 @@ export function createFresh(document, actions) {
     const efforts = (caps()?.models ?? []).find((m) => m.id === model.value)?.efforts ?? [];
     const keep = effort.value;
     effort.textContent = "";
-    effort.append(el("option", { value: "", text: "Default effort" }));
-    for (const e of efforts) effort.append(el("option", { value: e, text: e === "xhigh" ? "Extra high" : capital(e) }));
+    effort.append(el("option", { value: "", text: "its usual effort" }));
+    for (const e of efforts) effort.append(el("option", { value: e, text: effortLabel(e) }));
     effort.value = efforts.includes(keep) ? keep : "";
     effort.disabled = !efforts.length;
   }
@@ -356,7 +348,8 @@ export function createFresh(document, actions) {
   path.addEventListener("input", () => wantCommands(COMMANDS_DELAY_MS));
   model.addEventListener("change", () => {
     fillEffort();
-    if (!modelPart.hidden) modelId.focus();
+    near();
+    if (!modelPart.hidden) modelId.focus({ preventScroll: true });
   });
   // Enter in the box for the model's id goes on to the message; it never starts the session.
   modelId.addEventListener("keydown", (e) => {
@@ -364,8 +357,11 @@ export function createFresh(document, actions) {
     e.preventDefault();
     text.focus();
   });
-  runs.addEventListener("change", () => chooseConnection(runs.value));
-  runsMore.addEventListener("click", () => actions.openConnections?.());
+  runs.addEventListener("change", () => {
+    if (runs.value !== MORE) return chooseConnection(runs.value);
+    runs.value = connection ?? "";
+    actions.openConnections?.();
+  });
   back.addEventListener("click", () => actions.close());
   // Enter in the folder box looks the folder up when the browser is open; it never starts the session.
   path.addEventListener("keydown", (e) => {
@@ -386,6 +382,13 @@ export function createFresh(document, actions) {
     e.preventDefault();
     if (!e.repeat) submit();
   });
+  // The box grows with what is typed, up from the line.
+  const grow = () => {
+    if (typeof text.style?.setProperty !== "function" || typeof text.scrollHeight !== "number") return;
+    node.style.setProperty("--box-h", "0px");
+    node.style.setProperty("--box-h", `${text.scrollHeight}px`);
+  };
+  text.addEventListener("input", grow);
   form.addEventListener("submit", (e) => {
     e.preventDefault();
     submit();
@@ -396,7 +399,7 @@ export function createFresh(document, actions) {
     say("");
     let cwd = folderNow();
     if (!noFolder() && !cwd) {
-      say("Choose a folder.");
+      say("Choose a folder first.");
       return void path.focus();
     }
     const otherModel = model.value === OTHER_MODEL;
@@ -406,6 +409,7 @@ export function createFresh(document, actions) {
     }
     busy = true;
     send.disabled = true;
+    send.textContent = "Beginning"; // Claude Code can take some seconds to start
     try {
       let taken;
       try {
@@ -425,6 +429,7 @@ export function createFresh(document, actions) {
     } finally {
       busy = false;
       send.disabled = false;
+      send.textContent = "Begin";
     }
   }
 
@@ -436,9 +441,8 @@ export function createFresh(document, actions) {
      */
     open(cwd = null, as = "session") {
       kind = as === "project" ? "project" : "session";
+      node.hidden = false; // first, so that what is put in it can be measured
       say("");
-      title.textContent = kind === "project" ? "New project" : "New session";
-      whereHead.textContent = kind === "project" ? "Folder" : "Project";
       path.value = "";
       if (kind === "session") fillProjects(cwd);
       showBrowser(false);
@@ -448,7 +452,7 @@ export function createFresh(document, actions) {
       wantConnections();
       commandsFor = null; // a window that was open before asks again: its list may have changed, and the built-in one shows meanwhile
       wantCommands();
-      node.hidden = false;
+      grow();
       if (kind === "project") {
         showBrowser(true);
         go(undefined);
@@ -462,7 +466,7 @@ export function createFresh(document, actions) {
     resume() {
       node.hidden = false;
       wantConnections(true);
-      runsMore.focus();
+      runs.focus();
     },
     close() {
       seq++;

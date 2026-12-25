@@ -14,7 +14,7 @@
 //
 // `unavailable` (with a `reason`) says in words why there is no list: "no_git" (git cannot be run), "not_a_work_tree", "folder_gone",
 // "too_slow" (the time bound), "git_refused" (git will not read the folder, e.g. another owner), "git_too_old" (the folder is a partial
-// clone and git does not know `--no-lazy-fetch`, so it is older than 2.45: see "Older git" below), "repo_filters" (the folder's own git
+// clone and git does not know `--no-lazy-fetch`, so it is older than 2.45: see "Older git" in git.js), "repo_filters" (the folder's own git
 // config names a `clean` or `process` filter program, so nothing else is run), "git_failed". It is an answer, not an error.
 //
 // A file's diff: `path` must be one the list names, plain (not absolute, no `..` segment, no NUL, at most 4096 characters), and must
@@ -31,17 +31,9 @@
 //   untracked      a new file's lines are counted from its first 64 KiB only (`partial: true` on the entry when it was longer), and at
 //                  most 8 MiB are read for one list in all (beyond it, `added: 0, partial: true`)
 //
-// How git is run. Only through execFile (no shell), with fixed arguments and only these subcommands: `rev-parse`, `diff`, `ls-files`,
-// and `config` (reads only, below). Never `status`, `fetch`, `add` or anything that writes.
-// Every call has: --no-optional-locks, --no-pager, --no-lazy-fetch (but see "Older git"), --literal-pathspecs, -c core.fsmonitor=false,
-// -c core.hooksPath=/dev/null, -c core.quotepath=false, -c color.ui=false; every `diff` also --no-ext-diff, --no-textconv, --no-color,
-// --ignore-submodules=dirty and --submodule=short. The environment is the process's less every GIT_* variable (none can point git at
-// another repository, config or pager), plus GIT_OPTIONAL_LOCKS=0, GIT_NO_LAZY_FETCH=1, GIT_ALLOW_PROTOCOL=<a random word>,
-// GIT_TERMINAL_PROMPT=0 and LC_ALL=C. A file name goes after `--` and is never read as a pattern.
-// What that keeps a repository from running:
-// - an external diff (`diff.external`, `GIT_EXTERNAL_DIFF`), a text converter (`diff.<x>.textconv`), the fsmonitor program, hooks, the pager;
-// - a lazy fetch from a promisor remote (it would run `core.sshCommand` and the like for an object the repository lacks): --no-lazy-fetch,
-//   and for a git without that option what "Older git" says;
+// How git is run: only through git.js, which says what every call has and what that keeps a repository from running. For a `diff` more is
+// needed, and that is here. Every one has --no-ext-diff, --no-textconv, --no-color, --ignore-submodules=dirty and --submodule=short, against:
+// - an external diff (`diff.external`, `GIT_EXTERNAL_DIFF`) and a text converter (`diff.<x>.textconv`);
 // - git inside a submodule (where the submodule's own config, filters and remotes would apply): --ignore-submodules=dirty, and
 //   --submodule=short, without which a repository's `diff.submodule` has git read the submodule's commits (and fetch them) or run a
 //   second `git diff` in it that obeys its `diff.external`. A submodule whose commit moved is still listed; one that is only dirty is not.
@@ -53,29 +45,10 @@
 // What it does not claim to stop: a driver the user's own global config defines and a repository's `.gitattributes` names; and a filter
 // written into the folder's config in the moment between that read and the diff.
 //
-// Older git. `--no-lazy-fetch` came with git 2.45. Every answer begins by using it; a git that says it does not know the option has done
-// nothing yet, and is then asked one thing without it, before anything else: `git config --includes --name-only --get-regexp` for any
-// setting named `extensions.partialClone`, `remote.<name>.promisor` or `remote.<name>.partialclonefilter`. Reading config needs no object,
-// so it fetches nothing. git fetches lazily only for a repository with one of those (the same three it looks for itself), and with no
-// scope named the read is of all the config git itself would use there: the repository's, a working tree's own, included files (on any
-// condition), and the user's. So:
-// - one is set, to anything: the answer is "git_too_old" and nothing more is run;
-// - none is: git cannot fetch, and the calls are made without the option. Promisor packs, or objects borrowed (`objects/info/alternates`)
-//   from a partial clone, do not make git fetch without such a setting: an object that is missing is an error ("git_failed").
-// Nothing is remembered from one answer to the next, so a folder that becomes a partial clone, or a git that is updated, is noticed.
-// Should the config change between that read and a later call, git would start a fetch, and GIT_ALLOW_PROTOCOL stops that before it
-// connects or runs anything (git may by then have written the remote's `partialclonefilter` to the config): it lists the only transports
-// allowed, whatever the config says, and the one word in it is made up anew each time Undivided starts. (Not an empty value: git reads that as a transport with an empty name, which the url `::x` and an alias
-// `remote-` turn into a program. Not `-c protocol.allow=never`: a repository's `protocol.<name>.allow` wins over it.)
-// GIT_NO_LAZY_FETCH stops the fetch too, in the security updates of older versions (2.39.4, 2.43.4 and others), but not in all.
-// These calls also have `-c core.fsmonitor=`: before git 2.36 `false` is there the name of a program, looked up and run.
-// The oldest git this is tested with is 2.20, the first with `config --worktree`.
-//
 // Nothing here logs: no file name, no content, no git output leaves in an error message.
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
-import { execFile as nodeExecFile } from "node:child_process";
+import { createGit, tokens } from "./git.js";
 import { PRIVATE_WORDS } from "./private-files.js";
 
 export const BASIS =
@@ -85,18 +58,13 @@ export const BASIS =
 const MAX_FILES = 300;
 const MAX_DIFF_BYTES = 256 * 1024;
 const TIME_MS = 5000;
-const MAX_LIST_BYTES = 4 * 1024 * 1024;
 const COUNT_BYTES = 64 * 1024; // how much of an untracked file is read to count its lines
 const COUNT_BUDGET = 8 * 1024 * 1024; // how much of all of them, for one list
 const BINARY_PROBE = 8000; // git's own rule: a NUL in the first 8000 bytes
 const MAX_PATH = 4096;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
-const SAFE = ["--no-optional-locks", "--no-pager", "--no-lazy-fetch", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-c", "core.quotepath=false", "-c", "color.ui=false"];
-const SAFE_OLDER = [...SAFE.filter((a) => a !== "--no-lazy-fetch"), "-c", "core.fsmonitor="]; // for a git without that option, and only as the header says
 const DIFF_FLAGS = ["--no-ext-diff", "--no-textconv", "--no-color", "--ignore-submodules=dirty", "--submodule=short"];
-const CAN_FETCH = "\\.(promisor|partialclonefilter|partialclone)$"; // the names of the settings that make a repository fetch what it lacks
-const NO_TRANSPORT = randomUUID(); // a word no repository can name a transport after
 const OWN_FILTER = /^filter\.[^]*\.(clean|process)$/i; // whatever the name between: git takes an empty one, and any character but a line end
 
 /** A path asked for is not one this can show. `status` is the HTTP status that fits (400: not a plain path in the folder; 404: not changed). */
@@ -119,13 +87,6 @@ const WORDS = {
   git_failed: "Git could not say what changed in this folder.",
 };
 
-/** The environment git is run in: the process's, less every GIT_* variable, with the ones that keep it quiet. */
-function gitEnv() {
-  const env = {};
-  for (const [k, v] of Object.entries(process.env)) if (!k.toUpperCase().startsWith("GIT_") && v !== undefined) env[k] = v;
-  return { ...env, GIT_OPTIONAL_LOCKS: "0", GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: NO_TRANSPORT, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
-}
-
 /** A path relative to the folder that leads out of it: a `..` SEGMENT (a name that merely starts with dots does not), or an absolute one. */
 const leadsOut = (rel) => rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 
@@ -140,57 +101,9 @@ function cutBytes(text, max) {
   return { text: buf.toString("utf8").replace(/�+$/, ""), cut: true };
 }
 
-export function createChanges({ git = "git", execFile = nodeExecFile, maxFiles = MAX_FILES, maxDiffBytes = MAX_DIFF_BYTES, timeMs = TIME_MS, isPrivate = () => false } = {}) {
-  /**
-   * One git call: { ok, stdout, overflow } or { fail: reason }. `maxBuffer` bounds the output; more than that is `overflow` with what
-   * was read. A time out, a missing git, or a git that refuses is a `fail` with the reason that says so.
-   *
-   * `look` is the one answer this call is for: { deadline, older }. `older` is set once git has said it does not know --no-lazy-fetch AND
-   * the folder's config has nothing that makes git fetch (see the header); only then is git run without the option.
-   */
-  async function run(dir, args, look, maxBuffer = MAX_LIST_BYTES, opts = {}) {
-    if (!look.older) {
-      const out = await call(dir, [...SAFE, ...args], look.deadline, maxBuffer, opts);
-      if (out.fail !== "no_such_option") return out;
-      const can = await call(dir, [...SAFE_OLDER, "config", "--includes", "--name-only", "--get-regexp", CAN_FETCH], look.deadline, 64 * 1024, { emptyIsExit1: true });
-      if (can.fail) return can;
-      if (can.overflow || can.stdout !== "") return { fail: "git_too_old" };
-      look.older = true;
-    }
-    return call(dir, [...SAFE_OLDER, ...args], look.deadline, maxBuffer, opts);
-  }
-
-  function call(dir, args, deadline, maxBuffer, { emptyIsExit1 = false } = {}) {
-    return new Promise((resolve) => {
-      const left = deadline - Date.now();
-      if (left <= 0) return resolve({ fail: "too_slow" });
-      try {
-        execFile(git, args, { cwd: dir, timeout: Math.max(1, left), maxBuffer, windowsHide: true, encoding: "utf8", env: gitEnv() }, (err, stdout, stderr) => {
-          if (!err) return resolve({ ok: true, stdout: String(stdout ?? "") });
-          if (err.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return resolve({ ok: true, overflow: true, stdout: String(err.stdout ?? stdout ?? "") });
-          if (err.killed || err.signal === "SIGTERM") return resolve({ fail: "too_slow" });
-          if (err.code === "ENOENT" || err.code === "EACCES") return resolve({ fail: "no_git" });
-          if (emptyIsExit1 && err.code === 1) return resolve({ ok: true, stdout: String(stdout ?? "") }); // `git config` with nothing that matches
-          const said = String(stderr ?? "");
-          if (/unknown option: --no-lazy-fetch/i.test(said)) return resolve({ fail: "no_such_option" });
-          if (/not a git repository/i.test(said)) return resolve({ fail: "not_a_work_tree", code: err.code });
-          if (/dubious ownership|safe\.directory/i.test(said)) return resolve({ fail: "git_refused" });
-          resolve({ fail: "git_failed", code: err.code });
-        });
-      } catch {
-        resolve({ fail: "no_git" });
-      }
-    });
-  }
-
+export function createChanges({ git, execFile, maxFiles = MAX_FILES, maxDiffBytes = MAX_DIFF_BYTES, timeMs = TIME_MS, isPrivate = () => false } = {}) {
+  const { look: ask, run } = createGit({ git, execFile });
   const unavailable = (reason) => ({ basis: BASIS, files: [], truncated: false, unavailable: WORDS[reason] ?? WORDS.git_failed, reason });
-
-  /** Whole NUL-terminated tokens of git's output (the last, if the output was cut, is dropped). */
-  const tokens = (out) => {
-    const parts = out.stdout.split("\0");
-    parts.pop(); // after the last NUL: empty when whole, a cut token when not
-    return parts;
-  };
 
   /** The folder and the base to compare with, or { fail }. */
   async function prepare(dir, look) {
@@ -330,7 +243,7 @@ export function createChanges({ git = "git", execFile = nodeExecFile, maxFiles =
 
   return {
     async list(dir) {
-      const look = { deadline: Date.now() + timeMs, older: false };
+      const look = ask(timeMs);
       const built = await build(dir, look);
       if (built.fail) return unavailable(built.fail);
       return { basis: BASIS, files: built.files, truncated: built.truncated };
@@ -342,7 +255,7 @@ export function createChanges({ git = "git", execFile = nodeExecFile, maxFiles =
       if (relPath.startsWith("/") || relPath.startsWith("\\") || path.isAbsolute(relPath) || /^[A-Za-z]:/.test(relPath)) throw new ChangePathRefused("path must be relative to the session's folder");
       if (relPath.split(/[\\/]/).includes("..")) throw new ChangePathRefused("path must not leave the session's folder (no .. segment)");
 
-      const look = { deadline: Date.now() + timeMs, older: false };
+      const look = ask(timeMs);
       const built = await build(dir, look);
       if (built.fail) return { unavailable: WORDS[built.fail] ?? WORDS.git_failed, reason: built.fail };
       const { root, base } = built;

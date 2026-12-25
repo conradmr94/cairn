@@ -131,6 +131,10 @@
  * @property {string | null} now          What the agent is doing at this moment, in plain words.
  * @property {number | null} contextUsed  Always null (the number is `context.used`).
  * @property {boolean | null} turnOk      How the latest turn ended (null while it runs or before any).
+ * @property {string | null} turnStartedAt   ISO time: when the latest turn began, which is when its first message was sent. A message read while it
+ *           runs does not begin another. null before any, and when the transcript does not say.
+ * @property {string | null} turnEndedAt     ISO time: when it ended; null while it runs.
+ * @property {"ok" | "stopped" | "failed" | null} turnEnd   How it ended, in one word: "stopped" is by the user. null while it runs.
  * @property {Task[]} tasks               The agent's task list; empty when it keeps none.
  * @property {BackgroundTask[]} background   Background tasks the session reported, running or ended, in the order they started.
  * @property {{ used: number, max: number | null, percent?: number } | null} context
@@ -179,6 +183,9 @@ export function initialState(info = {}) {
     now: null,
     contextUsed: null,
     turnOk: null,
+    turnStartedAt: null,
+    turnEndedAt: null,
+    turnEnd: null,
     tasks: [],
     background: [],
     context: null,
@@ -295,7 +302,7 @@ function apply(state, e) {
         queueIds,
         title: state.title ?? (source ? null : shorten(text || (images ? "(image)" : ""))),
         phase: state.requests.length ? "waiting" : "working",
-        turnOk: null,
+        ...turnBegins(state, ts),
       };
     }
 
@@ -371,7 +378,7 @@ function apply(state, e) {
       const images = imagesOf(e.images);
       const closed = closeLive(state);
       const item = { id: nextId(closed, "p"), type: "prompt", agentId: null, text, ...(images ? { images } : {}), sending: true, sendId: str(e.sendId), ts };
-      return { ...closed, items: append(closed.items, item), title: state.title ?? shorten(text || (images ? "(image)" : "")), phase: state.requests.length ? "waiting" : "working", turnOk: null };
+      return { ...closed, items: append(closed.items, item), title: state.title ?? shorten(text || (images ? "(image)" : "")), phase: state.requests.length ? "waiting" : "working", ...turnBegins(state, ts) };
     }
 
     case "queued":
@@ -543,7 +550,7 @@ function apply(state, e) {
       // A turn the user stopped is marked in the log, where a later message cannot hide it.
       const items = e.stopped === true ? append(closed.items, { id: nextId(closed, "x"), type: "stopped", agentId: null, label: "You stopped this turn", ts }) : closed.items;
       const usage = usageOf(e.usage) ?? closed.usage;
-      return { ...closed, items, usage, phase: "finished", turnOk: e.ok !== false };
+      return { ...closed, items, usage, phase: "finished", turnOk: e.ok !== false, turnEndedAt: ts, turnEnd: e.stopped === true ? "stopped" : e.ok === false ? "failed" : "ok" };
     }
 
     case "tasks": {
@@ -602,7 +609,7 @@ function apply(state, e) {
     case "turn_error": {
       const closed = closeLive(state);
       const notice = { id: nextId(closed, "e"), type: "error", agentId, label: "The turn stopped with an error", message: str(e.message), ts };
-      return { ...closed, items: append(closed.items, notice), phase: "failed", turnOk: false };
+      return { ...closed, items: append(closed.items, notice), phase: "failed", turnOk: false, turnEndedAt: ts, turnEnd: "failed" };
     }
 
     case "unknown": {
@@ -621,6 +628,9 @@ function apply(state, e) {
 // ---- derived pieces ---------------------------------------------------------------------------
 
 const isActive = (phase) => phase === "working" || phase === "waiting" || phase === "failed";
+
+/** What a message of the main conversation says about the turn: it begins one, or is read in the one that runs. */
+const turnBegins = (state, ts) => ({ turnOk: null, turnStartedAt: isActive(state.phase) && state.turnOk === null ? state.turnStartedAt ?? ts : ts, turnEndedAt: null, turnEnd: null });
 
 /** The phase while a turn runs: a pending request first, then a step that failed and has not been followed by one that worked. */
 function activePhase(state) {

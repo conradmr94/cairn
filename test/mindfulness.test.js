@@ -1,216 +1,32 @@
 // Mindfulness, the page (web/mindfulness/).
 //
-//   T10  the orb: only for a request waiting elsewhere
-//   T11  text is readable: every text colour the stylesheet names, light and dark, at least 7 to 1 against its surface
+//   T10  another session that needs an answer: a few words in the head, and only for that
+//   T11  text is readable: every text colour the stylesheet names, dark and daylight, at least 7 to 1 on its surface and over the light at its brightest
 //   T12  a passage changes nothing: going into or out of a project starts, stops, answers, resumes and closes nothing
-//   T13  still when asked to be: the stylesheet turns every transition and the pulse off under reduce-motion, and every action
+//   T13  still when asked to be: the stylesheet turns every transition and animation off under reduce-motion, and every action
 //        works without them
 //
-// The page is built as the browser builds it, on the page stand-in (test/fake-dom.js), over the real store, fed by a stand-in
-// server (fetch and EventSource) and a clock that moves only when told, as test/themes.test.js does for T8. The stand-in has no
-// layout and no style: where a test is about what is drawn (the orb's pace, the stillness), it reads the stylesheet, and the
-// walk-through in a browser measures the rest.
+// The page is built as the browser builds it (test/mindful-page.js). That stand-in has no layout, no style and no canvas: where a test is about what is drawn it reads the stylesheet or paints the scene's rows itself, and the
+// walk-through in a browser measures the rest. The moments (arriving, waiting, leaving, beginning again, the day) are in moments.test.js.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
-import { loadPage, FakeElement } from "./fake-dom.js";
 import { initialState } from "../src/session/state.js";
-import { createAdapter } from "../src/adapter/fake.js";
+import { mindful, settle, T0, live, pastRow, request, item, stateOf, PAST_GAMMA } from "./mindful-page.js";
 import { createConnections } from "../src/connections.js";
 import { tempRoot } from "./helpers.js";
+import { LETTER_AFTER_MS } from "../web/kit/request.js";
 import { cssFiles, themeCss } from "./theme-css.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const THEME = path.join(ROOT, "web", "mindfulness");
 
-// The four DOM calls the page stand-in does not have, as test/themes.test.js adds them.
-for (const [name, desc] of Object.entries({
-  firstElementChild: { get() { return this.children[0] ?? null; } },
-  lastElementChild: { get() { return this.children.at(-1) ?? null; } },
-  getClientRects: { value() { return this.checkVisibility() && this.isConnected ? [this.getBoundingClientRect()] : []; } },
-  replaceWith: { value(node) { const parent = this.parentNode; if (parent && node !== this) { parent.insertBefore(node, this); parent._drop(this); } } },
-})) if (!(name in FakeElement.prototype)) Object.defineProperty(FakeElement.prototype, name, { configurable: true, ...desc });
-
-const T0 = Date.UTC(2026, 10, 30, 12, 0, 0);
-const TOKEN = "mindfulness-test-token";
-const HOUR = 3600_000;
-const settle = async (n = 6) => {
-  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
-};
-let built = 0;
-
-const live = (id, cwd, extra = {}) => ({ id, sessionId: null, title: `live in ${cwd.split("/").pop()}`, cwd, phase: "working", mode: "default", model: "haiku", effort: null, waiting: 0, ended: false, waitingFor: null, ...extra });
-const PAST_GAMMA = "eeeeeeee-0000-4000-8000-000000000003";
-const pastRow = (sessionId, cwd, title, hoursAgo) => ({ sessionId, cwd, title, updatedAt: new Date(T0 - hoursAgo * HOUR).toISOString(), startedIn: null, liveId: null, heldElsewhere: false });
-const request = (extra = {}) => ({ requestId: "q1", type: "tool", tool: "Write", input: { file_path: "notes.txt", content: "hello" }, title: null, description: null, suggestions: [], questions: null, plan: null, agentId: null, ts: null, ...extra });
-const item = (id, type, text) => ({ id, type, agentId: null, text, promptId: type === "prompt" ? `p-${id}` : undefined, ts: null });
-
-/**
- * The page and the stand-in server around it. `sessions` and `past` are what the server's lists say, and can be changed;
- * `states` is the state each session's stream sends (by live id or past id). Everything POSTed is recorded.
- * `connections` is a real store of connections (src/connections.js); the stand-in answers its routes from it as the server does.
- */
-async function mindful(t, { search = "", sessions = [], past = [], states = {}, reduceMotion = false, storage = null, connections = null, canChange = true, fakeAgent = false } = {}) {
-  t.mock.timers.reset();
-  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: T0 });
-  const html = fs.readFileSync(path.join(THEME, "index.html"), "utf8");
-  const page = loadPage(html);
-  const doc = page.document;
-  const meta = doc.createElement("meta");
-  meta.setAttribute("name", "undivided-token");
-  meta.setAttribute("content", TOKEN);
-  doc.head.append(meta);
-  if (fakeAgent) {
-    const mark = doc.createElement("meta");
-    mark.setAttribute("name", "undivided-fake");
-    doc.head.append(mark);
-  }
-  page.install();
-  page.setNarrow(false);
-  if (reduceMotion) {
-    const plainMedia = globalThis.matchMedia;
-    Object.defineProperty(globalThis, "matchMedia", {
-      configurable: true, writable: true,
-      value: (q) => (/prefers-reduced-motion:\s*reduce/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : plainMedia(q)),
-    });
-  }
-
-  const fake = createAdapter({ connections });
-  const caps = await fake.capabilities();
-  const posts = [];
-  const commandAsks = []; // the folders GET /api/commands was asked about
-  const answers = { commands: (cwd) => fake.commandsIn(cwd) }; // what the stand-in says of a folder's commands (a test may slow or change it)
-  const sources = [];
-  const lists = { sessions, past };
-  const json = (status, body) => ({ ok: status < 400, status, json: async () => structuredClone(body) });
-  const stateFor = (id) => states[id] ?? { ...initialState({ id, cwd: "/work/alpha", mode: "default", model: "haiku" }), phase: "working" };
-  const fetchFn = async (url, init = {}) => {
-    const u = String(url);
-    if (init.method === "POST") {
-      const body = init.body === undefined ? null : JSON.parse(init.body);
-      posts.push({ url: u, body });
-      const act = connections && /^\/api\/connections(?:\/(use|remove))?$/.exec(u);
-      if (act) {
-        try {
-          return json(200, { ...(await (act[1] ? connections[act[1]](body.name) : connections.add(body))), canChange });
-        } catch (e) {
-          return json(400, { error: e.message, reason: e.code });
-        }
-      }
-      return json(200, answers.post?.(u, body) ?? {});
-    }
-    if (connections && u === "/api/connections") return json(200, { ...connections.list(), canChange });
-    const capsOf = /^\/api\/capabilities\?connection=(.*)$/.exec(u);
-    if (capsOf) return json(200, await fake.capabilities({ connection: decodeURIComponent(capsOf[1]) }));
-    if (u.startsWith("/api/ready") && answers.ready) return json(200, answers.ready(u));
-    if (u === "/api/sessions") return json(200, lists.sessions);
-    const pastOne = /^\/api\/past\/([^/?]+)/.exec(u);
-    if (pastOne) return json(200, stateFor(decodeURIComponent(pastOne[1])));
-    if (u.startsWith("/api/past")) return json(200, lists.past);
-    if (u === "/api/capabilities") return json(200, caps);
-    const folder = /^\/api\/commands\?cwd=(.*)$/.exec(u);
-    if (folder) {
-      const cwd = decodeURIComponent(folder[1]);
-      commandAsks.push(cwd);
-      return json(200, { commands: await answers.commands(cwd) });
-    }
-    if (/^\/api\/sessions\/[^/]+\/commands$/.test(u)) return json(200, { commands: caps.commands });
-    return json(404, { error: "not here" });
-  };
-  class Source {
-    constructor(url) {
-      this.url = url;
-      this.on = {};
-      this.closed = false;
-      this.id = decodeURIComponent(/\/api\/sessions\/([^/]+)\//.exec(url)?.[1] ?? "");
-      sources.push(this);
-      setImmediate(() => this.emit("state", stateFor(this.id)));
-    }
-    addEventListener(type, fn) { (this.on[type] ??= []).push(fn); }
-    close() { this.closed = true; }
-    emit(type, data) {
-      for (const fn of this.on[type] ?? []) fn({ data: JSON.stringify(data), lastEventId: "0" });
-    }
-  }
-  const win = { _l: {}, addEventListener(type, fn) { (this._l[type] ??= []).push(fn); }, removeEventListener() {} };
-  const loc = { search, pathname: "/" };
-  const go = (_s, _t, href) => {
-    const u = new URL(href, "http://undivided.test/");
-    loc.search = u.search;
-    loc.pathname = u.pathname;
-  };
-  const saved = new Map();
-  const put = (k, v) => {
-    saved.set(k, Object.getOwnPropertyDescriptor(globalThis, k));
-    Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });
-  };
-  put("window", win);
-  put("location", loc);
-  put("history", { pushState: go, replaceState: go });
-  put("fetch", fetchFn);
-  put("EventSource", Source);
-  put("performance", { now: () => Date.now() - T0 + 1000 });
-  put("localStorage", storage);
-  t.after(() => {
-    for (const [k, d] of saved) {
-      if (d) Object.defineProperty(globalThis, k, d);
-      else delete globalThis[k];
-    }
-    page.uninstall();
-  });
-
-  await import(`${pathToFileURL(path.join(THEME, "main.js")).href}?mindful=${++built}`);
-  await settle();
-  const w = {
-    page, doc, posts, sources, loc, lists, states, win, commandAsks, answers,
-    $: (id) => doc.getElementById(id),
-    async clock(ms) {
-      t.mock.timers.tick(ms);
-      await settle();
-    },
-    async press(key, mods = {}, target = doc.activeElement ?? doc.body) {
-      const e = { type: "keydown", bubbles: true, key, code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, target, ...mods };
-      target.dispatchEvent(e);
-      await settle();
-      return e.defaultPrevented === true;
-    },
-    /** The open stream (the last one opened that is not closed) sends this state. */
-    async send(state) {
-      sources.filter((s) => !s.closed).at(-1).emit("state", state);
-      await settle();
-    },
-    /** Everything sent to the server that would change a session: every POST. */
-    changes: () => posts.map((p) => p.url),
-    project: (cwd) => doc.querySelectorAll("li.project").find((li) => li.dataset.cwd === cwd) ?? null,
-    screen: () => doc.body.dataset.screen,
-    orbOn: () => w.$("orb").hasAttribute("data-on"),
-    /** The address changes, as the browser's back and forward do: the page follows it. */
-    async go(search) {
-      loc.search = search;
-      for (const fn of win._l.popstate ?? []) fn({});
-      await settle();
-      await w.clock(200);
-    },
-    /** Words typed into the message box, as a person types them. */
-    type(text) {
-      const box = doc.getElementById("prompt");
-      box.focus();
-      box.value += text;
-      box.dispatchEvent({ type: "input", bubbles: true });
-    },
-    prompts: () => posts.filter((p) => /\/prompt$/.test(p.url)).map((p) => [decodeURIComponent(/\/api\/sessions\/([^/]+)\//.exec(p.url)[1]), p.body.text]),
-  };
-  return w;
-}
-
-const stateOf = (id, cwd, extra = {}) => ({ ...initialState({ id, cwd, mode: "default", model: "haiku" }), phase: "working", ...extra });
-
 // ---- T10 --------------------------------------------------------------------------------------------------------------------
 
-test("the orb: only for a request waiting elsewhere", async (t) => {
+test("elsewhere: a few words in the head, only for a session that needs an answer", async (t) => {
   const w = await mindful(t, {
     search: "?s=LA",
     sessions: [live("LA", "/work/alpha"), live("LB", "/work/beta")],
@@ -218,20 +34,20 @@ test("the orb: only for a request waiting elsewhere", async (t) => {
   });
   await w.clock(2500);
   assert.equal(w.screen(), "session", "inside a project");
-  assert.equal(w.orbOn(), false, "nothing waits elsewhere: no orb");
-  assert.equal(w.$("orb-say").textContent, "", "and nothing said");
+  assert.equal(w.elsewhereOn(), false, "nothing waits elsewhere: no words");
+  assert.equal(w.$("elsewhere-say").textContent, "", "and nothing said");
 
-  // Another project's session waits on a request: the orb comes, and says what for, with no focus moved.
+  // Another project's session waits on a request: the words come, and say what for, with no focus moved.
   const before = w.doc.focusLog.length;
   w.lists.sessions = [live("LA", "/work/alpha"), live("LB", "/work/beta", { phase: "waiting", waiting: 1, waitingFor: "Write notes.txt" })];
   await w.clock(2100);
-  assert.equal(w.orbOn(), true, "a request waits in beta: the orb is on");
-  assert.match(w.$("orb-say").textContent, /beta/, "its words name the project");
-  assert.match(w.$("orb-say").textContent, /Write notes\.txt/, "and what it waits for");
-  assert.equal(w.$("orb-say").getAttribute("role"), "status");
-  assert.equal(w.$("orb-say").getAttribute("aria-live"), "polite");
-  assert.equal(w.doc.focusLog.length, before, "the orb appearing moves no focus");
-  assert.equal(w.$("orb").localName, "button", "it is a control, reachable by Tab");
+  assert.equal(w.elsewhereOn(), true, "a request waits in beta: it is said");
+  assert.match(w.$("elsewhere-say").textContent, /beta/, "its words name the project");
+  assert.match(w.$("elsewhere-say").textContent, /wants to write notes\.txt/i, "and what it waits for");
+  assert.equal(w.$("elsewhere-say").getAttribute("role"), "status");
+  assert.equal(w.$("elsewhere-say").getAttribute("aria-live"), "polite");
+  assert.equal(w.doc.focusLog.length, before, "their coming moves no focus");
+  assert.equal(w.$("elsewhere").localName, "button", "it is a control, reachable by Tab");
 
   // Never for working, finished, failed, ended, or the session shown.
   for (const [why, lb, la] of [
@@ -243,69 +59,69 @@ test("the orb: only for a request waiting elsewhere", async (t) => {
   ]) {
     w.lists.sessions = [la, lb];
     await w.clock(2100);
-    assert.equal(w.orbOn(), false, `no orb: ${why}`);
-    assert.equal(w.$("orb-say").textContent, "", `nothing said: ${why}`);
+    assert.equal(w.elsewhereOn(), false, `no words: ${why}`);
+    assert.equal(w.$("elsewhere-say").textContent, "", `nothing said: ${why}`);
   }
 
   // Waiting again: opened, it says which project and session and what for, and moves no focus.
   w.lists.sessions = [live("LA", "/work/alpha"), live("LB", "/work/beta", { phase: "waiting", waiting: 1, waitingFor: "Write notes.txt" })];
   await w.clock(2100);
-  assert.equal(w.orbOn(), true);
+  assert.equal(w.elsewhereOn(), true);
   w.$("log").focus();
   const focusBefore = w.doc.focusLog.length;
-  w.$("orb").click();
+  w.$("elsewhere").click();
   await settle();
-  assert.equal(w.$("orb-panel").hidden, false, "the orb opens its panel");
-  assert.equal(w.$("orb").getAttribute("aria-expanded"), "true");
+  assert.equal(w.$("elsewhere-note").hidden, false, "they open a note");
+  assert.equal(w.$("elsewhere").getAttribute("aria-expanded"), "true");
   assert.equal(w.doc.focusLog.length, focusBefore, "opening it moves no focus");
-  const panel = w.page.text(w.$("orb-panel"));
+  const panel = w.page.text(w.$("elsewhere-note"));
   assert.match(panel, /beta/);
   assert.match(panel, /live in beta/, "the session");
-  assert.match(panel, /Write notes\.txt/, "what it waits for");
+  assert.match(panel, /wants to write notes\.txt/i, "what it waits for");
 
-  // Later: the panel closes, the orb stays while something waits.
-  w.$("orb-later").click();
+  // Later: the note closes, the words stay while something waits.
+  w.$("elsewhere-later").click();
   await settle();
-  assert.equal(w.$("orb-panel").hidden, true, "Later closes the panel");
-  assert.equal(w.orbOn(), true, "the orb stays while something waits");
+  assert.equal(w.$("elsewhere-note").hidden, true, "Later closes the note");
+  assert.equal(w.elsewhereOn(), true, "the words stay while something waits");
 
   // The key opens it too, from outside a box, and answers nothing.
   w.$("log").focus();
-  assert.equal(await w.press("o"), true, "o is the orb's key");
-  assert.equal(w.$("orb-panel").hidden, false);
+  assert.equal(await w.press("o"), true, "o is their key");
+  assert.equal(w.$("elsewhere-note").hidden, false);
   await w.press("y");
   await w.press("n");
 
   // Go to it: the passage to that session; nothing is answered, started or closed.
-  w.$("orb-panel").querySelector("button.orb-go").click();
+  w.$("elsewhere-note").querySelector("button.go").click();
   await w.clock(1000);
   assert.equal(w.loc.search, "?s=LB", "Go to it goes to the waiting session");
   assert.deepEqual(w.changes(), [], "and sends nothing that changes a session");
 
-  // From there, LA is the other one; it is not waiting. LB is shown and is the one waiting: no orb.
-  assert.equal(w.orbOn(), false, "the session waiting is now the one shown");
+  // From there, LA is the other one; it is not waiting. LB is shown and is the one waiting: no words.
+  assert.equal(w.elsewhereOn(), false, "the session waiting is now the one shown");
   // When it is answered elsewhere, nothing comes back.
   w.lists.sessions = [live("LA", "/work/alpha"), live("LB", "/work/beta")];
   await w.clock(2100);
-  assert.equal(w.orbOn(), false);
+  assert.equal(w.elsewhereOn(), false);
 });
 
-test("the orb goes when the request elsewhere is answered, and closes its panel", async (t) => {
+test("elsewhere: the words go when the request there is answered, and their note with them", async (t) => {
   const w = await mindful(t, {
     search: "?s=LA",
     sessions: [live("LA", "/work/alpha"), live("LB", "/work/beta", { phase: "waiting", waiting: 1, waitingFor: "Bash rm a.log" })],
     states: { LA: stateOf("LA", "/work/alpha") },
   });
   await w.clock(2500);
-  assert.equal(w.orbOn(), true);
-  w.$("orb").click();
+  assert.equal(w.elsewhereOn(), true);
+  w.$("elsewhere").click();
   await settle();
-  assert.equal(w.$("orb-panel").hidden, false);
+  assert.equal(w.$("elsewhere-note").hidden, false);
   w.lists.sessions = [live("LA", "/work/alpha"), live("LB", "/work/beta", { phase: "working" })];
   await w.clock(2100);
-  assert.equal(w.orbOn(), false, "answered elsewhere: the orb goes");
-  assert.equal(w.$("orb-panel").hidden, true, "and its panel with it");
-  assert.equal(w.$("orb-say").textContent, "");
+  assert.equal(w.elsewhereOn(), false, "answered elsewhere: the words go");
+  assert.equal(w.$("elsewhere-note").hidden, true, "and their note with them");
+  assert.equal(w.$("elsewhere-say").textContent, "");
   assert.deepEqual(w.changes(), []);
 });
 
@@ -357,30 +173,28 @@ const contrast = (a, b) => {
   return (x + 0.05) / (y + 0.05);
 };
 
-// The stylesheet's convention, which this test holds it to: colours are custom properties named <family>-<role>. A text colour has
-// "-ink" in its name; a surface has "-ground", "-raised" or "-well". Text of a family is set on that family's surfaces: every ink of
-// a family is at least 7:1 against every surface of the same family. Outside :root no colour is written as a value, except in
-// decoration that holds no text (the bloom, the swell, the glow, and dots a ::before draws); every `color` is an ink, every
-// background a surface, a glass made from one (color-mix with transparent), or none; a rule that sets both sets them from one family.
-// The theme is dark only (the user's choice, 2026-12-07), so there is one scheme. Glass lets the ground show through, and the ground
-// is brightest where the bloom of a project's hue is: every ink set on glass is held to 7:1 on that too, for every hue the art has.
+// The stylesheet's convention, which this test holds it to: colours are custom properties named <family>-<role>, each written once for daylight and for
+// the dark (light-dark). A text colour has "-ink" in its name; a surface has "-ground", "-raised" or "-well". Text of a family is set on that family's
+// surfaces: every ink of a family is at least 7:1 against every surface of the same family. Outside the token blocks no colour is written as a value;
+// every `color` is an ink, every background a surface or none; a rule that sets both sets them from one family. What a ::before or ::after draws, and the
+// veil, hold no text. Straight on the scene, every ink is held to 7:1 over the light at its brightest, painted here by the page's own code.
 const isInk = (name) => /-ink(-|$)/.test(name);
 const isSurface = (name) => /-(ground|raised|well)(-|$)/.test(name);
 const familyOf = (name) => /^--([a-z]+)-/.exec(name)[1];
-const DECORATION = /\.(bloom|swell|grain)\b|::(before|after)\s*$/;
+const DECORATION = /\.(veil)\b|::(before|after)\s*$/;
+/** A token's two colours: [daylight, dark]. */
+const pairOf = (value) => {
+  const m = /^light-dark\((#[0-9a-f]{6}|rgba\([^)]*\)),\s*(#[0-9a-f]{6}|rgba\([^)]*\))\)$/i.exec(value);
+  assert.ok(m, `${value} is written for daylight and for the dark`);
+  return [m[1], m[2]];
+};
+const hexOf = (rgb) => `#${rgb.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("")}`;
 
-/** The brightest the ground gets under the bloom: the ground with the hue laid over it at the bloom's strongest alpha. */
-function bloomPeak(ground, rgb, alpha) {
-  const g = [1, 3, 5].map((i) => parseInt(ground.slice(i, i + 2), 16));
-  return `#${g.map((v, i) => Math.round(v * (1 - alpha) + rgb[i] * alpha).toString(16).padStart(2, "0")).join("")}`;
-}
-
-test("text is readable", async () => {
+test("text is readable, in the dark and in daylight, on every surface and over the light at its brightest", async () => {
   const css = noComments(themeCss());
-  const rootAt = css.search(/(^|\n):root\s*\{/);
-  const props = propsOf(blockAfter(css, rootAt));
-  assert.match(blockAfter(css, rootAt), /color-scheme\s*:\s*dark\s*;/, "dark, and says so");
-  assert.doesNotMatch(css, /prefers-color-scheme/, "one scheme: dark only, for now");
+  const props = propsOf(blockAfter(css, css.search(/(^|\n):root\s*\{/)));
+  assert.match(css, /@media \(prefers-color-scheme: light\) \{ :root:not\(\[data-light="dark"\]\) \{ color-scheme: light; \} \}/, "as the computer is set, unless the dark was chosen");
+  assert.match(css, /:root\[data-light="day"\] \{ color-scheme: light; \}/, "or daylight was");
 
   const inks = Object.keys(props).filter(isInk);
   const surfaces = Object.keys(props).filter(isSurface);
@@ -389,88 +203,63 @@ test("text is readable", async () => {
     const own = surfaces.filter((s) => familyOf(s) === familyOf(ink));
     assert.ok(own.length, `${ink} has a surface of its family`);
     for (const s of own) {
-      const c = contrast(props[ink], props[s]);
-      assert.ok(c >= 7, `${ink} ${props[ink]} on ${s} ${props[s]} is ${c.toFixed(2)}:1, under 7:1`);
+      for (const k of [0, 1]) {
+        const [fg, bg] = [pairOf(props[ink])[k], pairOf(props[s])[k]];
+        const c = contrast(fg, bg);
+        assert.ok(c >= 7, `${ink} ${fg} on ${s} ${bg} is ${c.toFixed(2)}:1, under 7:1`);
+      }
     }
   }
 
-  // Outside :root, every colour is one of those (or decoration), and text is set from the family of the surface the rule sets.
-  const rules = css.replace(/(^|\n):root\s*\{[^}]*\}/, "");
-  const glassFamilies = new Set();
-  let bloomAlpha = 0;
+  // Outside the token blocks, every colour is one of those (or decoration), and text is set from the family of the surface the rule sets.
+  const rules = css.replace(/(^|\n):root\s*\{[^}]*\}/, "").replace(/:root \{ --veil:[^}]*\}/, "");
   for (const m of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const [sel, body] = [m[1].trim(), m[2]];
     if (sel.startsWith("@") || /^(from|to|\d+%)/.test(sel)) continue;
     const decl = (prop) => [...body.matchAll(new RegExp(`(?:^|;|\\s)${prop}\\s*:\\s*([^;]+)`, "g"))].map((x) => x[1].trim());
     const colors = decl("color");
-    // Decoration: every selector names a decorative layer or a ::before/::after, and it sets no text colour (it holds no text).
-    const decorative = colors.length === 0 && sel.split(",").every((x) => DECORATION.test(x.trim()));
-    if (decorative) {
-      if (/\.bloom\b/.test(sel)) for (const a of body.matchAll(/rgba\(var\(--room\),\s*([\d.]+)\)/g)) bloomAlpha = Math.max(bloomAlpha, Number(a[1]));
-      continue;
-    }
+    if (colors.length === 0 && sel.split(",").every((x) => DECORATION.test(x.trim()))) continue;
     assert.doesNotMatch(body, /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i, `${sel}: colours are custom properties, not values`);
     const grounds = [...decl("background"), ...decl("background-color")];
-    for (const v of colors) assert.match(v, /^(var\(--[a-z]+-ink[a-z-]*\)|inherit|currentColor|transparent)( !important)?$/, `${sel}: color is an ink (${v})`);
-    for (const v of grounds) assert.match(v, /^(var\(--[a-z]+-(ground|raised|well)[a-z-]*\)|color-mix\(in srgb, var\(--[a-z]+-(ground|raised|well)[a-z-]*\) \d+%, transparent\)|none|transparent)( !important)?$/, `${sel}: a background is a surface (${v})`);
+    for (const v of colors) assert.match(v, /^(var\(--[a-z]+-ink[a-z-]*\)|inherit|currentColor)( !important)?$/, `${sel}: color is an ink (${v})`);
+    for (const v of grounds) assert.match(v, /^(var\(--[a-z]+-(ground|raised|well)[a-z-]*\)|none|transparent)( !important)?$/, `${sel}: a background is a surface (${v})`);
     const cf = colors.map((v) => /var\(--([a-z]+)-/.exec(v)?.[1]).filter(Boolean);
     const gf = grounds.map((v) => /var\(--([a-z]+)-/.exec(v)?.[1]).filter(Boolean);
-    for (const g of gf) {
-      assert.ok(cf.length, `${sel}: sets a surface (${g}) and so says the ink on it`);
-      for (const c of cf) assert.equal(c, g, `${sel}: the ink and the surface are of one family`);
-    }
-    for (const v of grounds) if (v.startsWith("color-mix")) glassFamilies.add(/var\(--([a-z]+)-/.exec(v)[1]);
+    for (const g of gf) for (const c of cf) assert.equal(c, g, `${sel}: the ink and the surface are of one family`);
   }
 
-  // The bloom: at its strongest, over the ground, under every hue the art can give a project, glass inks still read at 7:1.
-  assert.ok(bloomAlpha > 0 && bloomAlpha <= 0.16, `the bloom is soft (${bloomAlpha})`);
-  const { HUES } = await import(pathToFileURL(path.join(THEME, "art.js")).href);
-  assert.ok(HUES.length >= 8, "at least eight hues");
-  assert.ok(glassFamilies.size >= 1, "glass is named");
-  for (const fam of glassFamilies) {
-    for (const ink of inks.filter((i) => familyOf(i) === fam)) {
-      for (const h of HUES) {
-        const peak = bloomPeak(props["--page-ground"], h.rgb, bloomAlpha);
-        const c = contrast(props[ink], peak);
-        assert.ok(c >= 7, `${ink} on glass over the ${h.name} bloom (${peak}) is ${c.toFixed(2)}:1, under 7:1`);
+  // Over the scene, with the light as strong as it ever gets, plain and warm, on a wide window and on a phone: where a line of text can stand (the whole of
+  // the reading column), behind the veil that is there while you read and write.
+  const { paintRows } = await import(pathToFileURL(path.join(THEME, "scene.js")).href);
+  const veils = [...css.matchAll(/--veil:\s*light-dark\(rgba\(([^)]*)\),\s*rgba\(([^)]*)\)\)/g)].map((m) => [m[1], m[2]].map((v) => v.split(",").map(Number)));
+  assert.equal(veils.length, 2, "the veil, and the phone's");
+  const rooms = [...css.matchAll(/--room:\s*(\d+)/g)].map((m) => Number(m[1]));
+  assert.equal(rooms.length, 2, "what the light may add over the column: wide, and on a phone. The quiet view is held to the same in moments.test.js");
+  for (const [name, w, h, below, x, from, end, veil, room] of [["wide", 1440, 900, 152, 1092, 384, 1056, veils[0], rooms[0]], ["short", 1280, 640, 90, 1012, 304, 976, veils[0], rooms[0]], ["a phone", 390, 844, 128, 335, 22, 368, veils[1], rooms[1]]]) {
+    for (const day of [false, true]) for (const warm of [0, 1]) {
+      const line = h - below;
+      const data = new Uint8ClampedArray(w * h * 4);
+      paintRows(data, { w, h, line, x, level: 1, warm, day, end, room }, 0, h);
+      const [vr, vg, vb, va] = veil[day ? 0 : 1];
+      let worst = null;
+      for (let j = 0; j < h; j++) for (let i = from; i <= end; i += 3) {
+        const o = (j * w + i) * 4;
+        const rgb = [vr, vg, vb].map((v, k) => v * va + data[o + k] * (1 - va));
+        const l = luminance(hexOf(rgb));
+        if (worst === null || (day ? l < worst.l : l > worst.l)) worst = { l, hex: hexOf(rgb), i, j };
+      }
+      for (const ink of inks) {
+        const c = contrast(pairOf(props[ink])[day ? 0 : 1], worst.hex);
+        assert.ok(c >= 7, `${name}, ${day ? "daylight" : "dark"}, ${warm ? "warm" : "plain"}: ${ink} over ${worst.hex} at ${worst.i},${worst.j} is ${c.toFixed(2)}:1, under 7:1`);
       }
     }
   }
 
-  // Your own words are set in a pale tint of the project's hue (art.js tintOf, put on the page by arrive.js): for every hue it reads
-  // at 7:1 on the ground at the bloom's strongest. The sheet's own value for it, used outside a project, is held with the inks above.
-  const { tintOf } = await import(pathToFileURL(path.join(THEME, "art.js")).href);
-  assert.ok(props["--page-ink-asked"], "the ink of your own words is named");
-  for (const h of HUES) {
-    const peak = bloomPeak(props["--page-ground"], h.rgb, bloomAlpha);
-    const c = contrast(tintOf(h.rgb), peak);
-    assert.ok(c >= 7, `your own words in ${h.name} (${tintOf(h.rgb)}) over its bloom (${peak}) are ${c.toFixed(2)}:1, under 7:1`);
-  }
-
-  // Under the message box the room's colour is stronger still (the foot's ::before, over the bloom). Nothing is written straight on
-  // it: the box is a well laid over it, and every ink reads at 7:1 on that well over the strongest colour, for every hue.
-  const rise = /\.foot::before\s*\{[^}]*rgba\(var\(--room\),\s*([\d.]+)\)/.exec(css);
-  const box = /\.promptform::before\s*\{[^}]*background\s*:\s*color-mix\(in srgb, var\((--page-well)\) (\d+)%, transparent\)/.exec(css);
-  assert.ok(rise && box, "the foot's rise and the message box's well are written");
-  const strongest = 1 - (1 - bloomAlpha) * (1 - Number(rise[1]));
-  assert.ok(strongest <= 0.3, `the room's colour under the message box is at most 0.3 (${strongest.toFixed(2)})`);
-  const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  for (const h of HUES) {
-    const under = hex(bloomPeak(props["--page-ground"], h.rgb, strongest));
-    const k = Number(box[2]) / 100;
-    const well = `#${hex(props[box[1]]).map((v, i) => Math.round(v * k + under[i] * (1 - k)).toString(16).padStart(2, "0")).join("")}`;
-    for (const ink of inks.filter((i) => familyOf(i) === "page")) {
-      const c = contrast(props[ink], well);
-      assert.ok(c >= 7, `${ink} in the message box over the ${h.name} room (${well}) is ${c.toFixed(2)}:1, under 7:1`);
-    }
-  }
-
-  // Where a boundary is the only sign of a place to type (the message box, the find box), it is 3:1 against what is around it.
-  assert.match(css, /\.promptform::before\s*\{[^}]*border\s*:\s*1px solid var\(--edge\)/, "the message box's edge");
-  assert.match(css, /input\[type="search"\][^{]*\{[^}]*border\s*:\s*1px solid var\(--edge\)/, "the find box's edge");
-  for (const around of ["--page-ground", "--page-raised", "--page-raised-glass"]) {
-    const c = contrast(props["--edge"], props[around]);
-    assert.ok(c >= 3, `the edge ${props["--edge"]} on ${around} is ${c.toFixed(2)}:1, under 3:1`);
+  // Where a line is the only sign of a place to type (the message box, the box that finds), it is 3:1 against what is around it.
+  assert.match(css, /\.sill::after, \.promptform::after \{[^}]*height: 1px; background: var\(--edge\)/, "the line under each");
+  for (const around of ["--page-ground", "--page-raised", "--page-raised-glass"]) for (const k of [0, 1]) {
+    const c = contrast(pairOf(props["--edge"])[k], pairOf(props[around])[k]);
+    assert.ok(c >= 3, `the edge on ${around} is ${c.toFixed(2)}:1, under 3:1`);
   }
 });
 
@@ -602,7 +391,7 @@ test("a passage changes nothing", async (t) => {
   assert.equal(w.screen(), "overview", "with no session named, the overview");
   assert.ok(w.project("/work/alpha") && w.project("/work/gamma"), "both projects are listed");
   assert.match(w.page.text(w.project("/work/alpha")), /[Ww]orking/, "alpha says it is working");
-  assert.match(w.page.text(w.project("/work/gamma")), /last active/i, "gamma says when it was last active");
+  assert.match(w.page.text(w.project("/work/gamma")), /Yesterday/, "gamma says when it was last active");
 
   // In, by the project's link: its latest session, the live one; nothing sent.
   w.project("/work/alpha").querySelector("a.go").click();
@@ -617,8 +406,8 @@ test("a passage changes nothing", async (t) => {
   assert.equal(w.screen(), "overview");
   assert.equal(w.loc.search, "", "the overview's own address");
   assert.deepEqual(w.changes(), [], "coming out stopped, closed and answered nothing");
-  assert.equal(w.$("projpane").hidden, false, "Back opens the session's project page, the screen before it");
-  assert.equal(w.$("proj-title").textContent, "alpha");
+  assert.equal(w.$("projpane").hidden, true, "out is out: every project, and no page in between");
+  assert.equal(w.doc.activeElement, w.project("/work/alpha").querySelector("a.go"), "with the cursor on the one just left");
   // The project just left says one short line, as every project does: no wall of what was asked and said (show, don't tell).
   const said = w.page.text(w.project("/work/alpha"));
   assert.doesNotMatch(said, /tidy the readme please|The readme is tidied|When you left/, "nothing of the conversation is repeated on the overview");
@@ -661,20 +450,20 @@ test("still when asked to be", async (t) => {
   assert.match(all[2], /transition\s*:\s*none\s*!important/, "no transition");
   assert.match(all[2], /animation\s*:\s*none\s*!important/, "no animation");
 
-  // And what it turns off is there to turn off: the pulse, about six a minute; the orb's fade, about two seconds; the passage.
-  const keyframes = [...css.matchAll(/@keyframes\s+([a-z-]+)/g)].map((m) => m[1]);
-  assert.ok(keyframes.length >= 1, "the pulse is an animation");
-  const pulse = /\.orb[^{]*\{[^}]*animation\s*:\s*([a-z-]+)\s+([\d.]+m?s)/.exec(css);
-  assert.ok(pulse && keyframes.includes(pulse[1]), "the orb pulses by a keyframe animation");
-  const period = seconds(pulse[2]);
-  assert.ok(period >= 8 && period <= 12, `the pulse's period is about ten seconds, six a minute (${period}s)`);
-  const fade = /\.orb\s*\{[^}]*transition\s*:\s*opacity\s+([\d.]+m?s)/.exec(css);
-  assert.ok(fade, "the orb fades");
-  assert.ok(Math.abs(seconds(fade[1]) - 2) <= 0.5, `over about two seconds (${fade[1]})`);
-  const passage = /\.screen\s*\{[^}]*transition\s*:\s*opacity\s+([\d.]+m?s)/.exec(css);
-  assert.ok(passage, "a screen changes by a transition");
-  const p = seconds(passage[1]);
-  assert.ok(p >= 0.9 && p <= 1.3, `the passage takes about a second, as in the chosen sketch (${passage[1]})`);
+  // And what it turns off is short, comes once and never repeats: a screen, a moment and a panel fade in where they are.
+  const keyframes = [...css.matchAll(/@keyframes\s+([a-z-]+)\s*\{((?:[^{}]*\{[^}]*\})*)/g)];
+  assert.ok(keyframes.length >= 1, "a screen fades in");
+  for (const [, name, body] of keyframes) assert.doesNotMatch(body, /translate|scale|rotate|transform|left:|top:/, `${name}: nothing slides`);
+  assert.doesNotMatch(css, /infinite|animation-iteration-count/, "nothing loops");
+  for (const m of css.matchAll(/animation:\s*[a-z-]+\s+(var\(--fade\)|[\d.]+m?s)/g)) assert.ok(m[1].startsWith("var") || seconds(m[1]) <= 2, `an animation is over in two seconds (${m[0]})`);
+  const fade = /--fade:\s*([\d.]+m?s)/.exec(css);
+  assert.ok(fade && seconds(fade[1]) <= 0.5, "a screen is there in half a second");
+  assert.doesNotMatch(css, /transition:[^;]*(transform|width|height|left|top)/, "no transition moves anything");
+  // The light too: asked to be still, it stands at one height whatever the agent does, and is only warm or not.
+  const { lightOf } = await import(pathToFileURL(path.join(THEME, "scene.js")).href);
+  const at = (stands, minutes) => lightOf({ stands, began: 0, since: 0, still: true }, minutes * 60_000);
+  assert.deepEqual([at("working", 0), at("working", 50), at("finished", 1), at("closed", 9)], Array(4).fill({ level: 0.42, warm: 0 }));
+  assert.deepEqual(at("waiting", 3), { level: 0.42, warm: 1 });
 
   // No script waits on a transition or an animation, so every action is done whether they run or not.
   for (const f of fs.readdirSync(THEME).filter((x) => x.endsWith(".js"))) {
@@ -682,7 +471,7 @@ test("still when asked to be", async (t) => {
     assert.doesNotMatch(code, /transitionend|animationend|transitionrun|animationiteration|getAnimations/, `web/mindfulness/${f} waits on no transition`);
   }
 
-  // With reduce-motion asked for, every action is done: in, out, the orb, at once.
+  // With reduce-motion asked for, every action is done: in, out, the words about another session, at once.
   const w = await mindful(t, {
     search: "",
     reduceMotion: true,
@@ -693,11 +482,11 @@ test("still when asked to be", async (t) => {
   w.project("/work/alpha").querySelector("a.go").click();
   await w.clock(200);
   assert.equal(w.screen(), "session", "in");
-  assert.equal(w.orbOn(), true, "the orb is there, still");
-  w.$("orb").click();
+  assert.equal(w.elsewhereOn(), true, "the words are there");
+  w.$("elsewhere").click();
   await settle();
-  assert.equal(w.$("orb-panel").hidden, false, "it opens");
-  w.$("orb-panel").querySelector("button.orb-go").click();
+  assert.equal(w.$("elsewhere-note").hidden, false, "they open their note");
+  w.$("elsewhere-note").querySelector("button.go").click();
   await w.clock(200);
   assert.equal(w.loc.search, "?s=LB", "and goes to the session waiting");
   w.$("to-overview").click();
@@ -743,8 +532,7 @@ test("each session keeps its own draft, and Enter sends it only to its own sessi
 
 test("the note and the controls open over the head and the column only, never over a request or the message box", async (t) => {
   // What a page stand-in can say: where each thing is placed, that opening the note or the controls hides and moves nothing of a
-  // request waiting here, and that the stylesheet keeps the note and the sheet out of the foot's row. The measured positions at
-  // 800x600 and 1280x800 are the walk-through's.
+  // request waiting here, and that the stylesheet keeps both out of the foot's row. The measured positions are the walk-through's.
   const w = await mindful(t, {
     search: "?s=LA",
     sessions: [live("LA", "/work/alpha", { phase: "waiting", waiting: 1, waitingFor: "Write notes.txt" }), live("LB", "/work/beta", { phase: "waiting", waiting: 1, waitingFor: "Bash ls" })],
@@ -754,67 +542,57 @@ test("the note and the controls open over the head and the column only, never ov
   const foot = w.$("foot");
   const req = w.$("request");
   assert.equal(req.hidden, false, "a request waits here");
-  assert.ok(foot.contains(req) && foot.contains(w.$("send")) && foot.contains(w.$("prompt")), "the request and the message box are in the foot");
-  for (const id of ["tray", "orb-panel", "orb-zone"]) {
-    assert.ok(!foot.contains(w.$(id)) && !w.$(id).contains(foot), `${id} is not in the foot`);
-    assert.equal(w.$(id).parentNode, w.$("session-screen"), `${id} is placed on the session's screen, beside the foot`);
+  assert.ok(w.$("session-screen").contains(req) && foot.contains(w.$("send")) && foot.contains(w.$("prompt")), "the request, and the message box in the foot");
+  for (const id of ["tray", "elsewhere-note", "side"]) {
+    assert.ok(!foot.contains(w.$(id)) && !w.$(id).contains(foot) && !w.$(id).contains(req), `${id} is not in the foot, and holds no request`);
+    assert.ok(w.$(id).parentNode === w.$("session-screen"), `${id} is placed on the session's screen, beside the foot`);
   }
-  const whole = () => [req.hidden, req.parentNode, w.page.text(req)];
+  assert.ok(w.$("elsewhere").closest(".head") !== null, "the words about another session are in the head");
+  const whole = () => [req.hidden, req.parentNode.id, w.page.text(req)];
   const before = whole();
-  w.$("orb").click();
+  w.$("elsewhere").click();
   await settle();
-  assert.equal(w.$("orb-panel").hidden, false, "the note is open");
+  assert.equal(w.$("elsewhere-note").hidden, false, "the note is open");
   assert.deepEqual(whole(), before, "the request is as it was: shown, in place, all its words");
   w.$("tray-toggle").click();
   await settle();
   assert.equal(w.$("tray").hidden, false, "the controls are open");
   assert.deepEqual(whole(), before, "and still, with the controls open");
-  assert.match(w.page.text(req), /Write/, "what it asks");
+  assert.match(w.page.text(req), /write/i, "what it asks");
   assert.ok(req.querySelector("button.allow") && req.querySelector("button.deny"), "both answers are there");
 
-  // The stylesheet: the foot is the third row; the note, the glow and the sheet are in the rows above it, or, in a wide window,
-  // beside a column and foot that make room for them (their width and margin fit inside the room made).
+  // The stylesheet: the foot is the last row; the note, a panel and the controls are in the row above it and under the head, or, in a wide window, in a
+  // column of their own beside the work.
   const css = noComments(themeCss());
   const rule = (sel) => {
     const at = css.search(new RegExp(`(^|\\})\\s*${sel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{`));
     assert.ok(at >= 0, `a rule for ${sel}`);
     return blockAfter(css, at);
   };
-  assert.match(rule(".foot"), /grid-row:\s*3\s*;/, "the foot is the screen's last row");
-  assert.match(rule(".foot"), /max-height:\s*calc\(100cqh/, "and never taller than the screen leaves it, so Send stays on it");
-  assert.match(rule(".session"), /grid-template-rows:\s*var\(--head\)\s+minmax\(0,\s*1fr\)\s+auto/, "head, column, foot");
-  for (const sel of [".orb-panel", ".tray"]) assert.match(rule(sel), /grid-row:\s*1 \/ 3\s*;/, `${sel} spans the head and the column, not the foot`);
-  assert.match(rule(".orb-zone"), /grid-row:\s*2\s*;/, "the glow is beside the column");
-  const wide = mediaBlocks(css, "min-width:\\s*1180px");
-  const rem = (v) => parseFloat(v);
-  const room = (part) => rem(new RegExp(`\\.session:has\\(> \\.${part}:not\\(\\[hidden\\]\\)\\) > \\.foot \\{ padding-right: ([\\d.]+)rem`).exec(wide)?.[1]);
-  const tray = rule(".tray");
-  const trayWidth = rem(/width:\s*min\(([\d.]+)rem/.exec(tray)[1]) + 2 * 0.75;
-  assert.ok(room("tray") >= trayWidth, `in a wide window the foot makes ${room("tray")}rem of room for the sheet's ${trayWidth}rem`);
-  // The note moves nothing: opening it makes no room in the column or the foot; in a wide window it sits in the margin beside the
-  // column, in the column's row, never the foot's.
-  assert.doesNotMatch(css, /:has\(> \.orb-panel[^{]*\{[^}]*padding/, "the note opening changes no padding of the work");
-  assert.match(wide, /\.orb-panel \{ grid-row: 2 \/ 3;[^}]*width: clamp\([\d.]+rem, \(100vw - var\(--column\)\) \/ 2 - [\d.]+rem, [\d.]+rem\)/, "wide: beside the column, as wide as the margin allows");
-  assert.doesNotMatch(blockAfter(css, css.search(/@keyframes open-soft/)), /translate/, "and it fades in where it is, it does not slide");
+  assert.match(rule(".session"), /grid-template-rows:\s*minmax\(0,\s*1fr\)\s+auto/, "the work, and the foot");
+  assert.match(rule(".foot"), /grid-row:\s*2\s*;/, "the foot is the screen's last row");
+  for (const sel of [".elsewhere-note", ".tray", ".side"]) assert.match(rule(sel), /grid-row:\s*1\s*;\s*grid-column:\s*1\s*;/, `${sel} is in the row above the foot`);
+  for (const sel of [".tray", ".side"]) assert.match(rule(sel), /margin-top:\s*var\(--head\)/, `${sel} begins under the head`);
+  const wide = mediaBlocks(css, "min-width:\\s*1100px");
+  for (const part of ["side", "tray"]) {
+    assert.match(wide, new RegExp(`\\.session:has\\(> \\.${part}:not\\(\\[hidden\\]\\)\\) \\{ grid-template-columns: minmax\\(0, 1fr\\) `), `wide: ${part} has a column of its own, and the work the rest`);
+    assert.match(wide, new RegExp(`\\.${part} \\{ grid-row: 1 / 3; grid-column: 2;`));
+  }
+  assert.match(rule(".head"), /grid-column:\s*1/, "the head goes with the work");
   assert.deepEqual(w.changes(), [], "opening them answered nothing");
 });
 
-test("on a phone every button of the session's head is inside the window", () => {
-  const css = noComments(themeCss());
-  const phone = mediaBlocks(css, "max-width:\\s*30rem");
-  const side = mediaBlocks(css, "max-width:\\s*40rem");
-  const rem = (re, from = phone) => {
-    const m = re.exec(from);
-    assert.ok(m, `${re}`);
-    return parseFloat(m[1]);
-  };
-  assert.match(phone, /\.head \.full-toggle \{ display: none; \}/);
-  const head = /<header class="head">[^]*?<\/header>/.exec(fs.readFileSync(path.join(THEME, "index.html"), "utf8"))[0];
-  const buttons = [...head.matchAll(/<button [^>]*class="([^"]*)"/g)].map((m) => m[1]).filter((c) => !c.includes("full-toggle"));
-  assert.ok(buttons.length >= 6 && buttons.every((c) => c.includes("round")), buttons.join(" | "));
-  // Back, name, state (a dot), the panels' group and the controls, with a gap between each; the name may shrink to nothing.
-  const wide = buttons.length * rem(/\.head \.round \{ width: ([\d.]+)rem/) + 2 * rem(/--side: ([\d.]+)rem/, side) + 4 * rem(/\.head \{ gap: ([\d.]+)rem/) + 0.5 + rem(/\.panel-buttons \{ gap: 0; padding-right: ([\d.]+)rem; margin-right: 0;/);
-  assert.ok(wide * 16 + 1 <= 320, `${wide * 16 + 1}px of a 320px window`);
+test("on a phone nothing in the head or under the line pushes another thing out: the head wraps, the panels' words are in More, and each can be touched", async (t) => {
+  const phone = mediaBlocks(noComments(themeCss()), "max-width:\\s*44rem");
+  assert.match(phone, /\.head \{[^}]*display: grid; grid-template-columns: fit-content\(45%\) minmax\(0, 1fr\);/, "the head is two rows: the project and what waits elsewhere, however long");
+  assert.match(phone, /\.here-one \{ grid-row: 2; grid-column: 1 \/ -1;/, "and your own line has the second to itself");
+  assert.match(phone, /\.elsewhere-zone \{ flex: 0 1 auto; max-width: none; min-width: 0; \}/, "what waits elsewhere may be cut short, never pushed out");
+  assert.match(noComments(themeCss()), /\.elsewhere \.who \{ overflow: hidden; text-overflow: ellipsis; \}\s*\.elsewhere \.needs \{ flex: none; \}/, "and what is cut is the name, not that it needs an answer");
+  for (const part of [".under-do", ".tray", ".side"]) assert.match(phone, new RegExp(`\\${part} button \\{ min-height: 2\\.75rem; \\}`), `${part}: 44 pixels to touch`);
+  const w = await mindful(t, { search: "?s=LA", narrow: true, sessions: [live("LA", "/work/alpha")], states: { LA: stateOf("LA", "/work/alpha") } });
+  await w.clock(2500);
+  assert.ok(w.$("tray-panels").contains(w.$("panel-changes")), "Changes, Files, Terminal and Tasks are in More");
+  assert.deepEqual(w.$("under").querySelectorAll("button").map((b) => w.page.text(b)), ["More", "Wait quietly"], "two words under the line");
 });
 
 test("a project whose sessions record no folder is listed, and goes in", async (t) => {
@@ -841,7 +619,7 @@ test("going into a project that waits on you opens the session that waits, not m
     states: { LA2: stateOf("LA2", "/work/alpha", { phase: "waiting", requests: [request()] }) },
   });
   await w.clock(2500);
-  assert.match(w.page.text(w.project("/work/alpha")), /Waiting on you: Bash ls\./, "the project says it waits, and for what");
+  assert.match(w.page.text(w.project("/work/alpha")), /Wants to run a command/, "the project says it wants an answer, and for what");
   w.project("/work/alpha").querySelector("a.go").click();
   await w.clock(1000);
   assert.equal(w.loc.search, "?s=LA2", "the session that waits");
@@ -879,18 +657,21 @@ test("the project just left is the session shown, even when you leave before its
 test("the typeface: three choices, Reading by default, kept, and applied at once without moving the cursor", async (t) => {
   const { FACES, DEFAULT_FACE, FACE_KEY } = await import(pathToFileURL(path.join(THEME, "typeface.js")).href);
   assert.deepEqual(FACES.map((f) => f.id), ["reading", "system", "dyslexia"]);
-  assert.deepEqual(FACES.map((f) => f.label), ["Reading", "System", "Dyslexia"]);
+  assert.deepEqual(FACES.map((f) => f.label), ["Lexend, with Literata", "This computer's own", "OpenDyslexic"]);
   assert.equal(DEFAULT_FACE, "reading");
 
   // The stylesheet: one property for the face, a stack for each choice, the system's own as the fallback; code is monospace in all.
   const css = noComments(themeCss());
   const root = propsOf(blockAfter(css, css.search(/(^|\n):root\s*\{/)));
   assert.match(root["--face"], /^"Lexend", var\(--face-system\)$/, "Reading is Lexend, then the system's face");
-  assert.match(css, /:root\[data-face="system"\]\s*\{\s*--face:\s*var\(--face-system\);/);
-  assert.match(css, /:root\[data-face="dyslexia"\]\s*\{\s*--face:\s*"OpenDyslexic", var\(--face-system\);/);
+  assert.match(root["--face-say"], /^"Literata", .*serif$/, "and Literata for the one large sentence and for what you wrote");
+  assert.match(css, /:root\[data-face="system"\]\s*\{\s*--face:\s*var\(--face-system\); --face-say: var\(--face-system\);/, "the system's own is for everything");
+  assert.match(css, /:root\[data-face="dyslexia"\]\s*\{\s*--face:\s*"OpenDyslexic", var\(--face-system\); --face-say: var\(--face\);/, "and so is OpenDyslexic");
+  const said = [...css.matchAll(/([^{}]+)\{[^{}]*font-family:\s*var\(--face-say\)/g)].map((m) => m[1].trim());
+  assert.deepEqual(said, [".mine, input.mine", ".say", ".request h2"], "Literata is for those two things only (a request's question is the large sentence of its page)");
   assert.match(css, /body\s*\{[^}]*font:[^;]*var\(--face\)/, "the whole theme takes it");
   assert.match(css, /pre, code[^{]*\{\s*font-family:\s*var\(--mono\)/, "code stays monospace");
-  for (const f of ["Lexend-Variable.ttf", "OpenDyslexic-Regular.woff2", "OpenDyslexic-Bold.woff2", "Lexend-OFL.txt", "OpenDyslexic-OFL.txt"]) {
+  for (const f of ["Lexend-Variable.ttf", "Literata-Variable.woff2", "Literata-OFL.txt", "OpenDyslexic-Regular.woff2", "OpenDyslexic-Bold.woff2", "Lexend-OFL.txt", "OpenDyslexic-OFL.txt"]) {
     assert.ok(fs.existsSync(path.join(THEME, "fonts", f)), `fonts/${f} ships with the theme`);
   }
 
@@ -914,19 +695,18 @@ test("the typeface: three choices, Reading by default, kept, and applied at once
   const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) };
   const w = await mindful(t, { search: "?s=LA", sessions: [live("LA", "/work/alpha")], states: { LA: stateOf("LA", "/work/alpha") }, storage });
   await w.clock(2500);
-  const inTray = w.$("tray").querySelectorAll("input.face-choice");
-  const inOverview = w.$("overview").querySelectorAll("input.face-choice");
-  assert.deepEqual(inTray.map((r) => r.value), ["reading", "system", "dyslexia"], "in the controls");
-  assert.deepEqual(inOverview.map((r) => r.value), ["reading", "system", "dyslexia"], "and on the overview");
+  const inTray = w.$("tray").querySelectorAll("select.face-choice");
+  const inOverview = w.$("overview").querySelectorAll("select.face-choice");
+  assert.deepEqual([inTray.length, inOverview.length], [1, 1], "in the controls, and in the settings");
+  for (const s of [inTray[0], inOverview[0]]) assert.deepEqual(s.children.map((o) => o.value), ["reading", "system", "dyslexia"]);
   w.$("log").focus();
   const focusBefore = w.doc.focusLog.length;
-  const dys = inTray.find((r) => r.value === "dyslexia");
-  dys.checked = true;
-  dys.dispatchEvent({ type: "change", bubbles: true });
+  inTray[0].value = "dyslexia";
+  inTray[0].dispatchEvent({ type: "change", bubbles: true });
   await settle();
   assert.equal(w.doc.documentElement.getAttribute("data-face"), "dyslexia", "applied at once");
   assert.equal(kept.get(FACE_KEY), "dyslexia", "and kept");
-  assert.equal(inOverview.find((r) => r.value === "dyslexia").checked, true, "the overview's control says the same");
+  assert.equal(inOverview[0].value, "dyslexia", "the settings say the same");
   assert.equal(w.doc.focusLog.length, focusBefore, "no focus moved");
   assert.deepEqual(w.changes(), [], "nothing sent");
 });
@@ -934,40 +714,30 @@ test("the typeface: three choices, Reading by default, kept, and applied at once
 test("decoration holds no text and is hidden from screen readers", async (t) => {
   const w = await mindful(t, {});
   await w.clock(2500);
-  for (const node of [w.doc.querySelector(".bloom"), w.$("grain")]) {
+  for (const node of [w.$("scene"), w.doc.querySelector(".veil")]) {
     assert.equal(node.getAttribute("aria-hidden"), "true");
     assert.equal(w.page.text(node), "");
   }
 });
 
-test("the overview at a glance: a project has one picture everywhere, a card says one short line", async (t) => {
-  const art = await import(pathToFileURL(path.join(THEME, "art.js")).href);
-  // The user's choice, 2026-12-08: three kinds of picture, mixed across projects (a map's lines, a pile of stones, still water).
-  assert.deepEqual([...art.COMPOSITIONS], ["contour", "stones", "tide"], "the three kinds of picture");
-  // A project has one picture, the same wherever it is shown (the user's rule, 2026-12-08): the kind comes from the folder alone,
-  // and nothing can ask for another. Over many folders every kind turns up.
-  assert.equal(art.distinctCompositions, undefined, "no way to give a project another kind for one page");
-  const kinds = new Set();
-  for (let i = 0; i < 60; i++) {
-    const own = art.artFor(`/work/p${i}`);
-    assert.deepEqual(art.artFor(`/work/p${i}`), own, "always the same for a folder");
-    kinds.add(own.composition);
-  }
-  assert.equal(kinds.size, 3, "every kind is some project's");
-  for (const f of fs.readdirSync(THEME).filter((x) => x.endsWith(".js") && x !== "art.js")) assert.doesNotMatch(fs.readFileSync(path.join(THEME, f), "utf8"), /drawArt\([^)]*composition/, `${f}: no page chooses a picture's kind`);
-
+test("the overview at a glance: one sentence in names, one line for each project, and nothing that is a picture, a badge or a count", async (t) => {
   const w = await mindful(t, {
-    sessions: [live("LA", "/work/alpha", { phase: "waiting", waiting: 1, waitingFor: "Write notes.txt" })],
-    past: [pastRow(PAST_GAMMA, "/work/gamma", "one", 0.1), pastRow("eeeeeeee-0000-4000-8000-000000000004", "/work/delta", "two", 30), pastRow("eeeeeeee-0000-4000-8000-000000000005", "/work/epsilon", "three", 50), pastRow("eeeeeeee-0000-4000-8000-000000000006", "/work/zeta", "four", 100)],
+    sessions: [live("LA", "/work/alpha", { phase: "waiting", waiting: 1, waitingFor: "Write notes.txt" }), live("LB", "/work/beta", { phase: "working", now: { kind: "command", exact: "npm test" }, turnMs: 12 * 60_000 })],
+    past: [pastRow(PAST_GAMMA, "/work/gamma", "one", 0.1), pastRow("eeeeeeee-0000-4000-8000-000000000006", "/work/zeta", "four", 100)],
+    lines: { projects: { "/work/gamma": { next: { text: "ask about the third table", at: 1 } }, "/work/alpha": { next: { text: "not now", at: 1 } } }, sessions: {} },
   });
   await w.clock(2500);
-  const seen = (li) => w.page.text(li.querySelector(".state"));
-  assert.match(seen(w.project("/work/alpha")), /^Waiting on you: Write notes\.txt$/, "a cover: one short line");
-  const card = w.project("/work/zeta");
-  assert.ok(card.classList.contains("card"), "older projects are cards under Earlier");
-  assert.equal(seen(card), "4 days ago", "a card: one short line");
-  assert.equal(card.querySelector(".state").getAttribute("aria-hidden"), "true", "the short line is for the eye");
-  assert.match(w.page.text(card.querySelector(".sr")), /Last active 4 days ago\./, "the whole sentence is for the ear");
+  assert.equal(w.$("ov-title").textContent, "alpha needs an answer. beta is at work. The rest can wait.");
+  const seen = (cwd) => w.page.text(w.project(cwd).querySelector(".about"));
+  assert.equal(seen("/work/alpha"), "Wants to write notes.txt", "what it wants, before anything else");
+  assert.match(seen("/work/beta"), /12 minutes so far$/, "on what, and for how long");
+  assert.equal(seen("/work/gamma"), "Next time: ask about the third table", "a project at rest: the line you left there");
+  assert.equal(seen("/work/zeta"), "4 days ago", "or when it was last active");
+  assert.deepEqual(w.doc.querySelectorAll("li.project").map((li) => li.dataset.cwd), ["/work/alpha", "/work/beta", "/work/gamma", "/work/zeta"], "what waits, what works, then the newest");
+  assert.equal(w.$("projects").querySelectorAll("canvas, img, svg").length, 0, "no picture");
+  // The pictures an earlier version drew, and the choice of one, are gone; what was saved for them is not touched.
+  assert.ok(!fs.existsSync(path.join(THEME, "art.js")));
+  for (const f of fs.readdirSync(THEME).filter((x) => x.endsWith(".js"))) assert.doesNotMatch(fs.readFileSync(path.join(THEME, f), "utf8"), /undivided\.(art|picture|pictures)\b/, `${f} neither reads nor removes them`);
 });
 
 test("a calm request card: its key help waits behind a small Keys disclosure, still in the card", async (t) => {
@@ -989,17 +759,19 @@ test("a calm request card: its key help waits behind a small Keys disclosure, st
   await w.clock(3000);
   await w.press("y");
   await w.clock(100);
-  assert.ok(w.posts.some((p) => /\/answer$/.test(p.url) && p.body.answer?.allow === true), "y allowed it");
+  assert.ok(!w.posts.some((p) => /\/answer$/.test(p.url)), "a y may be the first letter of a word: it is held a moment");
+  await w.clock(LETTER_AFTER_MS);
+  assert.ok(w.posts.some((p) => /\/answer$/.test(p.url) && p.body.answer?.allow === true), "y alone allowed it");
 });
 
-test("text size and density: kept, set before the first paint, and every choice has its rule in the stylesheet", async () => {
+test("light, text size, width and density: kept, set before the first paint, and every choice has its rule in the stylesheet", async () => {
   const { SETTINGS, setChoice, savedChoice } = await import(pathToFileURL(path.join(THEME, "size.js")).href);
-  assert.deepEqual(SETTINGS.map((s) => s.name), ["size", "width", "density"]);
+  assert.deepEqual(SETTINGS.map((s) => s.name), ["light", "size", "width", "density"]);
   const early = fs.readFileSync(path.join(THEME, "face-early.js"), "utf8");
   const css = themeCss();
   for (const s of SETTINGS) {
     assert.ok(early.includes(`["${s.name}", "${s.key}", [${s.choices.map((c) => `"${c.id}"`).join(", ")}]]`), `face-early.js knows the same ${s.name} choices`);
-    for (const c of s.choices) if (c.id !== s.fallback) assert.ok(css.includes(`:root[data-${s.name}="${c.id}"]`), `a rule for ${s.name} ${c.id}`);
+    for (const c of s.choices) if (c.id !== s.fallback) assert.ok(css.includes(`[data-${s.name}="${c.id}"]`), `a rule for ${s.name} ${c.id}`);
     const kept = new Map();
     const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) };
     const attrs = new Map();
@@ -1312,12 +1084,12 @@ test("the new-session window: the connection is chosen, its models are listed, o
   assert.deepEqual(models(), through);
 
   w.$("fresh-text").value = "a first message";
-  w.$("fresh-connections").click();
+  pick(w, "fresh-runs", "more connections"); // the way to the connections is the last of them
   await settle();
   assert.deepEqual([w.$("fresh").hidden, w.$("conns").hidden], [true, false]);
   await w.press("Escape");
   assert.deepEqual([w.$("fresh").hidden, w.$("conns").hidden, w.$("fresh-text").value, w.$("fresh-runs").value], [false, true, "a first message", "g.example"], "back in the window as it was");
-  assert.equal(w.doc.activeElement, w.$("fresh-connections"));
+  assert.equal(w.doc.activeElement, w.$("fresh-runs"));
 
   pick(w, "fresh-model", "another model");
   assert.equal(w.doc.activeElement, w.$("fresh-model-id"));
@@ -1360,121 +1132,130 @@ test("a session says in its controls what it runs on and what it cost, and warns
   assert.equal(w.$("runs-differs").hidden, false, "put away over the message box, it stays in the controls");
 });
 
-// ---- the leaving note (R5) and the welcome ------------------------------------------------------------------------------------------
+// ---- leaving, and the welcome -------------------------------------------------------------------------------------------------------------
 
 const REPLY = "## Done\n\nI made the **tide chart** readable, see [the page](https://example.com/very/long/address).\n\n```js\nconst secret = 1;\n```\n\n- one `size` for all\n- no table";
-const noteOn = (w) => !w.$("left-note").hidden;
-/** Leaves with Ctrl+Shift+S, which lands on all projects. */
+const kind = (w) => w.doc.body.dataset.moment ?? null;
+const left = (w) => w.$("ov-left").textContent;
+/** Leaves with Ctrl+Shift+S, which lands on all projects, or goes back in from there. */
 async function stepOut(w) {
   await w.press("S", { ctrlKey: true, shiftKey: true });
   await w.clock(1000);
 }
 
-test("leaving: a note says where the project stands, what you asked and what it said, in words, without taking the cursor", async (t) => {
+test("leaving: a page says where the work stands and what you asked, and takes one line for next time; nothing is sent to the agent", async (t) => {
   const w = await mindful(t, {
     search: "?s=LA",
     sessions: [live("LA", "/work/alpha", { phase: "working" }), live("LB", "/work/beta", { phase: "idle" })],
     states: { LA: stateOf("LA", "/work/alpha", { items: [item("i1", "prompt", `please ${"make the chart readable ".repeat(12)}`), item("i2", "reply", REPLY)] }) },
   });
-  await w.clock(2500);
-  assert.equal(noteOn(w), false, "nothing was left yet");
-  await stepOut(w);
-  assert.equal(w.screen(), "overview");
-  assert.ok(noteOn(w));
-  const said = words(w, "left-note");
-  assert.match(said, /You left alpha\. It is still working\./);
-  assert.match(said, /As you left, it had saidDone: I made the tide chart readable, see the page\. one size for all\. no table/);
-  assert.doesNotMatch(said, /[*#`]|https:|secret/, "no marks, no addresses, no code");
-  const asked = w.$("left-note").querySelectorAll("dd")[0].textContent;
-  assert.ok(asked.length <= 121 && /(make|the|chart|readable)…$/.test(asked), `cut on a word: ${asked}`);
-  assert.ok(!w.$("left-note").contains(w.doc.activeElement), "the cursor is not in it");
-  const told = w.$("left-say").textContent;
-  assert.match(told, /^You left alpha\. It is still working\. You last asked: /, "said once to a screen reader");
-  assert.equal(w.$("left-say").getAttribute("role"), "status");
-  assert.deepEqual(w.changes(), [], "and nothing was sent");
+  await w.clock(90_000);
+  w.$("to-overview").click();
+  await settle();
+  assert.equal(kind(w), "leave");
+  assert.equal(w.screen(), "session", "nothing was left yet");
+  assert.equal(w.$("moment-say").textContent, "Leaving alpha.");
+  const said = words(w, "moment");
+  assert.match(said, /It goes on without you\./, "where it stands, and what becomes of it");
+  const asked = w.$("moment").querySelector(".lines").querySelectorAll("span")[1].textContent;
+  assert.ok(asked.length <= 201 && /(make|the|chart|readable)…$/.test(asked), `cut on a word: ${asked}`);
+  assert.equal(w.doc.activeElement, w.$("moment-write"), "the cursor is in the line for next time");
+  w.$("moment-write").value = "look at the axis labels";
+  await w.press("Enter", {}, w.$("moment-write"));
+  w.$("moment").querySelector("form").dispatchEvent({ type: "submit", bubbles: true });
+  await w.clock(1000);
+  assert.deepEqual([kind(w), w.screen()], [null, "overview"]);
+  assert.deepEqual(w.puts.filter((p) => p.next !== undefined), [{ cwd: "/work/alpha", sessionId: undefined, next: "look at the axis labels" }], "kept by the server, for the project");
+  assert.deepEqual(w.changes(), [], "and nothing was sent to the session");
+  assert.equal(left(w), "You have left alpha. It is still working.");
+  assert.equal(w.doc.activeElement, w.project("/work/alpha").querySelector("a.go"), "the cursor is on its project");
 
-  // The session goes on: the state follows the list; what was said stays worded as of leaving; it is not read out again.
+  // The session goes on: what is said of it follows the list.
   w.lists.sessions = [live("LA", "/work/alpha", { phase: "waiting", waiting: 1, waitingFor: "Write chart.js" }), live("LB", "/work/beta", { phase: "idle" })];
   await w.clock(2100);
-  assert.match(words(w, "left-note"), /It is waiting on you: Write chart\.js\..*As you left, it had said/);
+  assert.equal(left(w), "You have left alpha.", "the large sentence says that it needs an answer");
+  assert.match(w.$("ov-title").textContent, /^alpha needs an answer\./);
   w.lists.sessions = [live("LA", "/work/alpha", { phase: "finished", turnOk: true }), live("LB", "/work/beta", { phase: "idle" })];
   await w.clock(2100);
-  assert.match(words(w, "left-note"), /It has finished\..*As you left, it had said/, "it may have said more since");
+  assert.equal(left(w), "You have left alpha. It has finished.");
+  assert.match(w.page.text(w.project("/work/alpha")), /Next time: look at the axis labels/, "and at rest its row has your line");
   w.lists.sessions = [live("LB", "/work/beta", { phase: "idle" })];
   await w.clock(2100);
-  assert.match(words(w, "left-note"), /The session is closed\./);
-  assert.equal(w.$("left-say").textContent, told);
+  assert.match(left(w), /^You have left alpha\. .*(closed|not open)/i);
 });
 
-test("leaving: the note goes when it is put away, by button or Esc, and when you go back in", async (t) => {
+test("leaving: Esc and Stay stay, whatever the turn is doing; Ctrl+Shift+S goes straight out and straight back", async (t) => {
   const w = await mindful(t, {
     search: "?s=LA",
-    sessions: [live("LA", "/work/alpha", { phase: "finished", turnOk: false })],
-    states: { LA: stateOf("LA", "/work/alpha", { phase: "finished", turnOk: false, items: [item("i1", "prompt", "go"), item("i2", "reply", "Half way.")] }) },
+    sessions: [live("LA", "/work/alpha", { phase: "working" })],
+    states: { LA: stateOf("LA", "/work/alpha", { phase: "working", items: [item("i1", "prompt", "go"), item("i2", "reply", "Half way.")] }) },
   });
-  await w.clock(2500);
-  for (const away of [() => w.$("left-dismiss").click(), () => (w.$("left-dismiss").focus(), w.press("Escape"))]) {
-    await stepOut(w);
-    assert.match(words(w, "left-note"), /It was stopped\.You last askedgoIt last saidHalf way\./);
-    await away();
-    await w.clock(2100);
-    assert.equal(noteOn(w), false);
-    assert.equal(w.$("left-say").textContent, "");
-    assert.equal(w.doc.activeElement, w.project("/work/alpha").querySelector("a.go"), "the cursor is on its project");
-    await w.press("S", { ctrlKey: true, shiftKey: true });
-    await w.clock(1000);
-    assert.equal(w.loc.search, "?s=LA", "the way back in is still there");
+  await w.clock(90_000);
+  for (const stay of [() => w.press("Escape"), () => w.$("moment").querySelectorAll("button").find((b) => b.textContent === "Stay").click()]) {
+    w.$("log").focus();
+    await w.press("s");
+    assert.equal(kind(w), "leave");
+    await stay();
+    await settle();
+    assert.deepEqual([kind(w), w.screen()], [null, "session"]);
   }
-  await stepOut(w);
-  w.$("left-back").click();
-  await w.clock(1000);
-  assert.equal(w.loc.search, "?s=LA");
-  assert.equal(noteOn(w), false, "back in: it is gone");
+  assert.deepEqual(w.changes(), [], "the Esc that stays stops no turn");
+  for (let i = 0; i < 2; i++) {
+    await stepOut(w);
+    assert.deepEqual([kind(w), w.screen()], [null, "overview"], "no page on this way out");
+    assert.equal(left(w), "You have left alpha. It is still working.");
+    await stepOut(w);
+    assert.equal(w.loc.search, "?s=LA", "the way back in");
+  }
   assert.deepEqual(w.changes(), []);
 });
 
-test("leaving: the note is on the project's own page too, and not on another project's", async (t) => {
+test("leaving: what was left is one line on all projects, and on no project's own page", async (t) => {
   const w = await mindful(t, {
     search: "?s=LA",
-    sessions: [live("LA", "/work/alpha", { phase: "idle" }), live("LB", "/work/beta", { phase: "idle" })],
+    sessions: [live("LA", "/work/alpha", { phase: "idle" }), live("LB", "/work/beta", { phase: "idle" }), live("LB2", "/work/beta", { phase: "idle" })],
     states: { LA: stateOf("LA", "/work/alpha", { phase: "idle" }) },
   });
   await w.clock(2500);
   w.$("to-overview").click();
   await w.clock(1000);
-  assert.ok(w.$("projpane").contains(w.$("left-note")) && noteOn(w), "on the project's page");
-  assert.match(words(w, "left-note"), /You left alpha\. Nothing has been asked there yet\./);
-  w.$("projpane").querySelector("button").click(); // back to all projects
+  assert.equal(kind(w), null, "after a glance in which nothing was asked, no page");
+  assert.match(left(w), /^You have left alpha\./);
+  w.project("/work/beta").querySelector("a.go").click();
   await w.clock(1000);
-  assert.ok(w.$("ov-col").contains(w.$("left-note")) && noteOn(w), "and still there on all projects");
+  assert.equal(w.$("projpane").hidden, false, "beta's own page: it has two sessions");
+  assert.doesNotMatch(words(w, "projpane"), /alpha/);
+  assert.ok(w.$("projpane").querySelectorAll(".proj-name").every((n) => n.getAttribute("dir") === "auto"), "a title is laid out the way its own script runs");
 });
 
 test("leaving: a state that could not be read again is the one you saw, and a stopped turn is not called working", async (t) => {
-  await mindful(t); // the words of a reply are read off the elements its Markdown makes
-  const { leftOff, leftWords } = await import(pathToFileURL(path.join(THEME, "words.js")).href);
-  const { standing } = await import(pathToFileURL(path.join(THEME, "..", "kit", "portfolio.js")).href);
-  const off = (extra) => leftOff({ which: "LA", past: false, cwd: "/work/alpha", standing: standing(stateOf("LA", "/work/alpha", extra)) });
-  const asked = [item("i1", "prompt", "go")];
-  assert.equal(leftWords(off({ items: asked })).now, "It is still working.", "no list since: as you saw it");
-  assert.deepEqual(leftWords(off({ items: asked })).lines.at(-1), { label: "As you left", text: "It had not said anything yet." });
-  const row = (extra) => leftWords(off({ items: asked }), { live: [live("LA", "/work/alpha", extra)] }).now;
-  assert.equal(row({ phase: "failed", turnOk: false }), "It was stopped by an error.");
-  assert.equal(row({ phase: "failed", turnOk: null }), "It is still working.");
-  assert.equal(row({ phase: "waiting", waiting: 1, waitingFor: "Which fruit?" }), "It is waiting on you: Which fruit?");
-  assert.equal(row({ phase: "finished", ended: true }), "The session has ended.");
-  // A reply still being written is what it was saying, with no half word and no open mark.
-  const mid = off({ items: asked, live: { text: "I will **change the ti", thinking: "" } });
-  assert.equal(mid.said, "I will change the…");
-  assert.equal(leftWords(leftOff({ which: "P", past: true, cwd: "/work/alpha", standing: null }), { past: [], live: [] }).now, "You were reading a past session. Nothing runs in it here.");
+  const row = (extra) => [live("LA", "/work/alpha", extra), live("LB", "/work/beta", { phase: "idle" })];
+  const w = await mindful(t, { search: "?s=LA", sessions: row({ phase: "working" }), states: { LA: stateOf("LA", "/work/alpha", { phase: "working", items: [item("i1", "prompt", "go")] }) } });
+  await w.clock(2500);
+  w.lists.sessions = new Error("it cannot be read just now");
+  await stepOut(w);
+  assert.equal(left(w), "You have left alpha. It is still working.", "no list since: as you saw it");
+  for (const [extra, says] of [[{ phase: "failed", turnOk: false }, "It was stopped by an error."], [{ phase: "failed", turnOk: null }, "It is still working."], [{ phase: "finished", turnOk: false }, "It was stopped."], [{ phase: "waiting", waiting: 1, waitingFor: "Which fruit?" }, ""]]) {
+    w.lists.sessions = row(extra);
+    await w.clock(2100);
+    assert.equal(left(w), `You have left alpha.${says ? ` ${says}` : ""}`);
+  }
+  // From a past session, nothing is said of how it stands: nothing runs in it.
+  const p = await mindful(t, { search: `?p=${PAST_GAMMA}`, past: [pastRow(PAST_GAMMA, "/work/gamma", "one", 30)], states: { [PAST_GAMMA]: stateOf(PAST_GAMMA, "/work/gamma", { phase: "finished", items: [item("g1", "prompt", "go")] }) } });
+  await p.clock(2500);
+  await stepOut(p);
+  assert.equal(left(p), "You have left gamma.");
 });
 
-test("the welcome: with no sessions there is one line on what this is and one way to begin, with the cursor on it", async (t) => {
+test("the welcome: with no sessions there is what this is and one way to begin, with the cursor on it", async (t) => {
   const w = await mindful(t, {});
   await w.clock(2500);
   assert.equal(w.$("welcome").hidden, false);
-  assert.match(words(w, "welcome"), /Undivided is a quiet place to work with Claude Code/);
+  assert.equal(w.$("ov-title").textContent, "A quiet place to work with an agent.");
+  assert.match(words(w, "welcome"), /Undivided is a place to work with Claude Code/);
+  assert.doesNotMatch(words(w, "welcome"), /focus|calm|productiv|stress|health/i, "and claims nothing");
   assert.equal(w.doc.activeElement, w.$("welcome-begin"));
-  assert.equal(w.$("new-session").closest(".ov-new").hidden, true, "no second way beside it");
+  assert.deepEqual([w.$("new-session").hidden, w.$("filter").hidden, w.$("close-day").hidden], [true, true, true], "no second way beside it, nothing to find, no day to close");
   assert.equal(w.$("welcome-connect").closest(".welcome-need").hidden, true, "nothing is said of a login that is there, or cannot be told");
   w.$("welcome-begin").click();
   await w.clock(1000);
@@ -1486,8 +1267,8 @@ test("the welcome: with no sessions there is one line on what this is and one wa
   // The first session: the page is what it always is.
   w.lists.sessions = [live("LA", "/work/alpha", { phase: "idle" })];
   await w.clock(2100);
-  assert.equal(w.$("welcome").hidden, true);
-  assert.equal(w.$("new-session").closest(".ov-new").hidden, false);
+  assert.deepEqual([w.$("welcome").hidden, w.$("welcome-begin").hidden], [true, true]);
+  assert.deepEqual([w.$("new-session").hidden, w.$("filter").hidden], [false, false]);
 });
 
 test("the welcome: nobody signed in is said, with what to do, and is gone once you come back signed in", async (t) => {
@@ -1540,10 +1321,8 @@ test("leaving: a session closed since is gone back into as the past session it i
   w.lists.past = [pastRow(PAST_GAMMA, "/work/alpha", "the tide chart", 0)];
   for (const fn of w.win._l.focus) fn({});
   await w.clock(2100);
-  assert.match(words(w, "left-note"), /The session is closed\./);
-  assert.equal(w.$("left-back").hidden, false);
-  w.$("left-back").click();
-  await w.clock(1000);
+  assert.match(left(w), /closed/);
+  await stepOut(w);
   assert.equal(w.loc.search, `?p=${PAST_GAMMA}`, "its past session, to read or resume");
   await stepOut(w);
   await w.press("S", { ctrlKey: true, shiftKey: true });
@@ -1564,20 +1343,17 @@ test("leaving: a session closed since is gone back into as the past session it i
   await settle();
   await c.clock(2100);
   assert.equal(c.screen(), "overview");
-  c.$("left-back").click();
-  await c.clock(1000);
+  await stepOut(c);
   assert.equal(c.loc.search, `?p=${PAST_GAMMA}`);
 
   // One in which nothing was said leaves nothing behind.
   const n = await mindful(t, { search: "?s=LB", sessions: [live("LB", "/work/beta", { phase: "idle" }), live("LC", "/work/gamma")], states: { LB: stateOf("LB", "/work/beta", { phase: "idle" }) } });
   await n.clock(2500);
   await stepOut(n);
-  assert.equal(n.$("left-back").hidden, false);
-  n.$("left-back").focus();
+  assert.equal(n.doc.activeElement, n.project("/work/beta").querySelector("a.go"));
   n.lists.sessions = [live("LC", "/work/gamma")];
   await n.clock(2100);
-  assert.equal(n.$("left-back").hidden, true);
-  assert.equal(n.doc.activeElement, n.$("left-dismiss"), "the cursor does not fall to the page");
+  assert.equal(n.project("/work/beta"), null, "its project has gone from the page");
   await n.press("S", { ctrlKey: true, shiftKey: true });
   await n.clock(500);
   assert.equal(n.screen(), "overview", "there is nothing to go back into");
@@ -1592,33 +1368,64 @@ test("a session that is not open any more: it is not called new, no restart is b
   for (let i = 0; i < 4; i++) await w.clock(2000);
   assert.equal(w.$("prompt").disabled, true);
   assert.equal(w.$("empty").hidden, true, "not: Nothing has been said yet. Type a message below.");
-  assert.match(words(w, "now-words"), /is no longer running here: it was closed, or Undivided was started again\./);
+  assert.match(words(w, "now-say"), /is no longer running here: it was closed, or Undivided was started again\./);
   assert.match(w.doc.title, /^Not running - alpha/);
   assert.equal(w.doc.activeElement, w.$("log"));
 });
 
-test("leaving: Esc puts the note away first, wherever the cursor is on the page, and the next Esc is the page's", async (t) => {
+test("Enter in the find box opens the only match, or the one that waits; with several and none waiting it goes to the first and opens nothing", async (t) => {
+  const sessions = () => [live("LA", "/work/alpha", { phase: "idle" }), live("LB", "/work/beta", { phase: "waiting-on-you", waiting: 1, waitingFor: "Bash ls" }), live("LC", "/work/alps", { phase: "idle" })];
+  const type = async (w, words) => {
+    w.$("filter").focus();
+    w.$("filter").value = words;
+    w.$("filter").dispatchEvent(new Event("input"));
+    await w.clock(300);
+    await w.press("Enter");
+    await w.clock(300);
+  };
+  const inside = (w) => new URLSearchParams(location.search).get("s") ?? new URLSearchParams(location.search).get("p") ?? "";
+  let w = await mindful(t, { sessions: sessions() });
+  await w.clock(2500);
+  await type(w, "al");
+  assert.equal(w.screen(), "overview", "two match and neither waits: nothing is opened");
+  assert.ok(w.doc.activeElement.closest("li.project"), "the cursor is on the first of them");
+  await type(w, "alps");
+  assert.notEqual(w.screen(), "overview", "the only match is opened");
+  assert.deepEqual(w.changes(), [], "and nothing is sent by it");
+  w = await mindful(t, { sessions: sessions() });
+  await w.clock(2500);
+  await type(w, "");
+  assert.equal(w.screen(), "session", "nothing typed: the one that waits is opened");
+  assert.equal(inside(w), "LB");
+  assert.deepEqual(w.changes(), []);
+});
+
+test("steps that are done fold to one line that says what they were; one that failed never does, and the line opens them", async (t) => {
+  const step = (id, label, ok = true) => ({ id, type: "step", agentId: null, callId: id, label, detail: "", ok, result: "", ts: null });
+  const items = [item("p", "prompt", "go"), step("s1", "Read a.js"), step("s2", "Read b.js"), step("s3", "Bash ls"), step("s4", "Bash npm test", false), step("s5", "Edit a.js"), item("r", "reply", "Done.")];
+  const w = await mindful(t, { search: "?s=LA", sessions: [live("LA", "/work/alpha", { phase: "idle" })], states: { LA: stateOf("LA", "/work/alpha", { phase: "idle", items }) } });
+  await w.clock(2500);
+  const steps = () => w.$("items").querySelectorAll(".step");
+  const lines = () => w.$("items").querySelectorAll("button.fold");
+  assert.deepEqual(lines().map((b) => w.page.text(b)), ["3 steps: read 2, ran 1"]);
+  assert.deepEqual(steps().map((n) => n.classList.contains("folded")), [true, true, true, false, false], "the failed one stands, and one step alone needs no fold");
+  assert.equal(lines()[0].getAttribute("aria-expanded"), "false");
+  lines()[0].click();
+  assert.deepEqual([lines()[0].getAttribute("aria-expanded"), steps().some((n) => n.classList.contains("folded"))], ["true", false]);
+  assert.deepEqual(w.changes(), []);
+});
+
+test("Esc on all projects clears what was typed to find one, and nothing else", async (t) => {
   const w = await mindful(t, { search: "?s=LA", sessions: [live("LA", "/work/alpha", { phase: "idle" })], states: { LA: stateOf("LA", "/work/alpha", { phase: "idle" }) } });
   await w.clock(2500);
-  w.$("to-overview").click();
-  await w.clock(1000);
-  assert.ok(noteOn(w) && !w.$("projpane").hidden);
-  const at = w.doc.activeElement;
-  assert.ok(!w.$("left-note").contains(at));
-  await w.press("Escape");
-  assert.deepEqual([noteOn(w), w.$("projpane").hidden, w.doc.activeElement === at], [false, false, true], "the note only, and the cursor stays");
-  await w.press("Escape");
-  assert.equal(w.$("projpane").hidden, true);
-  await w.press("S", { ctrlKey: true, shiftKey: true });
-  await w.clock(1000);
   await stepOut(w);
-  // What is typed to find a project is cleared by its own Esc first.
   w.$("filter").value = "al";
   w.$("filter").focus();
   await w.press("Escape");
-  assert.deepEqual([w.$("filter").value, noteOn(w)], ["", true]);
+  assert.deepEqual([w.$("filter").value, w.screen()], ["", "overview"]);
+  assert.match(left(w), /^You have left alpha\./, "what was left is still said: there is nothing to put away");
   await w.press("Escape");
-  assert.equal(noteOn(w), false);
+  assert.match(left(w), /^You have left alpha\./);
 });
 
 test("the welcome: a connection that is saved and not in use is named, and the way back from the connections is the button they were opened from", async (t) => {
@@ -1643,24 +1450,37 @@ test("the welcome: a connection that is saved and not in use is named, and the w
   assert.equal(w.doc.activeElement, w.$("welcome-begin"), "nothing is missing now, so that button is gone: the cursor is on the next one");
 });
 
-test("the settings: the keys are the last thing in the document as they are on the page, so Tab follows the eye", async (t) => {
-  const w = await mindful(t);
-  assert.ok(w.$("ov-foot").children.at(-1).classList.contains("ov-keys"));
-  assert.doesNotMatch(themeCss(), /\.ov-keys \{[^}]*order:/);
+test("the settings: rows of what each thing is and what it is set to, the keys among them, in the order they are on the page, so Tab follows the eye", async (t) => {
+  const w = await mindful(t, { sessions: [live("LA", "/work/alpha")] });
+  await w.clock(2500);
+  assert.deepEqual(w.$("ov-foot").children.map((n) => n.id || n.className || n.tagName.toLowerCase()), ["settings-title", "settings"]);
+  assert.ok(w.$("ov-foot").querySelector(".settings").contains(w.$("ov-keys")) && w.$("ov-foot").querySelector(".settings").contains(w.$("full-ov")), "the keys and the full screen are rows as the rest are");
+  assert.deepEqual(w.$("ov-foot").querySelectorAll(".setname").map((n) => n.textContent), ["Light", "Typeface", "Text size", "Width", "Density", "When a session needs you", "When you leave a project", "After ten minutes away", "What new sessions run on", "Keys", "This window"]);
+  for (const sel of w.$("ov-foot").querySelectorAll("select")) assert.ok(sel.getAttribute("aria-label"), "each says what it sets");
+  for (const f of ["settings.css", "size.css"]) if (cssFiles().includes(f)) assert.doesNotMatch(fs.readFileSync(path.join(THEME, f), "utf8"), /\.(setrow|settings|ov-keys)[^{]*\{[^}]*[^-]order:/);
+  w.$("ov-menu").click();
+  await settle();
+  assert.equal(w.doc.activeElement, w.$("ov-foot").querySelector("select"), "the cursor is on the first");
+  await w.press("Escape");
+  assert.equal(w.$("ov-foot").hidden, true);
+  assert.equal(w.doc.activeElement, w.$("ov-menu"));
 });
 
-test("a fake agent is named on both screens, and only when it is one", async (t) => {
+test("a made-up agent is named in one place that is on both screens, and only when it is one", async (t) => {
   const marks = (w) => w.doc.querySelectorAll(".fake-mark");
   assert.equal(marks(await mindful(t)).length, 0);
   const w = await mindful(t, { fakeAgent: true });
-  assert.deepEqual(marks(w).map((n) => n.textContent), Array(2).fill("A fake agent answers here. Nothing is sent to Claude."));
-  assert.ok(w.$("ov-col").contains(marks(w)[0]) && w.$("foot").contains(marks(w)[1]));
+  assert.deepEqual(marks(w).map((n) => n.textContent), ["A made-up agent answers here. Nothing is sent to Claude."]);
+  assert.ok(marks(w)[0].parentNode === w.doc.body, "over both screens");
+  const css = noComments(themeCss());
+  assert.doesNotMatch(css, /(?<!body[^{},]*)\.fake-mark \{[^}]*display: none/, "never hidden everywhere");
+  assert.match(css, /body:not\(\[data-screen="overview"\]\) \.fake-mark, body\[data-moment\] \.fake-mark, body:has\(\.pane:not\(\[hidden\]\)\) \.fake-mark \{ display: none; \}/, "in a narrow window it is on the overview, which is seen first");
 });
 
-test("on a phone the state of the project left can be read whole, and a notice does not lie over the header's buttons", () => {
-  const phone = mediaBlocks(themeCss(), "max-width: 40rem");
-  assert.match(phone, /\.left-now \{[^}]*white-space: normal;[^}]*min-height: 3\.2em;/);
-  assert.match(phone, /\.banners \{ top: var\(--head\);/);
+test("what was left is said whole at any width, and a notice pushes nothing of its own out of the window", () => {
+  const css = noComments(themeCss());
+  assert.doesNotMatch(css, /\.ov-left \{[^}]*(nowrap|ellipsis|line-clamp)/, "never cut");
+  assert.match(css, /\.banners > \.banner, \.banners > \.heldq \{[^}]*max-height: 40vh; overflow-y: auto; display: flex; flex-wrap: wrap;/);
 });
 
 test("words in a script that runs from the right are laid out from the right: every place that shows a person's or an agent's words", async (t) => {
@@ -1668,20 +1488,23 @@ test("words in a script that runs from the right are laid out from the right: ev
   const w = await mindful(t, {
     search: "?s=LA",
     sessions: [live("LA", "/work/alpha", { phase: "idle", title: "\u05e9\u05dc\u05d5\u05dd" })],
+    lines: { projects: { "/work/alpha": { next: { text: "\u05e9\u05dc\u05d5\u05dd", at: 1 } } }, sessions: {} },
     states: { LA: stateOf("LA", "/work/alpha", { phase: "idle", title: "\u05e9\u05dc\u05d5\u05dd", items: [item("i1", "prompt", "\u05e9\u05dc\u05d5\u05dd"), item("i2", "reply", "# \u05e9\u05dc\u05d5\u05dd\n\n\u05e9\u05dc\u05d5\u05dd\n\n- \u05e9\u05dc\u05d5\u05dd\n\n  \u05e9\u05dc\u05d5\u05dd\n\n> \u05e9\u05dc\u05d5\u05dd\n\n| \u05e9 |\n|---|\n| \u05dc |\n\n```\ncode\n```")] }) },
   });
   await w.clock(2500);
-  for (const id of ["prompt", "here-title", "fresh-text", "name-input"]) assert.ok(auto(w.$(id)), id);
+  for (const id of ["prompt", "here-title", "here-one", "moment-say", "moment-write", "fresh-text", "name-input"]) assert.ok(auto(w.$(id)), id);
   const items = w.$("items");
   assert.ok(auto(items.querySelector("pre.prose")), "what you asked");
   for (const tag of ["h3", "p", "ul", "blockquote", "th", "td"]) assert.ok(auto(items.querySelector(".md").querySelector(tag)), tag);
   for (const tag of ["ul", "blockquote"]) assert.equal(items.querySelector(".md").querySelector(tag).querySelector("p").getAttribute("dir"), null, `a paragraph in a ${tag} goes the way of the whole`);
   assert.equal(items.querySelector("pre.md-code").getAttribute("dir"), null, "code keeps its own");
-  w.$("to-overview").click();
-  await w.clock(1000);
-  assert.ok(auto(w.$("projpane").querySelector(".proj-name")));
-  assert.ok(w.$("left-note").querySelectorAll("dd").length && w.$("left-note").querySelectorAll("dd").every(auto));
-  assert.ok(auto(w.$("left-note").querySelector(".left-now")));
+  // The lines of a moment, and the line you left on the overview.
+  await w.press("b", {}, w.$("log"));
+  assert.equal(kind(w), "again");
+  assert.ok(w.$("moment").querySelector(".lines").querySelectorAll("p").every(auto) && auto(w.$("moment").querySelector(".lead")));
+  await w.press("Escape");
+  await stepOut(w);
+  assert.ok(auto(w.project("/work/alpha").querySelector(".mine")));
 });
 
 test("a folder on Windows: its name, the way to it, and a folder inside it", async () => {

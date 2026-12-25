@@ -1,118 +1,48 @@
-/* Mindfulness: the overview (overview.js). Every project as a cover or a card, the box that finds one, and the welcome while there is
- * none. */
+/* The overview (overview.js): a sentence, and a list of names. What needs you is a little more, and what has been still for days a little less. What is read
+   on it, and on the pages that open in its place, begins a little higher than elsewhere: these are the screens with lists. */
+.overview { --top: clamp(3.5rem, 16vh, 9rem); }
+.overview .above { scroll-padding-block: 3.2rem; }
+/* one sentence to a line, where it fits: a name is never far from what is said of it */
+#ov-title > span { display: inline-block; }
+#ov-title > .then { color: var(--page-ink-quiet); }
+.ov-left { margin-top: 0.8rem; color: var(--page-ink-said); }
+.ov-status { margin-top: 0.8rem; color: var(--page-ink-quiet); max-width: 36rem; }
+.ov-left:empty, .ov-status:empty, #ov-title:empty { display: none; }
+.projects { margin-top: 1.6rem; }
+.projects:empty { display: none; }
+.list { list-style: none; margin: 0; padding: 0; }
+.project { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+.project a.go { display: grid; grid-template-columns: minmax(11.5rem, 32%) minmax(0, 1fr); gap: 1.5rem; align-items: baseline; padding: var(--row-pad) 0; line-height: 1.35; text-decoration: none; outline: none; }
+/* the whole row goes in, wherever it is pressed */
+.project a.go::after { content: ""; position: absolute; inset: 0; }
+/* a long name takes a second line before it is cut */
+.project .name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-weight: var(--w-name); text-decoration: underline 1px transparent; text-underline-offset: 0.25em; }
+.project .about { font-size: var(--t-small); color: var(--page-ink-quiet); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project .about .mine { font-size: calc(1rem * var(--text)); color: var(--page-ink-said); }
+/* what is under way, and for how long, is never cut: it takes a second line */
+.project:is([data-stands="working"], [data-stands="waiting"]) .about { white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
+.project[data-stands="working"] .about { color: var(--page-ink-said); }
+.project[data-stands="waiting"] .about { font-size: var(--t-read); color: var(--page-ink-wait); }
+.project.old .name { font-weight: var(--w-read); color: var(--page-ink-quiet); }
+.project .path { grid-column: 1 / -1; font-size: var(--t-small); color: var(--page-ink-quiet); margin-top: -0.4rem; padding-bottom: 0.4rem; overflow-wrap: anywhere; }
+.project:hover .name, .project a.go:focus .name { color: var(--page-ink); text-decoration-color: currentColor; }
+.project a.go:focus-visible .name { text-decoration-thickness: 2px; }
+/* the other way in to the row you are on */
+.newhere { position: relative; z-index: 1; min-height: 0; padding: 0.1rem 0 0.1rem 1.5rem; white-space: nowrap; opacity: 0; }
+.project:hover .newhere, .project:focus-within .newhere { opacity: 1; }
+.ov-more { display: flex; flex-wrap: wrap; gap: 0 1.6rem; margin-top: 0.8rem; }
+/* on the line, at its far end: some of what is over it is out of sight */
+.overview .below { flex: none; margin-left: auto; white-space: nowrap; padding: 0.9rem 0; min-height: 0; }
+.startform { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.startform:not(:focus-within) { visibility: hidden; }
 
-.overview { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
-.ov-col { width: min(var(--wide), 100% - 2 * var(--side)); margin-inline: auto; padding-bottom: 3rem; }
-.ov-col { position: relative; }
-.ov-head { height: var(--head); display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.ov-head h1 { font-size: calc(1.75rem * var(--text)); }
-.ov-head { flex-wrap: nowrap; }
-.ov-head h1 { flex: 1 1 auto; }
-.ov-status { font-size: calc(0.9rem * var(--text)); color: var(--page-ink-quiet); margin-bottom: 1rem; }
-.ov-status:empty { display: none; }
-
-/* find: a round control that opens into a field as you use it */
-.find { position: relative; display: flex; align-items: center; }
-.find-icon { position: absolute; left: 0.85rem; width: 1.15rem; height: 1.15rem; fill: none; stroke: var(--page-ink-quiet); stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
-.find input {
-  width: 2.9rem;
-  height: 2.9rem;
-  padding: 0 0.9rem 0 2.6rem;
-  border-radius: 999px;
-  font-size: calc(0.95rem * var(--text));
-  -webkit-appearance: none;
-  appearance: none;
-}
-body[data-ready] .find input { transition: width 600ms var(--ease); }
-.find input:focus, .find input:not(:placeholder-shown) { width: min(18rem, 60vw); }
-.find input:not(:focus):placeholder-shown::placeholder { color: transparent; }
-.find input::-webkit-search-cancel-button { -webkit-appearance: none; }
-
-.projects ol { list-style: none; margin: 0; padding: 0; }
-.covers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--covers-gap); margin-top: 1rem; }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: calc(var(--covers-gap) * 1.25) var(--covers-gap); }
-.earlier-head { font-size: calc(1.05rem * var(--text)); margin: var(--sec-gap) 0 0.9rem; }
-.project { position: relative; min-width: 0; }
-.project a.go { display: block; text-decoration: none; color: var(--page-ink); border-radius: 1.25rem; }
-.project .name { display: block; font-weight: 560; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.project .about { display: block; font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); margin-top: 0.15rem; overflow-wrap: anywhere; }
-.project .state[data-kind="waiting"] { color: var(--page-ink-wait); }
-.project .state[data-kind="waiting"]::before {
-  content: "";
-  display: inline-block;
-  width: 0.45rem;
-  height: 0.45rem;
-  margin-right: 0.45rem;
-  border-radius: 50%;
-  vertical-align: 0.08em;
-  background: rgb(var(--peach));
-  animation: soft 10s ease-in-out infinite;
-}
-.project .path { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); overflow-wrap: anywhere; margin-top: 0.2rem; }
-
-.cover .art { aspect-ratio: 1 / 0.86; transition: filter 600ms; }
-.cover a.go:hover .art, .cover a.go:focus-visible .art { filter: brightness(1.1); }
-.cover .name { font-size: calc(1.25rem * var(--text)); margin-top: 1rem; }
-
-/* an earlier project: the same thing smaller, its picture and its name under it; no box around them */
-.card .art { aspect-ratio: 1 / 0.86; border-radius: 0.9rem; transition: filter 600ms; }
-.card a.go:hover .art, .card a.go:focus-visible .art { filter: brightness(1.1); }
-.card .words { display: block; min-width: 0; margin-top: 0.65rem; }
-.card .name { font-size: calc(1rem * var(--text)); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card .about { font-size: calc(0.875rem * var(--text)); }
-/* a project's New session: a small glass pill laid over the top right of its cover or card, so its coming changes no layout */
-.project .newhere {
-  position: absolute;
-  top: 0.7rem;
-  right: 0.7rem;
-  min-height: 0;
-  padding: 0.3rem 0.8rem;
-  font-size: calc(0.875rem * var(--text));
-  background: color-mix(in srgb, var(--page-raised-glass) 92%, transparent);
-  color: var(--page-ink);
-  border-color: var(--line-2);
-  opacity: 0;
-}
-.card .newhere { top: 0.5rem; right: 0.5rem; padding: 0.2rem 0.6rem; }
-body[data-ready] .project .newhere { transition: opacity 300ms, background 300ms; }
-/* a project's New session shows for the one you are on (the keys' or the pointer's); elsewhere it waits out of sight */
-.project .newhere { visibility: hidden; }
-.overview.is-current .project:focus-within .newhere, .overview.is-current .project:hover .newhere { visibility: visible; opacity: 1; }
-.card .about { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-/* one bar over the projects: begin something new */
-.ov-new { display: flex; gap: 0.6rem; justify-content: flex-end; margin: 0.25rem 0 0.25rem; }
-.ov-more { margin-top: 1.25rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.startform {
-  display: none;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 1.25rem 1.35rem;
-  border-radius: 1.25rem;
-  border: 1px solid var(--line);
-  background: color-mix(in srgb, var(--page-raised) 60%, transparent);
-  color: var(--page-ink);
-}
-.startform label { font-size: calc(0.95rem * var(--text)); font-weight: 600; }
-.startform .row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-.startform input { flex: 1 1 18rem; min-width: 0; border-radius: 0.625rem; padding-inline: 1.15rem; }
-
-/* the page of projects while there is none: a picture, a line on what this is, and one way to begin */
-.welcome { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 30rem); gap: 3.5rem; align-items: center; margin-top: clamp(1rem, 9vh, 6rem); }
-.welcome-art { aspect-ratio: 1 / 0.86; }
-.welcome-words { display: flex; flex-direction: column; align-items: flex-start; gap: 1.1rem; }
-.welcome-words h2 { font-size: calc(1.5rem * var(--text)); }
-.welcome-lead { font-size: calc(1.0625rem * var(--text)); line-height: 1.65; color: var(--page-ink-said); }
-.welcome-how { color: var(--page-ink-quiet); }
-.welcome-need { display: flex; flex-direction: column; align-items: flex-start; gap: 0.8rem; padding: 0.2rem 0 0.2rem 1.1rem; border-left: 2px solid var(--line-2); }
-.welcome-first { color: var(--page-ink-wait); }
-.fake-mark { font-size: calc(0.875rem * var(--text)); color: var(--page-ink-wait); }
-
-@media (max-width: 40rem) {
-  .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  .welcome { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; margin-top: 0.5rem; }
-  .welcome-art { aspect-ratio: 1 / 0.6; }
-}
-@media (max-height: 680px) {
-  .ov-head h1 { font-size: calc(1.5rem * var(--text)); }
+/* where nothing hovers a control that shows only on hover would lie unseen under the finger: a new session is under the line, and on the project's page */
+@media (hover: none) { .newhere { display: none; } }
+@media (max-height: 560px) { .overview { --top: 3rem; } }
+@media (max-width: 44rem) {
+  .overview { --top: clamp(3.5rem, 10vh, 6rem); }
+  .project a.go { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; padding: 0.55rem 0; min-height: 2.75rem; }
+  .project .about { white-space: normal; line-height: 1.4; }
+  .project:not([data-stands="working"], [data-stands="waiting"]) .about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+  .newhere { display: none; }
 }

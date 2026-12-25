@@ -27,6 +27,8 @@
 //                             files(query)        a lookup, not a command: { ok: true, files: [path], truncated } or
 //                                                 { ok: false, error }, for the `@` picker. Names inside the session's folder;
 //                                                 it never sets meta.error (the picker says what went wrong).
+//                             lines()            reads the lines you left for yourself into meta.lines: { projects, sessions }, see GET /api/lines (null until read)
+//                             setLine(change)    writes one ({ cwd, next }, { cwd, visit: true } or { sessionId, here }); both are quiet, never the banner
 //                             commandsIn(cwd)    a lookup, not a command: { ok: true, commands: [{ name, description, argumentHint? }] }
 //                                                 or { ok: false, error }: what `/` offers in a session started in that folder (a project's
 //                                                 own skills and commands included), for the new-session window before a session
@@ -71,7 +73,7 @@
 //                             (start also gives { id }). None of them throws.
 //   store.meta                What is around the session, read-only, exposed the same way:
 //     subscribe(fn) / get()   { handle, reading, watching, watchOpening, watchOver, connection, note, attempt, capabilities, sessionCommands, sessions, past,
-//                               pastLoading, pastError, notice, error }
+//                               pastLoading, pastError, notice, error, silent }
 //        handle        the session's id, as kept in the page's URL, or null
 //        reading       the id of the past session being read (or watched), or null. While it is set `handle` is null, the
 //                      state is that session's history, and no command reaches any session: nothing can be sent.
@@ -86,6 +88,8 @@
 //        pastLoading   a list of past sessions is being fetched; pastError: why it could not be, or null
 //        notice        a plain sentence worth saying once (a resume that went to a session already open), or null
 //        error         the last command or request that failed, in words, or null
+//        silent        true while the server does not answer: the list of live sessions could not be read twice running. What the lists say is then
+//                      what was last read, and may no longer be so
 //        shell         the terminal's run in the session shown, or null (none yet, or another session is shown):
 //                      { running, command, output: [{ kind: "out" | "err", text }], exit: { code, signal, truncated } | null, error? }.
 //                      `output` is the raw text the command printed, ANSI codes and all (the kit's terminal part takes them out and puts the
@@ -108,7 +112,8 @@
 //                             A list that is read again and has not changed is kept as the same array, so nothing is drawn again for it;
 //                             of two reads of the live sessions under way, only the later one is kept. refreshSessions() resolves with true
 //                             when what it read is the list now.
-//     keepSessionsCurrent(everyMs = 2000)   reads the list of live sessions again every `everyMs` (not while the page is hidden),
+//     keepSessionsCurrent(everyMs = 2000, { whileHidden }?)   reads the list of live sessions again every `everyMs` (while the page is hidden only when
+//                             `whileHidden()` says so: a bell that is on),
 //                             so the list beside the open session says what each other session is doing. A read that fails says
 //                             nothing in the banner (the open session's own connection says when Undivided is gone) and the last list
 //                             stays; one that hangs is given up after 10 s. Returns a function that stops it; store.close() stops it too.
@@ -147,7 +152,7 @@ export function createStore(deps = {}) {
   const retry = { ...DEFAULT_RETRY, ...(deps.retry ?? {}) };
 
   let state = initialState({});
-  let meta = { handle: null, reading: null, watching: false, watchOpening: null, watchOver: null, connection: "none", note: null, attempt: 0, capabilities: null, sessionCommands: null, sessions: null, past: null, pastLoading: false, pastError: null, notice: null, error: null, shell: null };
+  let meta = { handle: null, reading: null, watching: false, watchOpening: null, watchOver: null, connection: "none", note: null, attempt: 0, capabilities: null, sessionCommands: null, sessions: null, past: null, pastLoading: false, pastError: null, notice: null, error: null, shell: null, lines: null, silent: false };
   const stateSubs = new Set();
   const metaSubs = new Set();
 
@@ -158,6 +163,7 @@ export function createStore(deps = {}) {
   let closed = false;
   let readSeq = 0; // a read of a past session that is not the latest one is dropped
   let watchAbort = null; // the AbortController of the watch stream being read, if one is
+  let listMissed = 0; // how many reads of the live sessions in a row brought nothing
   let listTimer = null; // the next read of the live sessions (keepSessionsCurrent), if one is due
   let listEvery = 0; // how often, in ms; 0 when the list is not being kept current
   let capsSeq = 0; // the same for a read of the capabilities
@@ -245,6 +251,10 @@ export function createStore(deps = {}) {
       setState(reduce(state, data));
     });
 
+    es.addEventListener("lines", (m) => {
+      if (current()) tookLines(parse(m));
+    });
+
     es.addEventListener("end", () => {
       if (!current()) return;
       // The session is over: no more events, and nothing to reconnect to.
@@ -294,6 +304,13 @@ export function createStore(deps = {}) {
     try { watchAbort?.abort(); } catch { /* ignore */ }
     watchAbort = null;
     lastSeq = NaN;
+  }
+
+  /** The person's own lines, whole, as the server has them now. Anything that is not that shape is left alone. */
+  function tookLines(data) {
+    if (!data || typeof data.projects !== "object" || typeof data.sessions !== "object" || !data.projects || !data.sessions) return false;
+    setMeta({ lines: { projects: data.projects, sessions: data.sessions } });
+    return true;
   }
 
   const parse = (m) => {
@@ -534,6 +551,8 @@ export function createStore(deps = {}) {
         }
         if (Number.isFinite(seq)) lastSeq = seq;
         setState(reduce(state, data));
+      } else if (m.event === "lines") {
+        tookLines(parse(m));
       } else if (m.event === "end") {
         finished = true;
         if (!ctx.started) {
@@ -725,6 +744,25 @@ export function createStore(deps = {}) {
   // ---- the public face ----------------------------------------------------------------------------
 
   const commands = {
+    /** Reads the person's own lines into meta.lines. Quiet: they are a convenience, and the page keeps what it has when they cannot be read. */
+    async lines() {
+      const r = await lookup("/api/lines");
+      if (!r.ok) return r;
+      return tookLines(r.body) ? { ok: true } : refuse("The server sent something that is not your lines.");
+    },
+    /** Writes one: { cwd, next }, { cwd, visit: true } or { sessionId, here }. meta.lines is then what the server kept. */
+    async setLine(change) {
+      if (!token) return refuse("This page has no launch token; reload it from Undivided's own address.");
+      if (typeof fetchFn !== "function") return refuse("This browser cannot reach Undivided.");
+      try {
+        const res = await fetchFn("/api/lines", { method: "PUT", headers: { "Content-Type": "application/json", "X-Undivided-Token": token }, body: JSON.stringify(change), keepalive: true });
+        const body = await res.json().catch(() => null);
+        if (!res.ok) return refuse(typeof body?.error === "string" && body.error ? body.error : `The server answered ${res.status}.`, { status: res.status });
+        return tookLines(body) ? { ok: true } : refuse("The server sent something that is not your lines.");
+      } catch (e) {
+        return refuse(`Could not reach Undivided: ${e?.message ?? e}`, { status: 0 });
+      }
+    },
     async start({ cwd, mode, model, effort, connection } = {}) {
       if (typeof cwd !== "string" || !cwd.trim()) return fail("Type the project folder first.");
       const body = { cwd: cwd.trim() };
@@ -1181,15 +1219,19 @@ export function createStore(deps = {}) {
       try {
         const list = await getJson("/api/sessions");
         if (mine !== listSeq) return; // a newer read was asked for: this one, slower, is older
+        listMissed = 0;
+        if (meta.silent) setMeta({ silent: false });
         // The same list read again is the same array: a subscriber that compares lists draws nothing for it.
         const same = Array.isArray(list) && Array.isArray(meta.sessions) && JSON.stringify(list) === JSON.stringify(meta.sessions);
         if (!same) setMeta({ sessions: list });
         return true;
       } catch (e) {
-        if (!quiet && mine === listSeq) setMeta({ error: `Could not list the live sessions: ${e.message}` });
+        if (mine !== listSeq) return;
+        if (++listMissed >= 2 && !meta.silent) setMeta({ silent: true }); // once may be chance
+        if (!quiet) setMeta({ error: `Could not list the live sessions: ${e.message}` });
       }
     },
-    keepSessionsCurrent(everyMs = 2000) {
+    keepSessionsCurrent(everyMs = 2000, { whileHidden = () => false } = {}) {
       clearTimer(listTimer);
       listEvery = Number.isFinite(everyMs) && everyMs > 0 ? everyMs : 2000;
       const due = () => {
@@ -1198,7 +1240,7 @@ export function createStore(deps = {}) {
           if (closed || !listEvery) return;
           // A read that hangs is given up waiting for after LIST_WAIT_MS, so the refreshing goes on; if it answers later it is
           // dropped as older than the next one.
-          if (!globalThis.document?.hidden) {
+          if (!globalThis.document?.hidden || whileHidden()) {
             let give;
             await Promise.race([metaApi.refreshSessions({ quiet: true }), new Promise((r) => (give = setTimer(r, LIST_WAIT_MS)))]);
             clearTimer(give);

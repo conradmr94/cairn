@@ -1,0 +1,20 @@
+/* A moment (moments.js): the three places of style.css, with the whole stage. What a moment has of its own is in its own stylesheet. */
+.moment .moment-body:empty { display: none; }
+.moment .sill > input { font-size: calc(1.1875rem * var(--text)); }
+.moment .sill > input:placeholder-shown { font-size: var(--t-read); }
+.moment .sill > .press { white-space: nowrap; }
+/* nothing to write and nothing to press: the horizon is only the horizon */
+.moment .sill.bare { visibility: hidden; }
+.moment .under { color: var(--page-ink-said); overflow-y: auto; scrollbar-width: none; -webkit-mask-image: linear-gradient(to bottom, transparent, black 0.5rem); mask-image: linear-gradient(to bottom, transparent, black 0.5rem); } /* what is more than there is room for, in large words or a low window, is a scroll away */
+.moment .above { scroll-padding-block: 1.5rem 5rem; } /* what the cursor goes to is clear of the fade at the foot */
+.moment .lead { white-space: pre-line; text-wrap: pretty; }
+.moment .under-say { text-wrap: balance; white-space: pre-line; } /* two things that are so are two lines */
+.moment .under button { color: var(--page-ink-said); }
+.moment .under button:hover { color: var(--page-ink); }
+/* a sentence you wrote may be long: it is read, not shouted */
+.moment .lines .mine { font-size: calc(1.1875rem * var(--text)); line-height: 1.5; }
+/* the picture that was there gives way to the next one (scene.js puts it over it, and takes it away) */
+.scene.was { animation: come 900ms var(--ease) reverse forwards; }
+body[data-ready] .veil { transition: opacity 900ms var(--ease); }
+/* large words in a low window: what can be pressed stands first, so that it is in sight */
+@media (max-height: 700px) { :root[data-size^="large"] .moment .under-do { order: -1; } }

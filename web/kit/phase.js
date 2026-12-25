@@ -13,7 +13,7 @@ export function turnActive(state) {
 export function phaseWords(state) {
   switch (state.phase) {
     case "working":
-      return { word: "Working", detail: state.now ?? "" };
+      return { word: "Working", detail: state.now === "Working" ? "" : state.now ?? "" }; // never "Working Working"
     case "waiting":
       return { word: "Waiting on you", detail: state.now ?? "" };
     case "failed":

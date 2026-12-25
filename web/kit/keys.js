@@ -10,8 +10,10 @@
 //   y / n            allow / deny a plain tool request, when you are not typing in a field. Never for a
 //                    question or a plan, and never one of the "always allow" choices. They are ignored for
 //                    half a second after a request appears, within two seconds of a key pressed in the message
-//                    box, when held down, and with any modifier, so a stray key cannot answer. Enter never
-//                    answers: it only presses a button you have moved to yourself.
+//                    box, when held down, and with any modifier, so a stray key cannot answer. And each answers only
+//                    when it is pressed alone: with anything typed in the two seconds before it, or any other key in the 0.7 seconds after it,
+//                    it is part of a word. Enter never answers: it only presses a button you have moved to yourself, and neither it nor Space
+//                    does that in the middle of typing.
 //   r                go to the request waiting on you (in the message box, where r is a letter: Ctrl+.)
 //   /                jump to the message box (when you are not in a box)
 //   Tab, Shift+Tab   move between controls; Enter or Space opens a step or presses a button

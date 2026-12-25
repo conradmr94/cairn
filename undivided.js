@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Undivided: the interactive session service. It drives Claude Code through the Agent SDK.
 //
-//   undivided [--host ADDR [--no-auth]] [--port N] [--fake] [--no-open] [--foreground]      (the `undivided` bin; or: node undivided.js ...)
+//   undivided [--host ADDR [--no-auth]] [--port N] [--fake | --demo] [--no-open] [--foreground]      (the `undivided` bin; or: node undivided.js ...)
 //   undivided status [--port N] [--host ADDR]
 //   undivided stop [--port N] [--host ADDR]
 //   undivided password
@@ -20,6 +20,8 @@
 //   --no-auth   LAN mode without a login. Anyone who can reach the port can run commands on this machine. Needs a non-loopback --host.
 //   --fake      use the fake agent (no Claude Code, no network) to try the interface by hand. It has a list of connections of its own, and
 //               is never taken for the real one, nor the other way round: a start of one says that the other has the port.
+//   --demo      the fake agent with made-up projects and sessions under way (src/adapter/demo.js), to look around. Their folders are made under
+//               ~/.undivided/demo. Everything said of --fake is so for it too.
 //   --no-open   do not open the browser.
 //
 // If Undivided is already running on the port (it answers GET /api/hello), nothing is started: the running one's address is
@@ -57,7 +59,7 @@ const { dropOldPassword, isOldHello, movePassword, oldNotes, OLD_INSTANCE_HEADER
 const { clearState, ensureStateDir, isAlive, readState, stateDir, writeState } = await import("./src/run-state.js");
 const { isLoopbackHost, isWildcardHost, loopbackFor, startSessionServer } = await import("./src/session/server.js");
 
-const USAGE = "usage: undivided [--host ADDR [--no-auth]] [--port N] [--fake] [--no-open] [--foreground]\n       undivided status [--port N] [--host ADDR]\n       undivided stop [--port N] [--host ADDR]\n       undivided password\n       undivided connect [--list | --use NAME | --remove NAME]\n       undivided --version\n";
+const USAGE = "usage: undivided [--host ADDR [--no-auth]] [--port N] [--fake | --demo] [--no-open] [--foreground]\n       undivided status [--port N] [--host ADDR]\n       undivided stop [--port N] [--host ADDR]\n       undivided password\n       undivided connect [--list | --use NAME | --remove NAME]\n       undivided --version\n";
 
 const PROBE_CONNECT_MS = 5000; // a refused connection to a non-loopback address of this machine can take 2 s on Windows
 const PROBE_ANSWER_MS = 1500; // once connected, how long the hello may take
@@ -159,7 +161,7 @@ async function show(url) {
 }
 
 function parseArgs(argv) {
-  const out = { command: "start", host: null, noAuth: false, port: 4378, fake: false, open: true, foreground: false, logFile: null };
+  const out = { command: "start", host: null, noAuth: false, port: 4378, fake: false, demo: false, open: true, foreground: false, logFile: null };
   if (argv[0] === "stop" || argv[0] === "status") {
     out.command = argv[0];
     argv = argv.slice(1);
@@ -167,6 +169,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--fake") out.fake = true;
+    else if (a === "--demo") out.fake = out.demo = true;
     else if (a === "--foreground") out.foreground = true;
     else if (a === "--log-file") out.logFile = argv[++i] ?? null; // not in the usage: the background start tells the server where its log is
     else if (a === "--no-open") out.open = false;
@@ -440,7 +443,7 @@ async function startInBackground() {
     logFile = path.join(dir, args.port === 0 ? `undivided-auto-${process.pid}.log` : `undivided-${args.port}.log`);
     if (fs.existsSync(logFile) && fs.statSync(logFile).size > 1024 * 1024) fs.truncateSync(logFile); // the log does not grow for ever
     const log = fs.openSync(logFile, "a", 0o600);
-    const serve = [fileURLToPath(import.meta.url), "--foreground", "--no-open", "--port", String(args.port), "--log-file", logFile, ...(args.fake ? ["--fake"] : []), ...(args.host ? ["--host", args.host] : []), ...(args.noAuth ? ["--no-auth"] : [])];
+    const serve = [fileURLToPath(import.meta.url), "--foreground", "--no-open", "--port", String(args.port), "--log-file", logFile, ...(args.demo ? ["--demo"] : args.fake ? ["--fake"] : []), ...(args.host ? ["--host", args.host] : []), ...(args.noAuth ? ["--no-auth"] : [])];
     child = spawn(process.execPath, serve, { detached: true, stdio: ["ignore", log, log, "ipc"], windowsHide: true });
     fs.closeSync(log);
   } catch (e) {
@@ -521,8 +524,14 @@ const loginDelayMs = Number(process.env.UNDIVIDED_LOGIN_DELAY_MS);
 // known to it only so that their keys are taken out of what the terminal panel prints.)
 const connections = args.fake ? createConnections({ file: path.join(path.dirname(connectionsPath()), "connections-fake.json"), others: [createConnections()] }) : createConnections();
 let srv;
+let demo = null;
+let demoRoot = null;
 try {
-  srv = await startSessionServer({ adapter: createAdapter({ connections }), connections, fake: args.fake, port: args.port, host: args.host ?? "127.0.0.1", noAuth: args.noAuth, delayMs: loginDelayMs, login: !args.noAuth && !!args.host && !isLoopbackHost(args.host), onWarning: (m) => process.stderr.write(`Undivided: ${m}\n`) });
+  if (args.demo) {
+    demo = await import("./src/adapter/demo.js");
+    demoRoot = demo.demoFolders(process.env.UNDIVIDED_DEMO_DIR || path.join(path.dirname(connectionsPath()), "demo"));
+  }
+  srv = await startSessionServer({ adapter: createAdapter({ connections, ...(demo ? { demo: demo.demoTurn, past: demo.demoPast(demoRoot) } : {}) }), connections, fake: args.fake, port: args.port, host: args.host ?? "127.0.0.1", noAuth: args.noAuth, delayMs: loginDelayMs, login: !args.noAuth && !!args.host && !isLoopbackHost(args.host), onWarning: (m) => process.stderr.write(`Undivided: ${m}\n`) });
 } catch (e) {
   if (e?.code === "EADDRINUSE") {
     // Another start was first, between the look and the listen, or something else took the port.
@@ -539,6 +548,7 @@ try {
   process.stderr.write(`Undivided could not start: ${e.message}\n`);
   process.exit(1);
 }
+demo?.startDemo(srv.service, demoRoot);
 announceLan(srv.port, args.host, args.noAuth, `Undivided (${args.fake ? "fake agent" : "Claude Code"}) at ${srv.origin}/\n`);
 try {
   writeState(srv.port, { pid: process.pid, instance: srv.instance, startedAt: new Date().toISOString(), log: args.logFile, host: args.host, noAuth: args.noAuth, fake: args.fake });

@@ -10,8 +10,9 @@
 //     env          the environment of the command. Default: this process's. Always less every credential and address of Claude Code's
 //                  (plainEnv of src/connections.js): a login or a key is not for a command to read.
 //     variables    says which other variables hold the key of a saved connection (names); they are left out too.
-//     redact       takes the saved keys out of a piece of output before it is kept or handed on (a command can print the file they are in).
-//                  A key that arrives in two pieces is not found.
+//     keyStream    makes what takes the saved keys out of a run's output before it is kept or handed on (createKeyStream of
+//                  src/connections.js; a command can print the file they are in). Output comes in pieces and a key can be cut anywhere, so an end
+//                  that could be the start of one is held back until more comes; a few letters that say nothing are let go after HELD_MS.
 //     killAfterMs  how long a stop waits after SIGTERM before SIGKILL (default 3000).
 //     keepBytes    how much output a run keeps for a reader that comes later (default 1 MiB), in blocks of at least 4 KiB (so many tiny
 //                  writes are few objects; the oldest block goes first, so a little less than keepBytes may be kept).
@@ -48,6 +49,7 @@ export const MAX_COMMAND_BYTES = 8 * 1024;
 const KEEP_BYTES = 1024 * 1024;
 const KILL_AFTER_MS = 3000;
 const IDLE_MS = 1000;
+const HELD_MS = 150;
 const BLOCK_BYTES = 4096; // kept output grows a block to this much before it starts another
 const MAX_GROUPS = 16; // process groups remembered for a session after their run is over
 const CHUNK_BYTES = 64 * 1024; // one `out` or `err` event is at most this much
@@ -69,7 +71,7 @@ export function checkShellCommand(command) {
   return null;
 }
 
-export function createShells({ shell = process.env.SHELL, login = true, env = process.env, variables = () => [], redact = (text) => text, killAfterMs = KILL_AFTER_MS, keepBytes = KEEP_BYTES, idleMs = IDLE_MS, platform = process.platform } = {}) {
+export function createShells({ shell = process.env.SHELL, login = true, env = process.env, variables = () => [], keyStream = null, killAfterMs = KILL_AFTER_MS, keepBytes = KEEP_BYTES, idleMs = IDLE_MS, platform = process.platform } = {}) {
   /** sessionId -> the latest run of that session */
   const runs = new Map();
   const live = new Set(); // runs not over, so closeAll reaches them even when their session has gone
@@ -138,8 +140,10 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
     if (run.stopping) killGroup(run.child.pid, "SIGKILL");
     else if (run.child?.pid && groupAlive(run.child.pid)) remember(run);
     for (const d of run.decoders) {
+      clearTimeout(d.timer);
       const rest = d.decoder.end();
-      if (rest) push(run, d.kind, rest);
+      if (!d.keys) push(run, d.kind, rest);
+      else push(run, d.kind, d.keys.push(rest) + d.keys.end());
     }
     run.child?.stdout?.destroy();
     run.child?.stderr?.destroy();
@@ -159,7 +163,6 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
   /** Keeps a piece of output (the last `keepBytes` of it, in blocks) and hands it to every reader. */
   function push(run, kind, text) {
     if (!text) return;
-    text = redact(text);
     for (let at = 0; at < text.length; ) {
       // At most CHUNK_BYTES a piece; a piece is cut on a character, never inside one.
       let end = Math.min(text.length, at + CHUNK_BYTES / 3);
@@ -210,9 +213,16 @@ export function createShells({ shell = process.env.SHELL, login = true, env = pr
     arm();
     for (const [kind, stream] of [["out", child.stdout], ["err", child.stderr]]) {
       const decoder = new StringDecoder("utf8");
-      run.decoders.push({ kind, decoder });
+      const d = { kind, decoder, keys: keyStream?.() ?? null, timer: null };
+      run.decoders.push(d);
       stream.on("data", (buf) => {
-        push(run, kind, decoder.write(buf));
+        const text = decoder.write(buf);
+        push(run, kind, d.keys ? d.keys.push(text) : text);
+        clearTimeout(d.timer);
+        if (d.keys) {
+          d.timer = setTimeout(() => run.over || push(run, kind, d.keys.settle()), HELD_MS);
+          d.timer.unref?.();
+        }
         if (run.exited) waitForTail(run); // output is still coming: not silent yet
       });
       stream.on("error", () => {});

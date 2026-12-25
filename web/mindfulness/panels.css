@@ -1,58 +1,50 @@
-/* Mindfulness: the panels beside the conversation (panels.js): changes, files, terminal, background tasks; and their buttons. */
-
-/* the panels' icons in the head: quiet until one is open; then it is the one light thing there */
-.panel-buttons { display: flex; align-items: center; gap: 0.15rem; padding-right: 0.6rem; margin-right: 0.1rem; border-right: 1px solid var(--line-2); }
-.panel-buttons:not(:has(.panel-btn:not([hidden]))) { display: none; }
-.panel-btn { position: relative; }
-.panel-btn[aria-expanded="true"] { background: var(--go-ground); color: var(--go-ink); }
-.panel-count { position: absolute; top: 0.1rem; right: 0.05rem; font-size: calc(0.875rem * var(--text)); font-weight: 600; line-height: 1; color: var(--page-ink-now); }
-.panel-btn[aria-expanded="true"] .panel-count { display: none; }
-
-.statuspanel { border-top: 1px solid var(--line); padding-top: 0.9rem; }
-
-/* ---- a panel beside the conversation: it lies on the room itself, one hairline between it and the work.
-        In a narrow window it lies over the conversation instead, on the ground, and never over the foot. */
+/* The panels beside the conversation (panels.js): each lies on the ground, one hairline between it and the work. In a narrow window it lies over the
+   conversation instead, under the head, and never over the foot. What is in each is the kit's. */
+.panel-buttons { display: flex; gap: 0 1.6rem; }
+.panel-btn { white-space: nowrap; }
+.panel-btn[aria-expanded="true"] { color: var(--page-ink); font-weight: var(--w-name); }
+body[data-ready] .side:not([hidden]) { animation: come 240ms var(--ease); }
 .side {
-  grid-row: 2 / 3;
+  grid-row: 1;
   grid-column: 1;
   z-index: 6;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: 0.25rem var(--side) 1.5rem;
+  margin-top: var(--head);
+  padding: 1rem var(--x) 1.5rem;
+  border-top: 1px solid var(--line-2);
   background: var(--page-ground);
   color: var(--page-ink);
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
-  font-size: calc(0.9rem * var(--text));
+  font-size: var(--t-small);
   scrollbar-width: thin;
 }
-.side[hidden] { display: none; }
 /* the handle on the panel's left edge: nothing to see until it is pointed at or has the keyboard */
-.side-grip { display: none; grid-row: 2 / 4; grid-column: 2; justify-self: start; z-index: 7; width: 0.9rem; margin-left: -0.45rem; cursor: col-resize; touch-action: none; position: relative; }
+.side-grip { display: none; grid-row: 1 / 3; grid-column: 2; justify-self: start; z-index: 7; width: 0.9rem; margin-left: -0.45rem; cursor: col-resize; touch-action: none; position: relative; }
 .side-grip::after { content: ""; position: absolute; inset: 0 auto 0 calc(50% - 1px); border-left: 2px solid transparent; transition: border-color 200ms var(--ease); }
 .side-grip:hover::after, .side-grip:focus-visible::after, .session[data-sizing] .side-grip::after { border-left-color: var(--page-ink-quiet); }
 .side-grip:focus-visible { outline: none; }
-.side-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
-.side-head h2 { font-size: calc(1.1rem * var(--text)); font-weight: 600; }
+.side-head { display: flex; align-items: center; gap: 1.6rem; }
+.side-head h2 { flex: 1; font-size: var(--t-read); }
 .side-body { display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; }
-.side-body[hidden] { display: none; }
 .side-none { color: var(--page-ink-quiet); }
 .side .chhead h2, .side #changes-close, .side .agents > summary, .side .statuspanel > summary { display: none; }
 .side .statuspanel { border-top: 0; padding-top: 0; }
-.side .stclose { display: none; } /* how to close the kit's fold: here Esc and the icon close the panel */
+.side .stclose { display: none; } /* how to close the kit's fold: here Esc and Close close the panel */
 /* a background task: what it is on one line, its state and time quiet beside it, its Stop at the end */
 .side .stlist { list-style: none; padding-left: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .side .stlist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.75rem; }
 .side .stlist .label { flex: 1 1 60%; color: var(--page-ink); overflow-wrap: anywhere; order: -1; }
-.side .stlist .st, .side .stlist .kind, .side .stlist .started, .side .stlist .unfinished-why { color: var(--page-ink-quiet); font-size: calc(0.875rem * var(--text)); }
-.side .stlist li[data-status="running"] .st { color: var(--page-ink-now); }
-.side .chhead { justify-content: flex-end; }
+.side .stlist .st, .side .stlist .kind, .side .stlist .started, .side .stlist .unfinished-why { color: var(--page-ink-quiet); font-size: var(--t-small); }
+.side .stlist li[data-status="running"] .st { color: var(--page-ink); }
+.side :is(.chhead, .files-head) { display: contents; }
 /* the status in the panel: only what there is to see. A section with nothing in it, and the notes, are left out. */
 .side .stsec[data-empty="true"], .side .stnote, .side .stasks { display: none; }
 .side .stsec { margin-top: 0; }
-.side .stsec h3, .side .agent-body h4 { font-size: calc(0.875rem * var(--text)); font-weight: 600; color: var(--page-ink-quiet); }
+.side .stsec h3, .side .agent-body h4 { font-size: var(--t-small); font-weight: var(--w-name); color: var(--page-ink-quiet); }
 .side .statuspanel > div { display: flex; flex-direction: column; gap: 1.1rem; }
 .side .stactions { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin-top: 0.5rem; }
 /* subagents: one line each, a dot for its state before its name and task; opened, what it was asked, its steps, what it returned */
@@ -61,41 +53,41 @@
 .side .agent-entry[data-depth="2"] { margin-left: 2.2rem; }
 .side .agent-entry > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.1rem 0.6rem; padding: 0.35rem 0; cursor: pointer; list-style: none; }
 .side .agent-entry > summary::-webkit-details-marker { display: none; }
-.side .agent-entry > summary::before { content: ""; flex: none; align-self: center; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: rgb(185, 190, 208); }
-.side .agent-entry[data-status="running"] > summary::before { background: rgb(var(--mint)); }
-.side .agent-entry[data-status="failed"] > summary::before { background: rgb(var(--peach)); }
+.side .agent-entry > summary::before { content: ""; flex: none; align-self: center; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--edge); }
+.side .agent-entry[data-status="running"] > summary::before { background: var(--page-ink); }
+.side .agent-entry[data-status="failed"] > summary::before { background: var(--page-ink-warn); }
 .side .agent-entry > summary .st, .side .agent-steps .st { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.side .agent-entry[data-status="failed"] > summary .st, .side .agent-steps li[data-status="failed"] .st { position: static; width: auto; height: auto; clip-path: none; font-weight: 600; color: var(--page-ink-warn); }
-.side .agent-entry > summary .label { flex: 1 1 0; min-width: 0; font-weight: 500; }
-.side .agent-entry > summary .doing { flex: 1 1 100%; padding-left: 1.1rem; color: var(--page-ink-now); font-size: calc(0.875rem * var(--text)); }
+.side .agent-entry[data-status="failed"] > summary .st, .side .agent-steps li[data-status="failed"] .st { position: static; width: auto; height: auto; clip-path: none; font-weight: var(--w-name); color: var(--page-ink-warn); }
+.side .agent-entry > summary .label { flex: 1 1 0; min-width: 0; font-weight: var(--w-name); }
+.side .agent-entry > summary .doing { flex: 1 1 100%; padding-left: 1.1rem; color: var(--page-ink); font-size: var(--t-small); }
 .side .agent-body { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.2rem 0 1rem 1.1rem; }
 .side .agent-body h4:not(:first-child) { margin-top: 0.6rem; }
 .side .agent-body p:first-child { margin-top: 0; }
 .side .agent-body p:last-child { margin-bottom: 0; }
-.side .agent-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; font-family: var(--mono); font-size: calc(0.875rem * var(--text)); color: var(--page-ink-quiet); }
+.side .agent-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; font-family: var(--mono); font-size: var(--t-small); color: var(--page-ink-quiet); }
 .side .agent-steps li { display: flex; flex-wrap: wrap; gap: 0 0.6rem; overflow-wrap: anywhere; }
-.side .agent-steps li[data-status="running"] { color: var(--page-ink-now); }
+.side .agent-steps li[data-status="running"] { color: var(--page-ink); }
 .side .agent-steps .why { color: var(--page-ink-warn); }
 /* what the list is measured against is said to a screen reader and on the Refresh button's hover, not as a paragraph (show, don't tell) */
 .side .chbasis { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* the terminal: what ran and what it printed, on the room; the line you type in is the one sunk surface, like the message box */
+/* the terminal: what ran and what it printed; the line you type on is a line, like the message box */
 .side #terminal-title, .side #terminal-close { display: none; }
 .side[data-panel="terminal"] { overflow: hidden; }
 .side[data-panel="terminal"] .side-body { flex: 1; }
 .terminal { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .terminal[hidden], .terminal [hidden] { display: none; }
-.terminal-head { display: flex; justify-content: flex-end; }
-#terminal-note, #terminal-status { color: var(--page-ink-quiet); font-size: calc(0.875rem * var(--text)); }
-#terminal-command { font-family: var(--mono); font-size: calc(0.875rem * var(--text)); color: var(--page-ink); overflow-wrap: anywhere; }
-.terminal-prompt { color: var(--page-ink-now); margin-right: 0.6rem; }
-#terminal-output { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; border: 0; background: transparent; font-family: var(--mono); font-size: calc(0.875rem * var(--text)); line-height: 1.6; color: var(--page-ink-code); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
+.side .terminal-head, #terminal-stop:disabled { display: none; }
+#terminal-note, #terminal-status { color: var(--page-ink-quiet); font-size: var(--t-small); }
+#terminal-command { font-family: var(--mono); font-size: var(--t-small); color: var(--page-ink); overflow-wrap: anywhere; }
+.terminal-prompt { color: var(--page-ink); margin-right: 0.6rem; }
+#terminal-output { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 0; border: 0; background: transparent; font-family: var(--mono); font-size: var(--t-small); line-height: 1.6; color: var(--page-ink-code); white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin; }
 .terminal-err { color: var(--page-ink-warn); }
 #terminal-form { display: flex; gap: 0.5rem; align-items: center; }
 .terminal-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-#terminal-input { flex: 1; min-width: 0; font-family: var(--mono); font-size: calc(0.875rem * var(--text)); }
+#terminal-input { flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--t-small); }
 
-/* the files: a tree of names, and under it the file that was chosen, on the room like everything else */
+/* the files: a tree of names, and under it the file that was chosen */
 .side #files-title, .side #files-close { display: none; }
 .side[data-panel="files"] { overflow: hidden; }
 .side[data-panel="files"] .side-body { flex: 1; }
@@ -106,52 +98,50 @@
 #files-tree { grid-row: 3; grid-column: 1; overflow: auto; min-height: 0; scrollbar-width: thin; }
 #files-view { grid-row: 3; grid-column: 2; overflow: auto; min-height: 0; scrollbar-width: thin; }
 .files[hidden], .files [hidden] { display: none; }
-.files-head { display: flex; justify-content: flex-end; }
-#files-status, #files-view-note { color: var(--page-ink-quiet); font-size: calc(0.875rem * var(--text)); }
+#files-status, #files-view-note { color: var(--page-ink-quiet); font-size: var(--t-small); }
 #files-tree, .files-children { list-style: none; margin: 0; padding: 0; }
 .files-children { padding-left: 1.1rem; border-left: 1px solid var(--line); margin-left: 0.45rem; }
-.files-entry { font-size: calc(0.875rem * var(--text)); }
+.files-entry { font-size: var(--t-small); }
 .files-entry > .files-name { min-height: 0; padding: 0.22rem 0.4rem; border: 0; border-radius: 0.4rem; background: transparent; color: var(--page-ink-quiet); text-align: left; overflow-wrap: anywhere; }
 .files-entry[data-kind="dir"] > .files-name { color: var(--page-ink-said); }
 .files-entry[data-kind="dir"] > .files-name::before { content: ""; display: inline-block; width: 0.35rem; height: 0.35rem; margin-right: 0.55rem; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-0.15rem) rotate(-45deg); }
 .files-entry[data-kind="dir"] > .files-name[aria-expanded="true"]::before { transform: translateY(-0.2rem) rotate(45deg); }
 .files-entry > .files-name:hover, .files-entry > .files-name:focus-visible { color: var(--page-ink); }
-.files-entry > .files-name[aria-current="true"] { color: var(--page-ink-now); }
+.files-entry > .files-name[aria-current="true"] { color: var(--page-ink); }
 .files-entry[data-ignored="true"] > .files-name { opacity: 1; font-style: italic; }
 .files-size, .files-ignored { display: none; }
 .files-empty, .files-cut { color: var(--page-ink-quiet); padding: 0.22rem 0.4rem; }
 #files-view { display: flex; flex-direction: column; gap: 0.5rem; min-width: 0; }
-#files-view-title { font-size: calc(0.875rem * var(--text)); font-weight: 600; overflow-wrap: anywhere; }
-#files-lines { font-family: var(--mono); font-size: calc(0.875rem * var(--text)); line-height: 1.6; color: var(--page-ink-code); }
+#files-view-title { font-size: var(--t-small); font-weight: var(--w-name); overflow-wrap: anywhere; }
+#files-lines { font-family: var(--mono); font-size: var(--t-small); line-height: 1.6; color: var(--page-ink-code); }
 .files-line { display: flex; gap: 1rem; white-space: pre; }
 .files-num { flex: none; min-width: 2.5ch; text-align: right; color: var(--page-ink-quiet); user-select: none; }
 .files-picture { max-width: 100%; height: auto; border-radius: 0.4rem; }
 .agents summary, .statuspanel summary { cursor: pointer; }
-.agents .hint, .statuspanel .hint, .stwords { color: var(--page-ink-quiet); font-size: calc(0.875rem * var(--text)); }
+.agents .hint, .statuspanel .hint, .stwords { color: var(--page-ink-quiet); font-size: var(--t-small); }
 .stlist { margin: 0.25rem 0; padding-left: 1.25rem; }
 .stsec { margin-top: 0.75rem; }
 .agent-entry { margin-top: 0.5rem; overflow-wrap: anywhere; }
 .changes { display: flex; flex-direction: column; gap: 0.5rem; }
 .chhead { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
 .chhead h2 { flex: 1 1 auto; }
-.chbasis, .chsummary { color: var(--page-ink-quiet); font-size: calc(0.875rem * var(--text)); }
+.chbasis, .chsummary { color: var(--page-ink-quiet); font-size: var(--t-small); }
 .chlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.2rem; }
-.chfile { width: 100%; text-align: left; display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; border-radius: 0.8rem; border-color: transparent; font-size: calc(0.875rem * var(--text)); overflow-wrap: anywhere; }
-.chfile:hover, .chfile:focus-visible { border-color: var(--line-2); }
-.chdiff { max-height: 50vh; padding: 0.75rem; font-size: calc(0.875rem * var(--text)); }
-.chdiffhead { display: flex; flex-wrap: wrap; gap: 0.4rem 0.75rem; align-items: center; margin-bottom: 0.5rem; font-family: var(--face); }
+.chfile { width: 100%; text-align: left; display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; font-size: var(--t-small); overflow-wrap: anywhere; }
+.chfile[aria-expanded="true"], .chfile[aria-current="true"] { color: var(--page-ink); }
+/* one file's changes: drawn as a request draws them */
+.side .chdiff { max-height: none; overflow: visible; padding: 0; border: 0; font-size: var(--t-small); }
+.chdiffhead { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; align-items: baseline; margin-bottom: 1rem; font-family: var(--face); color: var(--page-ink-quiet); white-space: normal; }
+.chdiffhead .chback { flex: 1 1 100%; }
+.chdiffhead .chpath { color: var(--page-ink); font-weight: var(--w-name); }
+.chrows { outline-offset: 6px; padding-inline: 0.5rem; margin-inline: -0.5rem; }
+.chrows .drow.before, .chrows .drow.note { color: var(--page-ink-quiet); }
+.chrows .drow.hunk { margin-top: 1.2rem; padding-block: 0.2rem; color: var(--page-ink-quiet); font-family: var(--face); grid-template-columns: minmax(0, 1fr); }
+.chrows .drow.hunk .mark { display: none; }
 .chpath { overflow-wrap: anywhere; }
 
-/* in a wide window the panel is a column of its own, beside the work and the foot; its width can be dragged */
-@media (min-width: 1180px) {
-  .session:has(> .side:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(24rem, 42%); }
-  .session:has(> .side:not([hidden])) > .head { grid-column: 1 / -1; }
-  .session[data-side-w]:has(> .side:not([hidden])) { grid-template-columns: minmax(0, 1fr) min(var(--side-w), 72%); }
-  .session[data-sizing] { user-select: none; cursor: col-resize; }
+@media (min-width: 1100px) {
+  .side { grid-row: 1 / 3; grid-column: 2; margin-top: 0; padding: 1.35rem 1.8rem 1.5rem; border-top: 0; border-left: 1px solid var(--line-2); }
   .side:not([hidden]) + .side-grip { display: block; }
-  .side { grid-row: 2 / 4; grid-column: 2; background: transparent; border-left: 1px solid var(--line-2); padding: 0.25rem 1.6rem 1.5rem; }
 }
-
-@media (max-width: 30rem) {
-  .panel-buttons { gap: 0; padding-right: 0.25rem; margin-right: 0; }
-}
+@media (max-width: 44rem) { .side button { min-height: 2.75rem; } .side .files-name { min-height: 2.25rem !important; } }

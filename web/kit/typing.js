@@ -5,7 +5,7 @@
 // keyCommand's decision; a request that arrives asks `hasFocus` before it takes the focus.
 //
 // No network and nothing global: the form, the document and the clock are handed in, so a test can supply its own.
-import { keyCommand } from "./request.js";
+import { keyCommand, LETTER_AFTER_MS, PRESS_AFTER_TYPING_MS } from "./request.js";
 
 /**
  * @param {{ form: { contains(n: unknown): boolean, addEventListener(type: string, fn: (e: unknown) => void): void },
@@ -61,17 +61,148 @@ export function createFieldTyping({ doc = document, now = () => performance.now(
   };
 }
 
+// Keys that do nothing by themselves: they are not typing, and they leave a letter alone.
+const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock", "Fn", "OS"]);
+// Keys that write or take away, though their name is longer than what they write: an accent waiting for its letter, an input method, a phone's keyboard.
+const WRITES = new Set(["Dead", "Process", "Unidentified", "Compose", "Backspace", "Delete"]);
+// What Space presses instead of writing a space.
+const PRESSABLE = new Set(["BUTTON", "SUMMARY", "A", "INPUT"]);
+
+/** Whether a key is typing: it would write something, or take it away. A shortcut (Ctrl or Cmd with a letter), Tab, the arrows and Esc are not. */
+export function isTypingKey(e) {
+  if (e.isComposing || e.keyCode === 229) return true;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) return false; // AltGr says Ctrl and Alt together, and writes
+  const key = typeof e.key === "string" ? e.key : "";
+  return [...key].length === 1 || WRITES.has(key);
+}
+
+/**
+ * Whether a letter was pressed alone. It hears everything typed on the page, wherever it goes.
+ *
+ *   sinceOther()      how long before the key now being handled something else was typed. The same letter again does not count, once the last is over:
+ *                     whoever is refused and presses it again a moment later must not be kept waiting by their own first try.
+ *   sinceTyped()      how long before it something was typed at the page itself, outside any box
+ *   hold(key, fn)     does `fn` once the key was let go and LETTER_AFTER_MS have passed with nothing else pressed; never if anything comes between
+ *   drop()            forgets what is held, and says nothing
+ *   reset()           forgets what was typed too: the person has just gone to the request by its own chord, which is no letter
+ *
+ * A key held down is not an answer: the first repeat drops it, and one that never repeats waits until it is let go. `dropped(why)` is told when what was
+ * held turned out to be no answer: "typed" (another letter, a paste, an input method), "held" (it was held down), "other" (any other key, a press
+ * elsewhere, the window left).
+ * @param {{ doc?: { addEventListener(type: string, fn: (e: unknown) => void, capture?: boolean): void }, now?: () => number,
+ *           win?: { addEventListener?(type: string, fn: () => void): void }, dropped?: (why: "typed" | "held" | "other") => void }} deps
+ */
+export function createAlone({ doc = document, now = () => performance.now(), win = globalThis, dropped = () => {} } = {}) {
+  const never = { key: null, at: -Infinity };
+  let typed = never; // the last thing typed
+  let other = never; // the last thing typed that was not the same key as `typed`
+  let loose = -Infinity; // when something was last typed at the page itself
+  let before = { typed: never, other: never, loose: -Infinity }; // the same three, as they were before the key now being handled
+  let held = null; // { key, fn, timer, up, due }
+
+  const drop = () => {
+    if (!held) return false;
+    clearTimeout(held.timer);
+    held = null;
+    return true;
+  };
+  const lose = (why) => drop() && dropped(why);
+  const send = () => {
+    const { fn } = held;
+    drop();
+    fn();
+  };
+  function wrote(key, target) {
+    if (key === null || key !== typed.key || now() - typed.at < LETTER_AFTER_MS) other = typed; // the same letter twice at once is typing too
+    typed = { key, at: now() };
+    if (!isTextEntry(target) && !(key === " " && PRESSABLE.has(target?.tagName))) loose = now();
+  }
+
+  doc.addEventListener("keydown", (e) => {
+    if (MODIFIERS.has(e.key)) return;
+    if (e.repeat) return void (held?.key === e.key && lose("held"));
+    before = { typed, other, loose };
+    const types = isTypingKey(e);
+    if (types) wrote(e.key, e.target);
+    lose(types ? "typed" : "other");
+  }, true);
+  doc.addEventListener("keyup", (e) => {
+    if (held?.key !== e.key) return;
+    held.up = true;
+    if (held.due) send();
+  }, true);
+  // Words that come with no key of their own: a paste, and what an input method makes.
+  for (const type of ["paste", "drop", "compositionstart", "compositionend"]) {
+    doc.addEventListener(type, (e) => {
+      wrote(null, e.target);
+      lose("typed");
+    }, true);
+  }
+  doc.addEventListener("pointerdown", () => lose("other"), true);
+  win.addEventListener?.("blur", () => lose("other")); // a key let go in another window is never heard of here
+
+  return {
+    sinceOther() {
+      const last = before.typed.key !== null && before.typed.key === typed.key && now() - before.typed.at >= LETTER_AFTER_MS ? before.other : before.typed;
+      return now() - last.at;
+    },
+    sinceTyped: () => now() - before.loose,
+    hold(key, fn) {
+      drop();
+      held = { key, fn, up: false, due: false, timer: setTimeout(() => {
+        held.due = true;
+        if (held.up) send();
+      }, LETTER_AFTER_MS) };
+    },
+    drop,
+    reset() {
+      drop();
+      typed = other = never;
+      loose = -Infinity;
+    },
+  };
+}
+
+/**
+ * Space and Enter press the button that has the cursor, and both are typing too: "I agree" typed with the cursor on Allow has a space in it, and "ok" is
+ * followed by Enter. So a button that answers takes neither while typing goes on at the page, nor one that is held down (the Enter that brought the
+ * cursor here). A press of the pointer, and a screen reader's, are what they were. `refused` is told when a press was typing.
+ * @param {HTMLElement} button
+ * @param {{ alone: ReturnType<typeof createAlone>, refused?: () => void }} deps
+ * @returns {() => boolean} whether the click now being handled is a refused key's
+ */
+export function guardPress(button, { alone, refused = () => {} }) {
+  let no = false;
+  const presses = (e) => e.key === " " || e.key === "Enter";
+  button.addEventListener("keydown", (e) => {
+    if (!presses(e)) return;
+    if (e.repeat) return void e.preventDefault();
+    no = alone.sinceTyped() < PRESS_AFTER_TYPING_MS;
+    if (!no) return;
+    e.preventDefault();
+    refused();
+  });
+  button.addEventListener("keyup", (e) => {
+    if (!presses(e) || !no) return;
+    e.preventDefault(); // a button is pressed as Space is let go: some browsers ask here
+    setTimeout(() => (no = false), 0);
+  });
+  button.addEventListener("blur", () => (no = false));
+  return () => no;
+}
+
 /**
  * What a key pressed on the page does (request.js keyCommand), with the message form counted as typing.
  * @param {object} e the key event, with its `target`
- * @param {{ typing: ReturnType<typeof createTyping>, request: object | null, inSession: boolean, isField: (target: unknown) => boolean }} ctx
+ * @param {{ typing: ReturnType<typeof createTyping>, request: object | null, inSession: boolean, isField: (target: unknown) => boolean, sinceKeyMs?: number }} ctx
  */
-export function pageKey(e, { typing, request, inSession, isField }) {
+export function pageKey(e, { typing, request, inSession, isField, sinceKeyMs }) {
   return keyCommand(e, {
     request,
     inField: isField(e.target),
     inComposer: typing.inside(e.target) || typing.hasFocus(),
     sinceBoxKeyMs: typing.sinceKey(),
+    sinceKeyMs,
     inSession,
   });
 }

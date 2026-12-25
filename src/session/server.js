@@ -17,8 +17,9 @@
 //                                       (400). Needs `X-Undivided-Token` (403 without it; it names a project's own commands, and can start a
 //                                       Claude Code process), besides the Host, Origin and cross-site rules below. 502 when Claude Code
 //                                       cannot say. Sends no prompt, and saves nothing.
-//   GET  /api/sessions                  live sessions: [{ id, sessionId, title, cwd, phase, turnOk, mode, model,
-//                                       effort, waiting, waitingFor, ended }]. A reloaded page finds its session here. `waitingFor` is
+//   GET  /api/sessions                  live sessions: [{ id, sessionId, title, cwd, phase, turnOk, now, turnStartedAt, turnEndedAt, turnMs,
+//                                       turnEnd, mode, model, effort, waiting, waitingFor, ended }]. A reloaded page finds its session here.
+//                                       `now`, the times and `turnEnd` say what it is doing, since when, and how its last turn ended (service.js: list). `waitingFor` is
 //                                       null, or for a session waiting on the user the first waiting request in words, on one line
 //                                       and at most 120 characters: a tool request is the tool and its subject ("Write fake.txt":
 //                                       the label of its one open step) or, when that step cannot be told, the tool alone; a question its first
@@ -41,6 +42,14 @@
 //                                       starting with ~; the home folder when not given), sorted, at most 500; hidden ones only with
 //                                       hidden=1. For choosing where a session starts. Names only. 400 for a path that is not absolute,
 //                                       404 when there is no folder there, 403 when it cannot be read. Needs `X-Undivided-Token`.
+//   GET  /api/lines                     { projects: { [cwd]: { next?: { text, at }, lastHere? } }, sessions: { [sessionId]: { here?: { text, at } } } }:
+//                                       the lines the person left for themselves, and when they were last in a project (lines.js; `at` and
+//                                       `lastHere` in milliseconds). Needs `X-Undivided-Token`. 502 in words when the file does not read.
+//   PUT  /api/lines                     { cwd, next: text | null }, { cwd, visit: true } or { sessionId, here: text | null } -> the same, with
+//                                       the change in it. `sessionId` is Claude Code's id (`sessionId` in GET /api/sessions). 400 in words for a
+//                                       text over 280 characters or anything else. The token, Origin and Host rules of a POST. Nothing of it
+//                                       reaches a session, its adapter or its folder. Every open session stream, watched ones too, gets
+//                                       `event: lines` with that answer; a page with no stream open asks again when it is looked at.
 //   POST /api/scratch                   {} -> { cwd }: makes a new, empty folder under ~/.undivided/scratch/ for a session started
 //                                       without a folder, and says where it is. Nothing is started.
 //   POST /api/sessions                  { resume: <session id>, mode?, model?, effort? } -> { id, connection? }: `connection` is the one
@@ -68,7 +77,7 @@
 //   route key: GET and the stream answer 404 for it, and the id the session was opened under keeps working.
 //   GET  /api/sessions/:id/stream       server-sent events. The first frame is `event: state` with a full
 //                                       SessionState; every later frame is `event: event` with one
-//                                       SessionEvent. Each frame has an `id:` that counts events: the state's
+//                                       SessionEvent, or `event: lines` (no `id:`, see /api/lines). Each other frame has an `id:` that counts events: the state's
 //                                       id is the count so far, so the next frame's id is one more. A
 //                                       reconnecting client always gets a fresh `state` and replaces what
 //                                       it had (it never needs to merge). `event: end` closes a finished stream.
@@ -263,6 +272,8 @@
 //   with it: it is never passed to the adapter, the SDK or a path otherwise.
 //
 // Where the page comes from, and how it gets the token:
+//   One gate for keys: `wire()` makes the JSON of every answer and every frame of every stream, and takes the saved keys out of it, so a route
+//   cannot forget to. Only an image's own bytes and the pages themselves do not go through it.
 //   The token is written into the HTML this server serves, as `<meta name="undivided-token" content="...">`,
 //   and the page's script reads it from there and sends it as `X-Undivided-Token`. There is no endpoint
 //   that returns the token. Another origin cannot read the HTML (no CORS, a cross-origin fetch with
@@ -292,6 +303,8 @@ import { DropRefused, placeDrop } from "./drops.js";
 import { ShellRefused, createShells } from "./shell.js";
 import { ConnectionRefused, connectionsPath } from "../connections.js";
 import { authPath } from "../auth.js";
+import { oldAuthPath } from "../migrate.js";
+import { LinesRefused, createLines, linesPath } from "./lines.js";
 import { createPrivateFiles } from "./private-files.js";
 import { createReady } from "./ready.js";
 import { createLoginLimiter } from "./login-limit.js";
@@ -300,6 +313,7 @@ import { CSS as LOGIN_CSS, LOGIN_CHECK_MS, createLogin, loginPage } from "./logi
 const DEFAULT_MAX_BODY = 1024 * 1024;
 // A prompt may carry images: MAX_TOTAL_IMAGE_BASE64 (15 MiB) of them and at most MAX_PROMPT_TEXT of text, with the JSON around
 // them, fit in 16 MiB. Nothing else takes more than DEFAULT_MAX_BODY.
+const MAX_LINE_BODY = 32 * 1024;
 const DEFAULT_PROMPT_BODY = 16 * 1024 * 1024;
 const MAX_PROMPT_TEXT = 512 * 1024;
 const MAX_DRAIN = 64 * 1024 * 1024; // an oversized body is read and discarded up to this much before the 413 (see readJson)
@@ -436,9 +450,10 @@ export async function startSessionServer({ adapter, connections = null, fake = f
   const machine = os.hostname().toLowerCase();
 
   // A saved key is not for the page, whatever it is asked to show: the files that hold one are refused, and one that is in something else is taken out.
-  const isPrivate = createPrivateFiles([connectionsPath(), authPath(), ...(connections?.file ? [connections.file] : [])]);
-  const withoutKeys = (value) => (connections ? connections.redact(value) : value);
-  const shells = createShells({ ...(connections ? { variables: connections.variables, redact: withoutKeys } : {}), ...(shellOptions ?? {}) });
+  const isPrivate = createPrivateFiles([connectionsPath(), authPath(), oldAuthPath(), ...(connections?.file ? [connections.file] : [])]);
+  const wire = (value) => JSON.stringify(connections ? connections.redact(value) : value);
+  const shells = createShells({ ...(connections ? { variables: connections.variables, keyStream: connections.keyStream } : {}), ...(shellOptions ?? {}) });
+  const lines = createLines({ file: linesPath(home, fake) }); // what is written while trying the fake agent stays out of the person's own
   const service = createSessionService({ adapter, ...(closeTimeoutMs ? { closeTimeoutMs } : {}), ...(maxSessions ? { maxSessions } : {}), ...(maxEnded ? { maxEnded } : {}), ...(onWarning ? { onWarning } : {}), ...(watch ? { watch } : {}), onDrop: (gone) => shells.end(gone.id) }); // what a terminal ran goes with its session
   const changes = createChanges({ isPrivate, ...(changesOptions ?? {}) });
   const token = crypto.randomBytes(32).toString("base64url");
@@ -446,7 +461,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
   // another run is never taken for this one. It opens nothing; it is not the token.
   const instance = crypto.randomUUID();
   const tokenDigest = crypto.createHash("sha256").update(token).digest();
-  const clients = new Set(); // open streams: { res, done }
+  const clients = new Set(); // open streams: { res, done, sid, say? } (say: a session's, which other news can go out on)
   let actualPort = port;
   const ready = createReady({ adapter, connections, ...(home ? { home } : {}) });
   let allowedHosts = new Set();
@@ -466,7 +481,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
     });
     res.end(body);
   }
-  const json = (res, status, value) => reply(res, status, JSON.stringify(value));
+  const json = (res, status, value) => reply(res, status, wire(value));
   const fail = (res, status, message) => json(res, status, { error: message });
 
   /**
@@ -702,6 +717,21 @@ export async function startSessionServer({ adapter, connections = null, fake = f
     }
   }
 
+  /** PUT /api/lines: the one route that is a PUT. The token, Origin and Host were checked before this. */
+  async function putLines(req, res) {
+    const body = await readJson(req, res, Math.min(maxBodyBytes, MAX_LINE_BODY));
+    let kept;
+    try {
+      const { cwd, next, visit, sessionId, here } = body;
+      kept = await lines.write({ cwd, next, visit, sessionId, here });
+    } catch (e) {
+      if (e instanceof LinesRefused) return fail(res, e.status, e.message);
+      throw e;
+    }
+    json(res, 200, kept);
+    for (const c of [...clients]) c.say?.("lines", kept);
+  }
+
   async function post(req, res, url) {
     const past = /^\/api\/past\/([^/]+)\/title$/.exec(url.pathname);
     if (past) return pastTitle(req, res, past[1]);
@@ -883,7 +913,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
         const image = await readImage(cwd, wanted, { isPrivate });
         return reply(res, 200, image.bytes, image.type, { "Content-Security-Policy": "sandbox" });
       }
-      return json(res, 200, withoutKeys(await readFile(cwd, wanted, { isPrivate })));
+      return json(res, 200, await readFile(cwd, wanted, { isPrivate }));
     } catch (e) {
       if (e instanceof TreePathRefused) return fail(res, e.status, e.message);
       if (e?.code === "ENOENT" || e?.code === "ENOTDIR") return fail(res, 404, "the session's folder is gone");
@@ -924,7 +954,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
     });
     const client = { res, done: () => {}, sid: sessionOf.get(req) ?? null }; // sid: the sign-in that let it in (gate()), so a password change can end it
     const frame = (event, data) => {
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      res.write(`event: ${event}\ndata: ${wire(data)}\n\n`);
       if (res.writableLength > MAX_SHELL_BEHIND) res.destroy(); // not reading: it reads again from the start
     };
     let ping = null;
@@ -963,7 +993,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
       if (wanted === null) return fail(res, 400, "path must be the name of a changed file, as the list gives it");
       const answer = await changes.diff(cwd, wanted);
       if (answer.unavailable) return json(res, 409, { error: answer.unavailable, reason: answer.reason });
-      return json(res, 200, withoutKeys(answer));
+      return json(res, 200, answer);
     } catch (e) {
       if (e instanceof ChangePathRefused) return fail(res, e.status, e.message);
       return fail(res, 500, "Undivided could not read the changes");
@@ -984,7 +1014,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
     // may be many megabytes), so it is allowed on top of the cap; what is held back beyond it is events.
     let limit = MAX_BUFFERED;
     const write = (event, data, seq) => {
-      const frame = `${seq === undefined ? "" : `id: ${seq}\n`}event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+      const frame = `${seq === undefined ? "" : `id: ${seq}\n`}event: ${event}\ndata: ${wire(data)}\n\n`;
       if (event === "state") limit += Buffer.byteLength(frame);
       res.write(frame); // the socket buffers what the reader has not taken yet
       if (res.writableLength > limit) res.destroy(); // the client is not reading; it will reconnect for a fresh state
@@ -1008,6 +1038,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
       },
     });
     write("state", sub.state, sub.seq);
+    client.say = write;
     client.done = finishStream;
     clients.add(client);
     if (sub.ended) {
@@ -1105,6 +1136,11 @@ export async function startSessionServer({ adapter, connections = null, fake = f
       if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       return post(req, res, url);
     }
+    if (req.method === "PUT" && url.pathname === "/api/lines") {
+      if (origin === undefined) return fail(res, 403, "an Origin header is required");
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
+      return putLines(req, res);
+    }
     if (req.method !== "GET") return fail(res, 405, "method not allowed");
 
     if (url.pathname === "/api/hello") res.setHeader("X-Undivided-Instance", instance);
@@ -1121,6 +1157,16 @@ export async function startSessionServer({ adapter, connections = null, fake = f
       if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
       if (!connections) return fail(res, 501, "Undivided was started without connections");
       return json(res, 200, connectionList());
+    }
+    if (url.pathname === "/api/lines") {
+      // What someone wrote for themselves: not for a page that has no token.
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
+      try {
+        return json(res, 200, lines.read());
+      } catch (e) {
+        if (e instanceof LinesRefused) return fail(res, e.status, e.message);
+        throw e;
+      }
     }
     if (url.pathname === "/api/ready") {
       // It can start a Claude Code process: not for a page that has no token.

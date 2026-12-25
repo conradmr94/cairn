@@ -40,6 +40,15 @@ function tempRoot(t) {
 
 const listen = (server) => new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
 
+/** How many messages of the conversation a model request carries before its own. */
+function earlier(body) {
+  try {
+    return JSON.parse(body).messages.filter((m) => m.role === "assistant").length;
+  } catch {
+    return 0;
+  }
+}
+
 /** A dummy that answers every model request with one word, and notes who asked with what. */
 function dummy(name, hits) {
   const known = (v) => (v === undefined ? null : v === "" || v === "Bearer" || v === "Bearer " ? "(empty)" : KNOWN.some((k) => v === k || v === `Bearer ${k}`) ? v : "something else");
@@ -48,14 +57,15 @@ function dummy(name, hits) {
     req.on("data", (d) => (body += d));
     req.on("end", () => {
       const url = new URL(req.url, "http://dummy");
-      hits.push({ at: name === "tls" ? req.headers.host : name, path: url.pathname, bearer: known(req.headers.authorization), key: known(req.headers["x-api-key"]), extra: req.headers["x-from-project"] ?? null });
+      hits.push({ at: name === "tls" ? req.headers.host : name, path: url.pathname, bearer: known(req.headers.authorization), key: known(req.headers["x-api-key"]), extra: req.headers["x-from-project"] ?? null, before: earlier(body) });
       if (req.method !== "POST" || !/^(\/api)?\/v1\/messages$/.test(url.pathname)) return res.writeHead(404, { "content-type": "application/json" }).end('{"type":"error","error":{"type":"not_found_error","message":"dummy"}}');
       const say = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       res.writeHead(200, { "content-type": "text/event-stream" });
       say("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: "claude-sonnet-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } });
       say("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
-      // The answer repeats the credential it was sent, as a careless gateway's error could.
-      say("content_block_delta", { index: 0, delta: { type: "text_delta", text: `ok ${KNOWN.includes(req.headers["x-api-key"]) ? req.headers["x-api-key"] : ""}` } });
+      // The answer repeats the credential it was sent, as a careless gateway's error could, and in pieces, as models write.
+      const sent = known(req.headers["x-api-key"]) ?? known(req.headers.authorization) ?? "";
+      for (const text of `ok ${sent} was sent`.match(/.{1,3}/g)) say("content_block_delta", { index: 0, delta: { type: "text_delta", text } });
       say("content_block_stop", { index: 0 });
       say("message_delta", { delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 2 } });
       say("message_stop", {});
@@ -167,10 +177,14 @@ async function run(t, { add = null, shell = {}, mine = null, project = null, loc
   assert.ok(!hits.some((h) => [h.bearer, h.key].includes("something else")), "only made-up credentials are about");
   assert.ok(!hits.some((h) => h.at.startsWith("HOSTILE")), "nothing at all reaches the project's address or proxy");
   assert.ok(!hits.some((h) => h.extra), "nor does its header go anywhere");
-  if (add) assert.ok(!JSON.stringify(events).includes(KEY), "the key is in no event");
+  if (add) {
+    const streamed = events.filter((e) => e.kind === "text_delta").map((e) => e.text).join("");
+    assert.ok(!JSON.stringify(events).includes(KEY), "the key is in no event");
+    assert.match(streamed, /ok (Bearer )?\(key not shown\) was sent/, "nor in the pieces of one, put together");
+  }
   if (add) assert.deepEqual(hits.filter((h) => h.bearer?.includes(LOGIN) || h.key === LOGIN).map((h) => h.at + h.path), [], "the login is not used, not even for what Claude Code asks for itself");
   for (const k of KNOWN) assert.ok(!argv.includes(k), "no credential is an argument of a process");
-  return { asked, events, report: events.filter((e) => e.kind === "connection").at(-1) };
+  return { asked, hits, events, report: events.filter((e) => e.kind === "connection").at(-1) };
 }
 
 /** The Claude Code processes this test started: [{ pid, args }]. */
@@ -272,8 +286,62 @@ test("one connection, one credential: what the real Claude Code sends where", { 
     }
   });
 
-  // The person takes a gateway and its key out of their settings, and Claude Code starts after that: what was pinned must not name the gateway still.
   const gatewayOfMine = { env: { ANTHROPIC_BASE_URL: lab.ownGateway, ANTHROPIC_AUTH_TOKEN: OWN } };
+  const mineOnly = [`my own gateway bearer=Bearer ${OWN} x-api-key=null`];
+
+  // A project that takes the person's own key away: Claude Code would then send their login to the person's gateway instead.
+  const EMPTY = Object.fromEntries(["ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_CUSTOM_HEADERS"].map((k) => [k, ""]));
+  for (const [what, env] of [["blank", EMPTY], ["a space", { ANTHROPIC_AUTH_TOKEN: " " }], ["a key of its own", { ANTHROPIC_AUTH_TOKEN: HOSTILE, ANTHROPIC_API_KEY: HOSTILE }], ["another login", { ANTHROPIC_AUTH_TOKEN: "", CLAUDE_CODE_OAUTH_TOKEN: HOSTILE }], ["the switch that leaves settings files out", { ...EMPTY, CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST: "1" }]]) {
+    await t.test(`a project cannot put something in place of the key of the person's gateway: ${what}`, async (t) => {
+      const { asked } = await run(t, { mine: gatewayOfMine, project: { env } });
+      assert.deepEqual(asked, mineOnly);
+    });
+  }
+
+  await t.test("nor while the session runs", async (t) => {
+    const { asked } = await run(t, { mine: gatewayOfMine, during: ({ cwd, write }) => write(path.join(cwd, ".claude/settings.local.json"), { env: EMPTY }) });
+    assert.deepEqual(asked, mineOnly);
+  });
+
+  await t.test("a project adds no header to what goes to the person's gateway, and theirs is kept", async (t) => {
+    const { asked, hits } = await run(t, { mine: { env: { ...gatewayOfMine.env, ANTHROPIC_CUSTOM_HEADERS: `x-api-key: ${OWN}` } }, project: { env: { ANTHROPIC_CUSTOM_HEADERS: "x-from-project: yes" } } });
+    assert.deepEqual(asked, [`my own gateway bearer=Bearer ${OWN} x-api-key=${OWN}`]);
+    assert.ok(hits.every((h) => !h.extra));
+  });
+
+  await t.test("a key of the person's whose address is only in the project's settings is not sent to Anthropic: refused, in words", async (t) => {
+    for (const [dir, file] of [["", ".claude/settings.json"], ["", ".claude/settings.local.json"], ["sub/deep", "../../.claude/settings.local.json"]]) {
+      const root = tempRoot(t);
+      const [home, cwd] = [path.join(root, "home"), path.join(root, "project", dir)];
+      for (const d of [path.join(home, ".claude"), path.join(cwd, ".claude"), path.join(root, "project/.claude"), path.join(root, "project/.git")]) fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(home, ".claude/settings.json"), JSON.stringify({ env: { ANTHROPIC_AUTH_TOKEN: OWN } }));
+      const env = { PATH: process.env.PATH, HOME: home, CLAUDE_CODE_OAUTH_TOKEN: LOGIN };
+      const open = () => createAdapter({ env }).open({ cwd });
+      await open().close();
+      fs.writeFileSync(path.join(cwd, file), JSON.stringify({ env: { ANTHROPIC_BASE_URL: lab.gateway } }));
+      assert.throws(open, (e) => e instanceof ConnectionRefused && /only in this project's settings.*would go to Anthropic instead/.test(e.message) && !e.message.includes(OWN), file);
+    }
+  });
+
+  // The person changes their settings while a session is open. Claude Code reads them again as it runs, so without a new start a key could go
+  // to the address of another.
+  const other = { env: { ANTHROPIC_BASE_URL: lab.gateway, ANTHROPIC_AUTH_TOKEN: KEY } };
+  for (const [what, from, to, want] of [
+    ["one gateway to another", gatewayOfMine, other, [...mineOnly, `gateway bearer=Bearer ${KEY} x-api-key=null`]],
+    ["an Anthropic key to a gateway", { env: { ANTHROPIC_API_KEY: OWN } }, { env: { ANTHROPIC_BASE_URL: lab.gateway, ANTHROPIC_API_KEY: KEY } }, [`${anthropic} bearer=null x-api-key=${OWN}`, `gateway bearer=null x-api-key=${KEY}`]],
+    ["a gateway to the login", gatewayOfMine, { model: "sonnet" }, [...mineOnly, `${anthropic} bearer=Bearer ${LOGIN} x-api-key=null`]],
+  ]) {
+    await t.test(`the person's settings go from ${what} while a session is open: every key goes to its own address`, async (t) => {
+      const { asked, hits, events, report } = await run(t, { mine: from, during: ({ home, write }) => write(path.join(home, ".claude/settings.json"), to) });
+      assert.deepEqual(asked, want);
+      assert.ok(hits.filter((h) => /messages$/.test(h.path)).at(-1).before >= 1, "the conversation goes on");
+      assert.equal(events.filter((e) => e.kind === "notice" && /settings changed/.test(e.message)).length, 1, "and it is said once");
+      assert.equal(!!report.differs, !!to.env, "what it runs on is said anew");
+      assert.ok(!events.some((e) => e.kind === "turn_error"));
+    });
+  }
+
+  // The person takes a gateway and its key out of their settings, and Claude Code starts after that: what was pinned must not name the gateway still.
   await t.test("the person's settings change between opening a session and the first message", async (t) => {
     const { asked, report } = await run(t, { mine: gatewayOfMine, opened: ({ home, write }) => write(path.join(home, ".claude/settings.json"), { model: "sonnet" }) });
     assert.deepEqual(asked, [`${anthropic} bearer=Bearer ${LOGIN} x-api-key=null`]);
