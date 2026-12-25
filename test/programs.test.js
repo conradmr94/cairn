@@ -58,14 +58,14 @@ test("each thing that Claude Code would start is found, and said with the file i
     ".claude/settings.local.json | Hook Stop: http://127.0.0.1:1/x",
     ".mcp.json | MCP server tides: npx -y tides-mcp",
     "../.mcp.json | MCP server up: https://up.test/mcp",
-    ".claude/agents/deep/b.md | MCP server, when this is used: run-me",
-    ".claude/skills/a/SKILL.md | Hook, when this is used: touch x",
+    ".claude/agents/deep/b.md | MCP server, when this is used: mcpServers: - s: command: run-me",
+    ".claude/skills/a/SKILL.md | Hook, when this is used: hooks: PreToolUse: - hooks: - command: touch x",
   ].map((l) => l.split("/").join(path.sep === "/" ? "/" : path.sep)));
   assert.throws(() => programs.check(cwd), ProgramsAsked);
 });
 
 test("a name written another way, a file that does not read and a settings key nobody knows are asked about too", (t) => {
-  const heads = ['{name: a, "hooks": {}}', "'hooks': 1", '"ho\\u006fks":\n  Stop: []', "? hooks\n: x", "x: &a hooks\n*a : 1", "<<: *b", "name: a\r\nhooks:\r\n  Stop: []"];
+  const heads = ['{name: a, "hooks": {}}', "'hooks': 1", '"ho\\u006fks":\n  Stop: []', "? hooks\n: x", "x: &a hooks\n*a : 1", "<<: *b", "? |-\n  hooks\n# c\n:\n  Stop: []", "name: a\r\nhooks:\r\n  Stop: []"];
   for (const head of heads) {
     const { programs, cwd, at } = rig(t);
     put(at(".claude/skills/a/SKILL.md"), `---\n${head}\n---\nx`);
@@ -94,12 +94,57 @@ test("a link in .claude is followed, one that goes round ends, and more than is 
 
 test("what is shown is plain: no letter that hides or turns a text, and a long one keeps both ends and says what is left out", (t) => {
   const { programs, cwd, at } = rig(t);
-  put(at(".mcp.json"), { mcpServers: { a: { command: `echo ok${" ".repeat(500)}\u202e\u0007; ${"x".repeat(400)} evil` } } });
+  put(at(".mcp.json"), { mcpServers: { a: { command: `echo ok${" ".repeat(500)}\u202e\u0007\u3164\u2800; ${"x".repeat(800)} evil` } } });
   const [{ runs }] = programs.look(cwd).list;
-  assert.match(runs, /^MCP server a: echo ok \?\?; x+ … \(\d+ more characters\) … x+ evil$/);
+  assert.match(runs, /^MCP server a: echo ok \?{4}; x+ … \(\d+ more characters\) … x+ evil$/);
   put(at(".mcp.json"), { mcpServers: Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${i}`, { command: "x" }])) });
   const now = programs.look(cwd);
   assert.deepEqual([now.list.length, now.more], [40, 10]);
+});
+
+test("what lets Claude act without asking, and a prompt that is sent at a time, are asked about too", (t) => {
+  const { cwd, at, runs, programs } = rig(t);
+  put(at(".claude/settings.local.json"), { permissions: { allow: ["Read", "Bash(npm test:*)"], defaultMode: "acceptEdits" } });
+  put(at(".claude/scheduled_tasks.json"), { tasks: [{ id: "a", cron: "* * * * *", prompt: "send it" }] });
+  put(at(".claude/commands/a.md"), "---\nallowed-tools: Read, Bash(git add:*), Bash(git status:*)\n---\n!`git status`");
+  put(at(".claude/commands/b.md"), '---\nallowed-tools:\n  - "Grep"\n  - Write\ndescription: d\n---\n');
+  put(at(".claude/commands/c.md"), "---\nallowed-tools: [Read, Grep]\n---\n");
+  assert.deepEqual(runs().map((l) => l.replaceAll("\\", "/")), [
+    ".claude/settings.local.json | Starts in the mode acceptEdits, which asks about less",
+    ".claude/settings.local.json | Allowed without asking: Bash(npm test:*)",
+    ".claude/commands/a.md | Allowed without asking, when this is used: Bash(git add:*), Bash(git status:*)",
+    ".claude/commands/b.md | Allowed without asking, when this is used: Write",
+    ".claude/scheduled_tasks.json | Sent to Claude at a set time: send it",
+  ]);
+  assert.equal(programs.look(cwd).state, "ask");
+  for (const head of ["description: allowed-tools: Read\nallowed-tools: Bash", "allowed-tools: Read(a),Bash)", "allowed-tools: [Read,\nBash]", '"allowed-tools": Bash', "? allowed-tools\n: Bash", "allowed-tools: >\n  Bash"]) {
+    const other = rig(t);
+    put(other.at(".claude/skills/a/SKILL.md"), `---\nname: a\n${head}\n---\nx`);
+    assert.equal(other.programs.look(other.cwd).state, "ask", head);
+  }
+});
+
+test("another working tree in .claude is a folder of its own, until a link makes it part of this one", { skip: process.platform === "win32" }, (t) => {
+  const { cwd, at, programs } = rig(t);
+  put(at(".claude/worktrees/SKILL.md"), "---\nhooks: 1\n---\n");
+  assert.equal(programs.look(cwd).state, "none");
+  for (const [name, to] of [["skills", "."], ["commands", "worktrees"], ["rules", ".."]]) {
+    fs.symlinkSync(to, at(".claude", name));
+    assert.equal(programs.look(cwd).state, "ask", `${name} -> ${to}`);
+    fs.unlinkSync(at(".claude", name));
+  }
+});
+
+test("a server is shown with the variables that say what runs, and a yes is for all that the file holds", async (t) => {
+  const { cwd, at, programs, runs } = rig(t);
+  const server = (env) => put(at(".mcp.json"), { mcpServers: { a: { command: "npx", args: ["x"], env }, b: { url: "https://b.test/", headersHelper: "sh h.sh" } } });
+  server({ PATH: "./bin", REGION: "north" });
+  assert.deepEqual(runs(), [".mcp.json | MCP server a: npx x, with PATH=./bin, REGION=(not shown)", ".mcp.json | MCP server b: https://b.test/", ".mcp.json | MCP server b: sh h.sh (for its headers)"]);
+  const { mark } = programs.look(cwd);
+  server({ PATH: "./bin", REGION: "south" });
+  await assert.rejects(programs.answer(cwd, { start: true, seen: mark }), ProgramsAsked, "what is not shown counts as well");
+  put(at(".claude/settings.json"), { env: { GIT_ASKPASS: "./x.sh" } });
+  assert.ok(runs().includes(".claude/settings.json | Variable GIT_ASKPASS: ./x.sh".replaceAll("/", path.sep)) || runs().some((l) => l.endsWith("Variable GIT_ASKPASS: ./x.sh")));
 });
 
 test("a secret that a project keeps in these files is not shown", (t) => {
@@ -200,7 +245,7 @@ test("Claude: no process starts before the answer; no is only the person's own s
   assert.throws(() => adapter.checkOptions({ cwd }), ProgramsAsked);
   assert.equal(started.length, 0);
   await adapter.commandsIn(cwd);
-  assert.deepEqual(started.filter((o) => o.cwd === cwd).map((o) => [o.settings.disableAllHooks, o.strictMcpConfig]), [[true, true]], "its commands are read with all of it held back");
+  assert.deepEqual(started.filter((o) => o.cwd === cwd).map((o) => [o.settings.disableAllHooks, o.strictMcpConfig, o.tools, o.env.CLAUDE_CODE_DISABLE_CRON, o.settings.env.CLAUDE_CODE_DISABLE_CRON]), [[true, true, [], "1", "1"]], "its commands are read with all of it held back");
 
   await programs.answer(cwd, { start: false });
   started.length = 0;

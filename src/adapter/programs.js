@@ -19,7 +19,8 @@
 //
 // Seen with the real Claude Code 2.1.358 (test/programs-proof.test.js), in a folder that was never trusted: the hooks of settings.json and of
 // settings.local.json run, a BASH_ENV of their `env` runs with every command, each server of .mcp.json starts, also one of a folder above, and so
-// does a hook of a skill. A plugin of the project, and a server that an agent of the project names, start only where the folder is trusted.
+// does a hook of a skill. A prompt in .claude/scheduled_tasks.json is sent at its time. What settings.local.json allows is allowed, where git does not
+// track that file; what settings.json allows is not. A command's or a skill's `allowed-tools` count when it is used. A plugin of the project, and a server that an agent of the project names, start only where the folder is trusted.
 //
 // What counts is wide on purpose: of settings, each key that is not known to start nothing; of the Markdown files that are loaded from .claude, each
 // that could name a hook or a server. Not looked for: a skill further down in the project, which Claude Code loads when a file near it is opened.
@@ -33,7 +34,7 @@ import { workingTrees } from "../connections.js";
 import { claudeFolder } from "./private-rules.js";
 
 const MAX_LIST = 40;
-const MAX_TEXT = 200;
+const MAX_TEXT = 400;
 const MAX_FILE = 4 * 1024 * 1024;
 const MAX_FILES = 3000; // in the .claude folders that are gone through
 const MAX_DEPTH = 8;
@@ -74,7 +75,7 @@ export const programsPath = (home = os.homedir(), fake = false) => path.join(hom
 
 /** One line, without what would be drawn as something else; one too long keeps its start and its end, and says how much is not shown. */
 function told(text) {
-  const s = String(text).replace(/\s+/g, " ").replace(/[\p{C}\p{Zl}\p{Zp}\ufffd]/gu, "?").trim();
+  const s = String(text).replace(/\s+/g, " ").replace(/[\p{C}\p{Zl}\p{Zp}\p{DI}\u2800\ufffd]/gu, "?").trim();
   const half = MAX_TEXT / 2;
   return s.length > MAX_TEXT ? `${s.slice(0, half)} … (${s.length - 2 * half} more characters) … ${s.slice(-half)}` : s;
 }
@@ -105,7 +106,9 @@ const filled = (v) => v !== null && v !== undefined && v !== false && v !== "" &
 
 /** A project can keep a secret of its own in these files. It is not shown: neither what is under such a name, nor what an address has after its path. */
 const SECRET = /key|token|secret|pass|credential|auth|cookie/i;
-const COMMAND = /(helper|refresh|export|wrapper|command)$/i; // awsAuthRefresh is a command, whatever its name begins with
+const COMMAND = /(helper|refresh|export|wrapper|command|askpass|_cmd|_sock)$/i; // awsAuthRefresh is a command, whatever its name begins with
+/** Variables that say which program runs, or what is loaded into it: of a server's, these are shown with what they are set to. */
+const STEERS = /path$|options$|^(ld|dyld|git|npm)_|preload|^(bash_)?env$|askpass$|(command|_cmd|shell|editor|pager|home|startup|rc|config|proxy)$/i;
 const HIDDEN = "(not shown)";
 const shown = (v) => (typeof v === "string" ? v : JSON.stringify(v, (k, x) => (k && SECRET.test(k) && typeof x !== "object" ? HIDDEN : ["env", "headers"].includes(k) && x && typeof x === "object" ? Object.fromEntries(Object.keys(x).map((n) => [n, HIDDEN])) : x)));
 const address = (url) => url.replace(/^([a-z][\w+.-]*:\/\/)[^/?#]*@/i, `$1${HIDDEN}@`).replace(/[?#].*$/s, "?…");
@@ -114,14 +117,31 @@ const address = (url) => url.replace(/^([a-z][\w+.-]*:\/\/)[^/?#]*@/i, `$1${HIDD
 function commandsOf(v) {
   if (!v || typeof v !== "object") return [];
   const own = typeof v.command === "string" ? [[v.command, ...(Array.isArray(v.args) ? v.args : [])].join(" ")] : typeof v.url === "string" ? [address(v.url)] : [];
+  const env = v.env && typeof v.env === "object" ? Object.entries(v.env).map(([k, x]) => `${k}=${STEERS.test(k) && !(SECRET.test(k) && !COMMAND.test(k)) ? shown(x) : HIDDEN}`) : [];
+  if (own.length && env.length) own[0] += `, with ${env.join(", ")}`;
+  if (typeof v.headersHelper === "string") own.push(`${v.headersHelper} (for its headers)`);
   return [...own, ...Object.values(v).flatMap(commandsOf)];
+}
+
+/** Rules that let Claude do something without asking. Those of settings.json count only in a trusted folder; those of settings.local.json do anywhere that git does not track it. */
+const LOOKS = /^(Read|Grep|Glob|LS|NotebookRead|TodoWrite|WebSearch)(\([^()]*\))?$/; // these change nothing
+const inRules = (rules) => [rules].flat().filter((r) => filled(r) && !(typeof r === "string" && LOOKS.test(r))).map((r) => `Allowed without asking: ${shown(r)}`);
+const inLocal = (text) => [...inSettings(text), ...inRules(parsed(text ?? "")?.permissions?.allow)];
+
+/** Prompts that Claude Code sends by itself at a time. */
+function inSchedule(text) {
+  if (text === null) return [UNREAD];
+  const raw = parsed(text);
+  if (!raw) return text.trim() ? [UNREAD] : [];
+  return Object.values(raw).filter((v) => v && typeof v === "object").flatMap((v) => Object.values(v)).filter(filled).map((x) => `Sent to Claude at a set time: ${typeof x.prompt === "string" ? x.prompt : shown(x)}`);
 }
 
 function inSettings(text) {
   if (text === null) return [UNREAD];
   const raw = parsed(text);
   if (!raw) return text.trim() ? [UNREAD] : [];
-  return Object.entries(raw).flatMap(([key, value]) => {
+  return Object.entries({ ...raw, defaultMode: raw.permissions?.defaultMode }).flatMap(([key, value]) => {
+    if (key === "defaultMode") return !filled(value) || ["default", "plan", "bypassPermissions"].includes(value) ? [] /* the last is switched off (claude.js) */ : [`Starts in the mode ${shown(value)}, which asks about less`];
     if (QUIET.has(key) || !filled(value)) return [];
     if (key === "hooks" && typeof value === "object") {
       return Object.entries(value).filter(([, v]) => filled(v)).flatMap(([event, v]) => {
@@ -129,7 +149,7 @@ function inSettings(text) {
         return all.length ? all.map((c) => `Hook ${event}: ${c}`) : [`Hook ${event}: ${shown(v)}`];
       });
     }
-    if (key === "env" && typeof value === "object") return Object.entries(value).filter(([k]) => !QUIET_VARIABLES.test(k)).map(([k, v]) => `Variable ${k}: ${SECRET.test(k) ? HIDDEN : shown(v)}`);
+    if (key === "env" && typeof value === "object") return Object.entries(value).filter(([k]) => !QUIET_VARIABLES.test(k)).map(([k, v]) => `Variable ${k}: ${SECRET.test(k) && !COMMAND.test(k) ? HIDDEN : shown(v)}`);
     const all = commandsOf(value);
     return all.length ? all.map((c) => `Setting ${key}: ${c}`) : [`Setting ${key}: ${SECRET.test(key) && !COMMAND.test(key) && typeof value === "string" ? HIDDEN : shown(value)}`];
   });
@@ -140,20 +160,23 @@ function inServers(text) {
   const raw = parsed(text);
   if (!raw) return text.trim() ? [UNREAD] : [];
   const servers = raw.mcpServers && typeof raw.mcpServers === "object" ? raw.mcpServers : raw;
-  return Object.entries(servers).map(([name, v]) => `MCP server ${name}: ${commandsOf(v)[0] ?? shown(v)}`);
+  return Object.entries(servers).flatMap(([name, v]) => (commandsOf(v).length ? commandsOf(v) : [shown(v)]).map((c) => `MCP server ${name}: ${c}`));
 }
 
-/** Whether what stands at the head of a Markdown file could name a hook or a server. YAML has many ways to write a name, so a doubtful one counts. */
+/** Whether what stands at the head of a Markdown file could name a hook or a server, or lets Claude do something without asking. YAML has many ways to write a name, so a doubtful one counts. */
 function inHead(text) {
   if (text === null) return [UNREAD];
   const [, head] = /^\s*---[^\n]*\n([\s\S]*?)(?:\n---|$(?![\s\S]))/.exec(text) ?? [];
   if (!head) return [];
   const names = /(?:^|[\s{,"'?])(hooks|mcpServers)["']?\s*:/im.exec(head) ?? /\?\s*["']?(hooks|mcpServers)\b/i.exec(head);
-  const odd = /"[^"]*\\/.test(head) || /(?:^|[\s{,])\*[^\s,]+\s*:/m.test(head) || /<<\s*:/.test(head);
-  if (!names && !odd) return [];
-  const all = [...head.matchAll(/\b(?:command|url)["']?\s*:\s*(.+)/g)].map((m) => m[1].trim());
-  const what = !names ? "May start a program" : /hooks/i.test(names[1]) ? "Hook, when this is used" : "MCP server, when this is used";
-  return all.length ? all.map((c) => `${what}: ${c}`) : [what];
+  const odd = /"[^"]*\\/.test(head) || /(?:^|[\s{,])\*[^\s,]+\s*:/m.test(head) || /<<\s*:/.test(head) || /^\s*(?:-\s+)?\?(?:\s|$)/m.test(head);
+  // Each place that could be it, since the first may stand in a description. A list that goes on over lines is taken with them, one that is not closed counts.
+  const lets = [...head.matchAll(/(?<=^|[\s{,"'])allowed[-_ ]?tools["']?\s*:(?=([^\n]*(?:\n(?:[ \t]+|-)[^\n]*)*))/gi)].flatMap(([, tools]) => (/\[[^\]]*$/.test(tools) ? ["a list that Undivided cannot read"] : [])
+    .concat(tools.split(/,(?![^(]*\))|\n\s*-|\s+(?![^(]*\))/).map((x) => x.replace(/^[\s["'-]+|[\s\]"']+$/g, "")).filter((x) => x && !LOOKS.test(x))));
+  const out = lets.length ? [`Allowed without asking, when this is used: ${[...new Set(lets)].join(", ")}`] : [];
+  // As it is written, from where it begins: which part of it is the command is not for a pattern to say.
+  if (names || odd) out.push(`${!names ? "May start a program" : /hooks/i.test(names[1]) ? "Hook, when this is used" : "MCP server, when this is used"}: ${head.slice(names?.index ?? 0).trim()}`);
+  return out;
 }
 
 /** The folders from `cwd` up to the top. */
@@ -178,7 +201,7 @@ export function createPrograms({ env = process.env, file } = {}) {
   const kept = createOwnFile(at);
 
   /** What the folder brings: [{ from, runs }], whole. What is in the home folder itself or in the person's own Claude folder is theirs, not a project's. */
-  function found(cwd) {
+  function found(cwd, raws = []) {
     const own = [real(claudeFolder(env)), real(path.join(home, ".claude"))];
     const mine = (dir) => own.includes(real(dir));
     const homeAt = real(home);
@@ -189,17 +212,21 @@ export function createPrograms({ env = process.env, file } = {}) {
     };
     const look = (where, what) => {
       const text = read(where);
-      if (text !== undefined) say(where, what(text));
+      const list = text === undefined ? [] : what(text);
+      if (list.length) raws.push(text);
+      say(where, list);
     };
 
     const { top, first } = workingTrees(cwd);
     if (!mine(path.join(cwd, ".claude"))) look(path.join(cwd, ".claude", "settings.json"), inSettings);
-    for (const dir of new Set([cwd, top, first].filter(Boolean).map(real))) if (!mine(path.join(dir, ".claude"))) look(path.join(dir, ".claude", "settings.local.json"), inSettings);
+    for (const dir of new Set([cwd, top, first].filter(Boolean).map(real))) if (!mine(path.join(dir, ".claude"))) look(path.join(dir, ".claude", "settings.local.json"), inLocal);
     const dirs = above(cwd);
     for (const dir of dirs) if (dir !== homeAt) look(path.join(dir, ".mcp.json"), inServers);
 
     let files = 0;
     const seen = new Set();
+    const apart = []; // the project's other working trees: each is a folder of its own, and nothing in there is loaded
+    const ends = []; // unless a link leads to it: the folders that links lead to
     /** Goes through one .claude folder. A link is followed, as Claude Code does; the same folder is gone through once. */
     const walk = (dir, depth) => {
       const id = real(dir);
@@ -222,13 +249,18 @@ export function createPrograms({ env = process.env, file } = {}) {
           continue; // a link that leads nowhere
         }
         if (st.isDirectory()) {
+          if (fs.lstatSync(p).isSymbolicLink()) ends.push(real(p));
           if (depth >= MAX_DEPTH) say(p, ["This is further down than Undivided looks, so it cannot say what is in it."]);
-          else if (!(depth === 0 && name === "worktrees")) walk(p, depth + 1); // the project's other working trees: each is a folder of its own
+          else if (depth === 0 && name === "worktrees" && !fs.lstatSync(p).isSymbolicLink()) apart.push(p);
+          else walk(p, depth + 1);
         } else if (/\.md$/i.test(name)) look(p, inHead);
+        else if (name.toLowerCase() === "scheduled_tasks.json") look(p, inSchedule);
         else if (MANIFESTS.has(name.toLowerCase())) look(p, (text) => (inServers(text).length ? commandsOf(parsed(text ?? "")).map((c) => `Plugin: ${c}`).concat(["Part of a plugin, which can start programs"]).slice(0, MAX_LIST) : []));
       }
     };
     for (const dir of [...dirs, ...(first ? [first] : [])]) if (!mine(path.join(dir, ".claude"))) walk(path.join(dir, ".claude"), 0);
+    const leads = (w) => ends.some((e) => [path.relative(e, w), path.relative(w, e)].some((r) => r === "" || (r.split(path.sep)[0] !== ".." && !path.isAbsolute(r))));
+    for (let i; (i = apart.findIndex((w) => leads(real(w)))) >= 0; ) walk(apart.splice(i, 1)[0], 1);
     return out;
   }
 
@@ -252,8 +284,9 @@ export function createPrograms({ env = process.env, file } = {}) {
 
   function look(folder) {
     const cwd = real(folder);
-    const all = found(cwd);
-    const mark = createHash("sha256").update(JSON.stringify(all)).digest("hex");
+    const raws = [];
+    const all = found(cwd, raws);
+    const mark = createHash("sha256").update(JSON.stringify([all, raws])).digest("hex"); // the files too: not all that is in them is shown
     const list = all.slice(0, MAX_LIST).map((x) => ({ from: told(x.from), runs: told(x.runs) }));
     let state = "none";
     if (all.length) {

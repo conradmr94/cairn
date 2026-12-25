@@ -769,7 +769,8 @@ test("commandsIn asks a query started as a session in that folder is, without a 
   assert.ok(!options.allowDangerouslySkipPermissions && options.permissionMode !== "bypassPermissions");
   assert.deepEqual(await prompt[Symbol.asyncIterator]().next(), { value: undefined, done: true }, "no prompt was sent: the input was only ended");
   assert.equal(calls[0].closed, true, "the query is closed");
-  assert.deepEqual(list.map((c) => c.name), ["compact", "skill-of-alpha"], "less the commands that stay in the CLI, and what the SDK says is terminal-only");
+  assert.deepEqual(list.map((c) => c.name), ["compact", "skill-of-alpha", "loop"], "less the commands that stay in the CLI, and what the SDK says is terminal-only; /loop, which was switched off for this question, is still offered");
+  assert.deepEqual([options.env.CLAUDE_CODE_DISABLE_CRON, options.settings.env.CLAUDE_CODE_DISABLE_CRON, options.tools], ["1", "1", []], "a prompt that the folder has on a schedule is not sent");
   assert.deepEqual(list[1], { name: "skill-of-alpha", description: "A project skill", argumentHint: "<what>" });
 });
 
@@ -781,7 +782,7 @@ test("commandsIn keeps a folder's list, one query per folder in flight, and a fe
   assert.deepEqual(a, b);
   await adapter.commandsIn("/work/alpha");
   assert.equal(calls.length, 1, "a success is kept");
-  assert.equal((await adapter.commandsIn("/work/beta")).at(-1).name, "skill-of-beta", "another folder has its own list");
+  assert.equal((await adapter.commandsIn("/work/beta"))[1].name, "skill-of-beta", "another folder has its own list");
   assert.equal(calls.length, 2);
   await adapter.commandsIn("/work/gamma");
   assert.equal(calls.length, 3);

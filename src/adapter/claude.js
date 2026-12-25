@@ -238,6 +238,14 @@ function pidAlive(pid) {
   }
 }
 
+/**
+ * For a Claude Code that is only asked something, in no session: by itself it would send a prompt that the folder has on a schedule
+ * (.claude/scheduled_tasks.json), with nobody asked. So that is off, also above what a project can set, and it has no tools. /loop goes with it, and a session has that.
+ */
+const STILL = { CLAUDE_CODE_DISABLE_CRON: "1" };
+const LOOP = { name: "loop", description: "Run a prompt or slash command on a recurring interval (e.g. /loop 5m /foo). Omit the interval to let the model self-pace.", argumentHint: "[interval] [prompt]" };
+const withLoop = (list, env) => (!list.length || list.some((c) => c.name === LOOP.name) || env?.CLAUDE_CODE_DISABLE_CRON ? list : [...list, { ...LOOP }]);
+
 export function createAdapter({ query, sessions, env = process.env, connections = null, programs = createPrograms({ env }), pathToClaudeCodeExecutable, capabilitiesRetryMs = 30_000, commandsTtlMs = 5 * 60_000, commandsRetryMs = 10_000, commandsMax = 8, registryDir, now = Date.now, isAlive = pidAlive, heldWindowMs = HELD_WINDOW_MS } = {}) {
   let sdk = null;
   const loadSdk = () => (sdk ??= import("@anthropic-ai/claude-agent-sdk"));
@@ -364,12 +372,12 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       const fn = await getQuery();
       const input = createChannel();
       // Isolation (no settings sources, nothing saved): this only asks the SDK what it supports.
-      const q = fn({ prompt: input, options: { env: connected.env, settingSources: [], persistSession: false, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
+      const q = fn({ prompt: input, options: { env: { ...connected.env, ...STILL }, settings: { env: STILL }, tools: [], settingSources: [], persistSession: false, ...(pathToClaudeCodeExecutable ? { pathToClaudeCodeExecutable } : {}) } });
       try {
         const list = await q.supportedModels();
         const models = list.map((m) => ({ id: m.value, label: m.displayName ?? m.value, efforts: m.supportedEffortLevels ?? [] }));
         // Without settings sources this is the built-in list; a session's own (commands()) has the project's too.
-        const commands = await Promise.resolve(q.supportedCommands?.()).then(offeredCommands, () => []);
+        const commands = await Promise.resolve(q.supportedCommands?.()).then((rows) => withLoop(offeredCommands(rows), connected.env), () => []);
         return { value: { modes: [...MODES], models, commands }, until: Infinity };
       } finally {
         input.end();
@@ -396,15 +404,16 @@ export function createAdapter({ query, sessions, env = process.env, connections 
   async function askFolder(cwd) {
     const connected = connect(undefined, cwd, { unasked: true }); // nothing of the project's is started here, whatever was answered
     const fn = await getQuery();
-    const input = createChannel(); // nothing is ever sent to it: no prompt, so no model is asked and nothing is saved
+    const input = createChannel(); // nothing is ever sent to it, and nothing is saved
     // Nobody has started a session in this folder: its hooks are not run and its MCP servers are not connected to, only its commands are read.
-    const settings = { ...connected.options.settings, disableAllHooks: true };
-    const q = fn({ prompt: input, options: { ...startOptions(cwd, connected), settings, strictMcpConfig: true, persistSession: false } });
+    const settings = { ...connected.options.settings, env: { ...connected.options.settings.env, ...STILL }, disableAllHooks: true };
+    const options = startOptions(cwd, connected);
+    const q = fn({ prompt: input, options: { ...options, env: { ...options.env, ...STILL }, tools: [], settings, strictMcpConfig: true, persistSession: false } });
     try {
       if (typeof q.supportedCommands !== "function") throw new Error("Claude Code did not answer");
       const rows = await q.supportedCommands();
       const init = await Promise.resolve(q.initializationResult?.()).catch(() => null);
-      return offeredCommands(rows, terminalCommandsOf(init));
+      return withLoop(offeredCommands(rows, terminalCommandsOf(init)), connected.env);
     } finally {
       input.end();
       q.close();

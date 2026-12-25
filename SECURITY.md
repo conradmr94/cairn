@@ -39,12 +39,12 @@ Undivided is a web server on your own computer whose page can start an agent, an
 
 ### A folder you open
 
-- Choosing a folder on the page, or looking at its files and changes, must not run anything from it: no hook, no MCP server, no program named in its git config.
+- Choosing a folder on the page, or looking at its files and changes, must not run anything from it: no hook, no MCP server, no program named in its git config, and no prompt that it has on a schedule.
 - A session's file and change panels stay inside its folder, and never show Undivided's own files that hold a key or a password.
 - A project's Claude Code settings cannot change which address or credential Undivided gave the session.
-- **A project's own programs start only after you said so.** Hooks, MCP servers and settings that run commands start with a session, as you. When a folder brings some, no session starts, resumes or forks there before you have seen what they are and answered. You are asked once for a folder. A folder that you trusted in Claude Code's terminal is not asked about.
+- **A project's own programs start only after you said so.** Hooks, MCP servers and settings that run commands start with a session, as you. The same question covers what lets Claude act without asking you (rules in `.claude/settings.local.json`, `allowed-tools` of a command or skill) and prompts that are sent at a set time. When a folder brings any of this, no session starts, resumes or forks there before you have seen what it is and answered. You are asked once for a folder. A folder that you trusted in Claude Code's terminal is not asked about.
 - After "Start without them" a session gets your own Claude Code settings and nothing of the project's. What the project brings is then not started by a session.
-- After "Start without them" the project's settings are not loaded, but what they hold back still counts: its rules that refuse a tool or ask first, and `disableRemoteControl`. A rule with a backslash or with brackets inside its brackets is not taken over, nor is any after the first 200 of a file.
+- What the project's settings hold back still counts then: its rules that refuse a tool or ask first, and `disableRemoteControl`. A rule with a backslash or with brackets inside its brackets is not taken over, nor is any after the first 200 of a file.
 - After "Let them start" they work as they do in the terminal. The rules about your keys below hold for the agent's tools and for what Claude Code loads. They do not hold for a program that you let a project start: it can read your keys and send them anywhere.
 - A project's settings cannot say where Claude Code keeps its memory. Only your own settings can.
 - No session runs in the mode that skips every permission (`bypassPermissions`), also when your own settings name it. The session then starts in the mode that asks, and says so.

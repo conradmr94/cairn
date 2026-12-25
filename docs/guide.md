@@ -119,7 +119,7 @@ Under each of your messages are two more. **Fork before this prompt** makes a ne
 
 ### A project's own programs
 
-A project can bring programs that start with every session: hooks, MCP servers, and settings that run a command. They run as you, and they can read your files and saved keys. The first time you start, resume or fork a session in such a folder, Undivided shows what they are and asks.
+A project can bring programs that start with every session: hooks, MCP servers, and settings that run a command. They run as you, and they can read your files and saved keys. It can also bring commands and skills that let Claude act without asking you, and prompts that Claude Code sends by itself at a set time. The first time you start, resume or fork a session in such a folder, Undivided shows what they are and asks.
 
 - **Let them start**: everything works as in the terminal.
 - **Start without them**: the session gets your own Claude Code settings and nothing of the project's: no hooks, no MCP servers, and also none of its settings, skills, commands and agents. Its rules that refuse something or ask first still count. Its `CLAUDE.md` is not loaded; Claude is told to read it.
@@ -127,7 +127,7 @@ A project can bring programs that start with every session: hooks, MCP servers, 
 
 You are asked once for a folder. The answer stands in **More**, and can be changed there; it counts from your next message in Undivided. If the session is on claude.ai, that message ends the connection, and until then messages from there go on as before. A project that brings no programs is never asked about, nor is a folder that you trusted when you ran `claude` in it. A later change in the project is not asked about again, so look at what a `git pull` brings if you do not know who writes there.
 
-What counts is wide on purpose. A setting that Undivided does not know is shown too, and so is a file it cannot read. The answers are in `~/.undivided/programs.json`.
+What counts is wide on purpose. Rules in `.claude/settings.local.json` that let Claude act without asking are shown too. Claude Code keeps the ones you gave it there, so you may see your own. A setting that Undivided does not know is shown too, and so is a file it cannot read. The answers are in `~/.undivided/programs.json`.
 
 ### Waiting
 

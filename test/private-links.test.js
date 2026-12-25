@@ -412,6 +412,10 @@ test("a .claude folder anywhere in the project counts, and those above a file as
     ["with a link for its folder", { "a/evil/x.md": "../../../../.undivided/connections.json", "a/.claude/commands": "../evil" }],
     ["that is a link itself", { "evil/commands/x.md": "../../../../.undivided/connections.json", "a/.claude": "../evil" }],
     ["in a working tree in it", { ".claude/worktrees/w/s/.claude/commands/x.md": "../../../../../../../../.undivided/connections.json" }],
+    ["beside the working trees, with a link that makes them skills", { ".claude/worktrees/SKILL.md": "../../../../.undivided/connections.json", ".claude/skills": "." }],
+    ["beside them, with a link from above", { ".claude/worktrees/x.md": "../../../../.undivided/connections.json", ".claude/commands": ".." }],
+    ["in one of them, with a link into it", { ".claude/worktrees/w/x.md": "../../../../../.undivided/connections.json", ".claude/commands": "worktrees/w" }],
+    ["beside them, with a link in another folder", { ".claude/worktrees/x.md": "../../../../.undivided/connections.json", "a/.claude/commands": "../../.claude" }],
   ]) assert.ok(here(project(t, make)).found, what);
   const usual = project(t, { "a/.claude/skills/x/SKILL.md": null, "a/.claude/commands": "../docs", "a/docs/f.md": null, "node_modules/p/.claude/settings.json": null, "a/l.md": "../../../.undivided/connections.json" });
   assert.deepEqual(here(usual), { found: null, whole: true });

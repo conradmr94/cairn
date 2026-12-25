@@ -325,11 +325,19 @@ export function loadedLink({ folders, places, skip, max = MAX_LOADED, until = In
       }
     }
   };
-  for (const folder of looked) {
+  // The other working trees in .claude/worktrees are folders of their own, and nothing in there is loaded, unless a link makes it part of something that is
+  // (.claude/commands -> .): `ends` are the folders that links led to, and a worktrees folder that is in one, or has one in it, is gone through whole.
+  const apart = [];
+  const ends = [];
+  const joined = () => {
+    const i = apart.findIndex(({ dir }) => ((at) => at && ends.some((e) => within(at, e) || within(e, at)))(real(dir)));
+    return i < 0 ? null : apart.splice(i, 1)[0];
+  };
+  const go = (folder, whole = null) => {
     const repos = treesOf(upwards(folder).filter((d) => stat(under(d, ".git"))));
     const top = under(folder, ".claude");
     // { dir, near }: `near`: only its SKILL.md, which is all of a skill's folder that Claude Code reads by itself.
-    const next = [{ dir: top, near: false }];
+    const next = [{ dir: whole ?? top, near: false }];
     while (next.length) {
       const { dir, near } = next.pop();
       const st = stat(dir);
@@ -341,7 +349,11 @@ export function loadedLink({ folders, places, skip, max = MAX_LOADED, until = In
         const at = under(dir, e.name);
         const skills = dir === under(top, "skills");
         if (e.dir) {
-          if (near || (dir === top && e.name === "worktrees")) continue;
+          if (near) continue;
+          if (dir === top && e.name === "worktrees") {
+            apart.push({ folder, dir: at });
+            continue;
+          }
           next.push({ dir: at, near: e.name === "node_modules" });
           continue;
         }
@@ -357,10 +369,22 @@ export function loadedLink({ folders, places, skip, max = MAX_LOADED, until = In
         for (const end of new Set(ways.flatMap((w) => [...w.ends]))) {
           const to = stat(end);
           if (file && (to ? goal.files.has(idOf(to)) : goal.is(end))) return words(at);
-          if (to?.isDirectory() && !near) next.push({ dir: end, near: skills || e.name === "node_modules" });
+          if (!to?.isDirectory() || near) continue;
+          const only = skills || e.name === "node_modules";
+          if (!only) ends.push(real(end) ?? end);
+          next.push({ dir: end, near: only });
         }
       }
     }
+    return null;
+  };
+  for (const folder of looked) {
+    const found = go(folder);
+    if (found) return found;
+  }
+  for (let w; (w = joined()); ) {
+    const found = go(w.folder, w.dir);
+    if (found) return found;
   }
   return null;
 }
