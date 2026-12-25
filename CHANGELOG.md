@@ -39,7 +39,7 @@ The first version under this name. It was called cairn before. If you used it th
 - Connections: sessions can run on an Anthropic API key, OpenRouter or another gateway, as well as the Claude login. `undivided connect` manages them in a terminal.
 - A first start says what to do when there is no login, no session, no git, or an old Node.
 - The changes panel works with git from version 2.20 on.
-- [Mindful development](docs/mindful-development.md), a guide to the practice, and [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](https://github.com/conradmr94/cairn/blob/HEAD/CONTRIBUTING.md).
+- [Mindful development](docs/mindful-development.md), a guide to the practice, and [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](https://github.com/conradmr94/undivided/blob/HEAD/CONTRIBUTING.md).
 
 ### Changed with Claude Code 2.1.358
 

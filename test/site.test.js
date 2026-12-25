@@ -134,7 +134,7 @@ test("W2 the page asks for nothing outside its folder", (t) => {
   assert.match(CSP, /connect-src 'none'/);
   assert.doesNotMatch(CSP, /unsafe|https?:|\*/);
   assert.doesNotMatch(html, /<script(?![^>]*\bsrc=)|\son\w+="|\sstyle="|undivided-fake/);
-  assert.equal(repository(), "https://github.com/conradmr94/cairn");
+  assert.equal(repository(), "https://github.com/conradmr94/undivided");
   assert.deepEqual([...html.matchAll(/https?:\/\/[^"\s<]+/g)].map((m) => m[0]), [repository()]);
   for (const name of site.names.filter((n) => n.endsWith(".css"))) {
     const css = site.text(name).replace(/\/\*[\s\S]*?\*\//g, "");

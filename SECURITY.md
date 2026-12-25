@@ -6,7 +6,7 @@ Undivided starts Claude Code and runs commands on your computer, as you. A fault
 
 Please do not open an issue, a discussion or a pull request for a security problem. Report it privately:
 
-1. Open the **Security** tab of [the repository on GitHub](https://github.com/conradmr94/cairn).
+1. Open the **Security** tab of [the repository on GitHub](https://github.com/conradmr94/undivided).
 2. Choose **Report a vulnerability** and fill in the form. Only the maintainers can read it.
 
 If that button is not there, open an issue that says only that you have a security report and need a private way to send it. Leave out every detail.

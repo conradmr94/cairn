@@ -24,7 +24,7 @@ You need:
 Undivided is not on npm yet, so install it from source: <!-- LAUNCH: npm install -g undivided -->
 
 ```bash
-git clone https://github.com/conradmr94/cairn.git undivided
+git clone https://github.com/conradmr94/undivided.git
 ```
 
 ```bash
@@ -452,4 +452,4 @@ undivided --fake --port 4399
 
 runs Undivided on a fake Claude Code, with no login and no real session, to try the interface by hand. `npm run ci` runs every test, then packs Undivided, installs it into an empty folder and starts it there. It all happens on your own computer, and nothing runs on GitHub.
 
-[CONTRIBUTING.md](https://github.com/conradmr94/cairn/blob/HEAD/CONTRIBUTING.md) has the rest: where things are, the rules the design holds to, and what is out of scope.
+[CONTRIBUTING.md](https://github.com/conradmr94/undivided/blob/HEAD/CONTRIBUTING.md) has the rest: where things are, the rules the design holds to, and what is out of scope.

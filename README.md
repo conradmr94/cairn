@@ -31,7 +31,7 @@ npm install -g undivided
 Undivided is not on npm yet. Until this page says it is, install it from source:
 
 ```bash
-git clone https://github.com/conradmr94/cairn.git undivided
+git clone https://github.com/conradmr94/undivided.git
 ```
 
 ```bash
@@ -94,7 +94,7 @@ This is early software. What to know before you rely on it:
 
 ## Taking part
 
-[CONTRIBUTING.md](https://github.com/conradmr94/cairn/blob/HEAD/CONTRIBUTING.md) has how to run it and the rules the design holds to. Report security problems as [SECURITY.md](SECURITY.md) describes, not in an issue. What changed is in the [changelog](CHANGELOG.md).
+[CONTRIBUTING.md](https://github.com/conradmr94/undivided/blob/HEAD/CONTRIBUTING.md) has how to run it and the rules the design holds to. Report security problems as [SECURITY.md](SECURITY.md) describes, not in an issue. What changed is in the [changelog](CHANGELOG.md).
 
 ## Licence
 
