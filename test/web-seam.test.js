@@ -74,7 +74,7 @@ test("the interface reaches only the store", () => {
     if (file.endsWith(".html")) {
       for (const m of src.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/g)) {
         const ref = m[1];
-        if (ref.startsWith("#")) continue;
+        if (ref.startsWith("#") || ref.startsWith("data:image/")) continue; // a picture written in the page is loaded from nowhere
         if (ref === "/" || ref.startsWith("/?") || ref.startsWith("?")) continue; // a link to the page itself
         assert.ok(!/^[a-z][a-z0-9+.-]*:/i.test(ref) && !ref.startsWith("//"), `${rel} references ${ref}: no remote assets`);
         const target = ref.startsWith("/") ? path.join(ROOT, ref.split(/[?#]/)[0]) : path.resolve(path.dirname(file), ref.split(/[?#]/)[0]);
@@ -380,8 +380,9 @@ test("a command the server refuses comes back as a plain message", async (t) => 
   t.after(() => bad.close());
   const r = await bad.commands.start({ cwd });
   assert.equal(r.ok, false);
-  assert.match(r.error, /token/i);
-  assert.match(bad.meta.get().error, /token/i);
+  assert.equal(r.error, "Undivided was started again. Reload this page to go on.", "a token that is not this launch's: the page is of an earlier one");
+  assert.equal(bad.meta.get().restarted, true);
+  assert.equal(bad.meta.get().error, null, "said once, by what offers the reload");
   const none = await store.commands.prompt("hello");
   assert.equal(none.ok, false, "no session yet");
   const nofolder = await store.commands.start({ cwd: "/definitely/not/here" });

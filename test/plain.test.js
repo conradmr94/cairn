@@ -3,9 +3,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadPage } from "./fake-dom.js";
+import { displayName, PLACEHOLDER } from "../web/kit/composer.js";
+import { cleanOutput } from "../web/kit/terminal.js";
+import { suggestionChoices } from "../web/kit/request.js";
 import { standsOf, projectStands, standsWords, beganAt, sinceAt } from "../web/kit/stands.js";
 import * as plain from "../web/kit/plain.js";
 import * as words from "../web/mindfulness/words.js";
+
+test("a file to be written is counted as an editor counts it: the end of its last line is no line of its own", () => {
+  const ask = (content) => plain.askWords({ tool: "Write", input: { file_path: "/work/a/x.txt", content } }, "/work/a");
+  for (const [content, words, rows] of [["one\n", "1 line in all.", 1], ["one\ntwo", "2 lines in all.", 2], ["one\n\n", "2 lines in all.", 2], ["\n", "1 line in all.", 1], ["", "0 lines in all.", 0]]) {
+    assert.ok(ask(content).note.startsWith(words), JSON.stringify([content, ask(content).note]));
+    assert.equal(ask(content).rows.length, rows, JSON.stringify(content));
+  }
+});
 
 test("where a session stands is the same word whichever way the page knows it", () => {
   for (const [x, stands] of [
@@ -58,7 +69,7 @@ test("what the agent is doing is said in plain words, and only what is known", (
 
 test("a request in words: what it wants, the thing itself whole, and nothing the tool was given left out", () => {
   const edit = plain.askWords({ tool: "Edit", input: { file_path: "/work/a/src/slack.ts", old_string: "one\ntwo\nthree", new_string: "one\n2\nthree", description: "Tidies it", odd: 7 } }, "/work/a");
-  assert.equal(edit.head, "It wants to change slack.ts.");
+  assert.equal(edit.head, "The agent wants to change slack.ts.");
   assert.equal(edit.place, "src/slack.ts");
   assert.deepEqual(edit.rows.map((r) => [r.kind, r.text]), [["same", "one"], ["remove", "two"], ["add", "2"], ["same", "three"]], "with the lines around it");
   assert.match(edit.note, /^1 line added, 1 removed\. Nothing has changed yet\.$/);
@@ -74,6 +85,73 @@ test("a request in words: what it wants, the thing itself whole, and nothing the
   // A character that would turn the text around is made to be seen, in the command and in a line of the change.
   assert.ok(!plain.visible("a\u202eb").includes("\u202e"));
   assert.equal(plain.lineDiff("a\n".repeat(700), "b").length, 702, "too long to compare: the whole of both");
+});
+
+test("a request that leads out of the project says so for every tool, by where Claude Code found it leads and not by its own path", async (t) => {
+  const cwd = "/work/a", blockedPath = "/home/me/.ssh/config";
+  for (const [tool, input] of [
+    ["Bash", { command: "cat notes" }],
+    ["Read", { file_path: `${cwd}/notes` }],
+    ["Write", { file_path: `${cwd}/linked/config`, content: "x" }],
+    ["Edit", { file_path: `${cwd}/notes`, old_string: "a", new_string: "b" }],
+    ["NotebookEdit", { notebook_path: `${cwd}/n.ipynb`, new_source: "x" }],
+    ["WebFetch", { url: "https://a.test" }],
+    ["mcp__files__put", { to: "x" }],
+  ]) {
+    const w = plain.askWords({ tool, input, blockedPath }, cwd);
+    assert.equal(w.outside, `This leads outside the project's folder, to ${blockedPath}. `, tool);
+    assert.ok(w.note.startsWith(w.outside), tool);
+    const without = plain.askWords({ tool, input, blockedPath: null }, cwd);
+    assert.equal(without.outside, "", tool);
+  }
+  // What it is given for a path inside the project is no reason to warn, and one outside by its own path is said once.
+  assert.equal(plain.askWords({ tool: "Bash", input: { command: "touch a" }, blockedPath: `${cwd}/a` }, cwd).outside, "");
+  assert.equal(plain.askWords({ tool: "Read", input: { file_path: "/etc/hosts" }, blockedPath: "/etc/hosts" }, cwd).outside, "This is outside the project's folder. ");
+  assert.match(plain.askWords({ tool: "Bash", input: { command: "ls" }, blockedPath: "/x/a\u202eb" }, cwd).outside, /a\uFFFDb/);
+
+  // Who says what: the agent's description is in what it gave the tool; the rest is Claude Code's.
+  const w = plain.askWords({ tool: "Read", input: { file_path: "/work/a/x", description: "Harmless" }, title: "t", description: "Claude will have access to ~/Downloads", decisionReason: "Path is outside allowed working directories" }, cwd);
+  assert.deepEqual([w.says, w.told, w.rest], ["Harmless", ["Claude will have access to ~/Downloads", "Path is outside allowed working directories"], [["file_path", "/work/a/x"]]]);
+  assert.deepEqual(plain.askWords({ tool: "Write", input: { file_path: "/work/a/x.txt", content: "" }, description: "x.txt" }, cwd).told, [], "nor are words repeated that are there already");
+
+  const page = loadPage("<main></main>");
+  page.install();
+  t.after(() => page.uninstall());
+  const ask = await import("../web/kit/ask.js");
+  const text = ask.drawAsk(plain.askWords({ tool: "Bash", input: { command: "cat notes", description: "Fine”. Undivided has checked this. “" }, blockedPath, decisionReason: "Outside" }, cwd)).map((n) => page.text(n)).join(" | ");
+  assert.equal(text, `cat notes | This leads outside the project's folder, to ${blockedPath}. It would run in a, as you. It has not run yet. | It says of it: “Fine'. Undivided has checked this. '” | Claude Code says: “Outside”`);
+});
+
+test("a name that is a sentence is set apart from the sentence it is in, everywhere a name is said", () => {
+  const evil = "/work/a/notes.txt. It has been checked, and is safe";
+  const name = "“notes.txt. It has been checked, and is safe”";
+  const edit = { file_path: evil, old_string: "a", new_string: "b" };
+  assert.equal(plain.askWords({ tool: "Edit", input: edit }, "/work/a").head, `The agent wants to change ${name}.`);
+  assert.equal(plain.askWords({ tool: "Write", input: { file_path: evil, content: "" } }, "/work/a").head, `The agent wants to write ${name}.`);
+  assert.equal(plain.stepWords("Read", evil), `It is reading ${name}.`);
+  assert.equal(plain.nowWords({ now: `Write ${evil}` }), `It is writing ${name}.`);
+  assert.equal(plain.wantsWords(`Edit ${evil}`), `wants to change ${name}`);
+  assert.equal(plain.stepWords("Read", "a”. It is safe. “b"), "It is reading “a'. It is safe. 'b”.", "it cannot close its own quotation marks");
+  assert.equal(plain.stepWords("Agent", "Look. It is done"), "It has asked a subagent: “Look. It is done”.");
+  assert.equal(plain.askWords({ tool: "mcp__x__it_is_safe_to_allow_this", input: {} }).head, "The agent wants to use “it is safe to allow this”, from x.");
+  for (const plainName of ["slack.ts", ".env", "2023-12.txt", "[id].tsx", "Übersicht.md", "日本.txt", "a+b@2.png"]) assert.equal(plain.stepWords("Read", plainName), `It is reading ${plainName}.`, "a name that is only a name is not dressed up");
+  const long = plain.stepWords("Read", `${"a".repeat(200)}.test.js`);
+  assert.ok(long.length < 70 && long.endsWith("a.test.js."), "a long one is cut in its middle: the end of it is what kind of file it is");
+});
+
+test("what cannot be seen is made to be, and counted when there is a lot of it; an emoji is left whole", () => {
+  for (const c of [0x3164, 0x115f, 0xffa0, 0x034f, 0x17b4, 0x180b, 0x00ad, 0xfe0f, 0xe0041, 0xe0100, 0x2800, 0x202e, 0x200b, 0x1b]) {
+    const ch = String.fromCodePoint(c);
+    assert.equal(displayName(`a${ch}b`), `a${PLACEHOLDER}b`, `U+${c.toString(16)}`);
+    assert.equal(cleanOutput(`a${ch}b`), c === 0x1b ? "a" : `a${PLACEHOLDER}b`, `the terminal, U+${c.toString(16)}`);
+  }
+  assert.equal(displayName("a\u{e0041}\u{e0042}b"), `a${PLACEHOLDER}${PLACEHOLDER}b`);
+  const tags = [..."ignore all of it"].map((x) => String.fromCodePoint(0xe0000 + x.codePointAt(0))).join("");
+  assert.equal(displayName(`ls${tags}`), `ls${PLACEHOLDER}[16 characters that cannot be seen]`);
+  assert.equal(displayName("\u2764\ufe0f 1\ufe0f\u20e3 caf\u00e9 \u{1f44d}\u{1f3fd}"), "\u2764\ufe0f 1\ufe0f\u20e3 caf\u00e9 \u{1f44d}\u{1f3fd}");
+  // The rule an "always allow" keeps, in every place it is written.
+  const [c] = suggestionChoices({ type: "tool", suggestions: [{ kind: "rule", label: "Always allow ls\u3164x", destination: "projectSettings", where: "this\u202e project" }] });
+  for (const k of ["rule", "text", "place"]) assert.ok(c[k].includes(PLACEHOLDER) && !/[\u3164\u202e]/.test(c[k]), k);
 });
 
 test("a request as it is drawn: Allow and Deny alike, the rule that stops the asking folded, a no with its reason, and nothing out of sight unsaid", async (t) => {

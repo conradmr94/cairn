@@ -5,6 +5,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { initialState, reduce } from "../src/session/state.js";
 import { createAdapter } from "../src/adapter/claude.js";
 import { createMapper } from "../src/adapter/claude-map.js";
 import { createReplayQuery, parseStream, parseRequests } from "../src/adapter/replay-query.js";
@@ -502,11 +505,11 @@ test("capabilities cache a failure for a short while, then try again", async () 
 const answersFile = (name, file) => fs.readFileSync(new URL(`./fixtures/claude-answers/${name}/${file}`, import.meta.url), "utf8");
 
 /** A session over one answers recording; `edit(requests)` may change what the recorded requests offered. */
-function over(t, name, edit = (r) => r) {
+function over(t, name, edit = (r) => r, cwd = "/scratch/work") {
   const recRows = parseStream(answersFile(name, "stream.jsonl"));
   const requests = edit(parseRequests(answersFile(name, "requests.jsonl")));
   const query = createReplayQuery({ rows: recRows, requests });
-  const session = createAdapter({ query, env: {} }).open({ cwd: "/scratch/work" });
+  const session = createAdapter({ query, env: {} }).open({ cwd });
   t.after(() => session.close());
   const prompt = (part) => recRows.find((r) => r.type === "user" && r.isReplay && typeof r.message.content === "string" && r.message.content.includes(part)).message.content;
   return { session, w: watch(session), query, requests, prompt, decisions: () => query.calls.flatMap((c) => c.query.log.canUseTool) };
@@ -531,6 +534,29 @@ test("a request shows its suggestions in plain words and keeps the SDK's objects
   session.answer(req.requestId, { allow: true, choice: 0 });
   await w.kind("turn_end");
   assert.deepEqual(decisions()[0].result.updatedPermissions, recordedSuggestions(requests, req.callId).slice(0, 1));
+});
+
+test("a request says where Claude Code found that it leads, and why it asks, apart from its description", async (t) => {
+  const told = { blockedPath: "/etc/hosts", decisionReason: "Path is outside allowed working directories", decisionReasonType: "workingDir" };
+  const { session, w, prompt } = over(t, "suggestion-echoed", (rs) => rs.map((r) => ({ ...r, options: { ...r.options, ...told, description: undefined } })));
+  session.send(prompt("touch s1.txt"));
+  const { event: req } = await w.kind("request");
+  assert.deepEqual([req.blockedPath, req.decisionReason, req.decisionReasonType], Object.values(told));
+  assert.equal(req.description, null, "the reason is not passed off as a description");
+  assert.deepEqual([reduce(initialState(), req).requests[0]].map((r) => [r.blockedPath, r.decisionReason, r.decisionReasonType])[0], Object.values(told), "and the state the page draws from keeps them");
+});
+
+test("a project opened by a link: a path inside it is said by the name it was opened with, one that leads out by where it leads", async (t) => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "undivided-link-")));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "real"));
+  const cwd = path.join(root, "by-link");
+  fs.symlinkSync(path.join(root, "real"), cwd, "dir");
+  for (const [blockedPath, said] of [[path.join(root, "real", "a.txt"), path.join(cwd, "a.txt")], [path.join(root, "real-not"), path.join(root, "real-not")], ["/etc/hosts", "/etc/hosts"]]) {
+    const { session, w, prompt } = over(t, "suggestion-echoed", (rs) => rs.map((r) => ({ ...r, options: { ...r.options, blockedPath } })), cwd);
+    session.send(prompt("touch s1.txt"));
+    assert.equal((await w.kind("request")).event.blockedPath, said);
+  }
 });
 
 test("a suggestion made inside a subagent belongs to that subagent", async (t) => {

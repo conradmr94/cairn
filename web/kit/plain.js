@@ -6,19 +6,33 @@
 //   stepsWords(steps)       -> "3 steps: read 2, ran 1"
 //   nowWords(row)           -> the same, for a row of the server's list that says what it is doing (`now`), or null
 //   wantsWords(waitingFor)  -> "wants to change slack.ts"         from the list's own words for what waits
-//   askWords(request, cwd)  -> { head, place, note, rows, command, says, rest, yes, no }   a tool request: what it wants, what to judge it by, and what
-//                              each answer does
+//   askWords(request, cwd)  -> { head, place, outside, note, rows, command, says, told, rest, yes, no }   a tool request: what it wants, what to judge
+//                              it by, and what each answer does
 //   lineDiff(before, after) -> [{ kind: "add" | "remove" | "same", text }]
 //
-// Only what the request itself says is said. What the agent says of its own request (`says`) is given as its words, never as fact. Nothing a tool
-// was given is left out: what has no words of its own is in `rest`, by name.
+// Only what the request itself says is said. What the agent says of its own request (`says`) is given as its words, never as fact, and what Claude
+// Code says of it (`told`) as Claude Code's. Nothing a tool was given is left out: what has no words of its own is in `rest`, by name. Where a path
+// leads is Claude Code's to know (`blockedPath`): a link inside the project can lead out of it, and its own path does not show that.
 import { displayName } from "./composer.js";
 import { inputParts } from "./format.js";
 
 const base = (p) => String(p ?? "").replace(/[\\/]+$/, "").split(/[\\/]/).at(-1) || String(p ?? "");
 const cut = (s, max) => (s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s);
 const one = (s) => displayName(String(s ?? "").replace(/\s+/g, " ").trim());
-const file = (x, or) => (x ? displayName(base(one(x))) : or);
+/** Cut in its middle: how a name begins and how it ends are both what it is known by. */
+function middle(s, max) {
+  const all = [...s]; // whole characters: a cut never leaves half of one
+  return all.length > max ? `${all.slice(0, Math.ceil(max * 0.6)).join("").trimEnd()}…${all.slice(-Math.floor(max * 0.4)).join("").trimStart()}` : s;
+}
+/** Words that are not Undivided's, in a sentence of its own: inside quotation marks, which nothing in them can close. */
+export const quoted = (s, max = Infinity) => `“${middle(String(s), max).replace(/[“”„‟"«»]/g, "'")}”`;
+const NAME_MAX = 44;
+/** A file by its name. A name that could be read as words (it has a space, or a mark that ends a sentence) is set apart from the sentence it is in. */
+const file = (x, or) => {
+  if (!x) return or;
+  const name = base(one(x));
+  return /^[\p{L}\p{N}\p{M}_@+~$%&=#()[\].-]+$/u.test(name) && !/\.$/.test(name) ? middle(name, NAME_MAX) : quoted(name, NAME_MAX);
+};
 
 /** Text of more than one line as it may be shown: what would hide or turn it around is made visible, line by line. */
 export const visible = (text) => String(text ?? "").split("\n").map((l) => l.split("\t").map(displayName).join("\t")).join("\n");
@@ -38,12 +52,12 @@ const DOING = {
   NotebookEdit: (x) => `It is changing ${file(x, "a notebook")}.`,
   Write: (x) => `It is writing ${file(x, "a file")}.`,
   Bash: () => "It is running a command.",
-  Grep: (x) => (x ? `It is looking for “${cut(one(x), 40)}”.` : "It is searching the files."),
+  Grep: (x) => (x ? `It is looking for ${quoted(one(x), 40)}.` : "It is searching the files."),
   Glob: () => "It is looking through the folders.",
   WebFetch: () => "It is reading a page on the web.",
   WebSearch: () => "It is searching the web.",
-  Agent: (x) => (x ? `It has asked a subagent: ${cut(one(x), 50)}.` : "It is waiting for a subagent."),
-  Task: (x) => (x ? `It has asked a subagent: ${cut(one(x), 50)}.` : "It is waiting for a subagent."),
+  Agent: (x) => (x ? `It has asked a subagent: ${quoted(one(x), 50)}.` : "It is waiting for a subagent."),
+  Task: (x) => (x ? `It has asked a subagent: ${quoted(one(x), 50)}.` : "It is waiting for a subagent."),
   TodoWrite: () => "It is keeping its list of tasks.",
   TaskCreate: () => "It is keeping its list of tasks.",
   TaskUpdate: () => "It is keeping its list of tasks.",
@@ -51,7 +65,10 @@ const DOING = {
 /** A tool by a name that can be read: an MCP server's tool is "search, from github". */
 export function toolName(tool) {
   const m = /^mcp__(.+?)__(.+)$/.exec(String(tool ?? ""));
-  return displayName(m ? `${m[2].replace(/_/g, " ")}, from ${m[1]}` : String(tool ?? "") || "a tool");
+  if (!m) return displayName(cut(String(tool ?? "") || "a tool", 60));
+  const name = one(m[2].replace(/_/g, " ")), from = one(m[1]);
+  // The server chose these words: more than a few of them are a sentence, and stand apart from ours.
+  return `${name.split(" ").length > 3 || name.length > NAME_MAX ? quoted(name, 60) : name}, from ${/\s/.test(from) || from.length > NAME_MAX ? quoted(from, NAME_MAX) : from}`;
 }
 
 /** What a step is, as a sentence, from its tool and what it is about. */
@@ -59,14 +76,33 @@ export const stepWords = (tool, about = "") => (DOING[tool] ?? (() => `It is usi
 
 // One step on its own line, done and being done.
 const LINE = { Read: ["Read", "Reading"], Edit: ["Changed", "Changing"], MultiEdit: ["Changed", "Changing"], NotebookEdit: ["Changed", "Changing"], Write: ["Wrote", "Writing"], Bash: ["Ran", "Running"], Grep: ["Searched for", "Searching for"], Glob: ["Looked for", "Looking for"], WebFetch: ["Read", "Reading"], WebSearch: ["Searched the web for", "Searching the web for"], Agent: ["Asked a subagent:", "Asking a subagent:"], Task: ["Asked a subagent:", "Asking a subagent:"] };
-/** One step in words, from its label ("Bash npm test"): what it did, or is doing. One that failed did not do it: it is said as what it was doing. */
-export function stepLine(item) {
+/**
+ * One step in words, from its label ("Bash npm test"): what it did, or is doing. One that failed did not do it: it is said as what it was doing.
+ * `how`: "unfinished", its turn was over before it was; "denied", you said no to it.
+ */
+export function stepLine(item, how = null) {
   const [word, ...rest] = one(item.label).split(" ");
   const about = rest.join(" ");
-  if (/^mcp__/.test(word)) return about ? `${toolName(word)}: ${about}` : toolName(word);
   const say = Object.hasOwn(LINE, word) && about ? LINE[word] : null;
-  return say ? `${say[item.ok === true ? 0 : 1]} ${about}` : one(item.label);
+  const words = /^mcp__/.test(word) ? (about ? `${toolName(word)}: ${about}` : toolName(word)) : say ? `${say[item.ok === true ? 0 : 1]} ${about}` : one(item.label);
+  const inside = say ? words[0].toLowerCase() + words.slice(1) : words;
+  if (how === "denied") return `You said no: ${inside}`;
+  if (how === "unfinished") return say ? `Was ${inside}, not finished` : `${words}, not finished`;
+  return words;
 }
+
+const CUT_SHORT = /\b(interrupt|cancell?ed|abort)/i;
+/**
+ * What became of a step that did not work, when that is something else than a failure: "unfinished" when its turn ended first (`over`), "denied" when
+ * you said no; else null.
+ */
+export function stepFate(item, over = false) {
+  const result = typeof item.result === "string" ? item.result : Array.isArray(item.result) ? item.result.map((r) => r?.text ?? "").join(" ") : "";
+  if (over && (item.ok === null || (item.ok === false && CUT_SHORT.test(result.slice(0, 300))))) return "unfinished";
+  return item.ok === false && (item.denied === true || result === NO_WORDS) ? "denied" : null;
+}
+/** What the agent is told when you say no and no more (src/adapter/answers.js). */
+export const NO_WORDS = "Denied by the user.";
 
 // What was done, as a verb the count follows ("read 2"), or as words the count comes before ("2 on its list of tasks").
 const DID = { TodoWrite: "# on its list of tasks", TaskCreate: "# on its list of tasks", TaskUpdate: "# on its list of tasks", Agent: "# by a subagent", Task: "# by a subagent", Read: "read", Edit: "changed", MultiEdit: "changed", NotebookEdit: "changed", Write: "wrote", Bash: "ran", Grep: "searched", Glob: "searched", WebSearch: "searched", WebFetch: "read" };
@@ -163,20 +199,44 @@ export function lineDiff(before, after) {
 }
 
 const lines = (n, what) => `${n} ${n === 1 ? "line" : "lines"} ${what}`;
+/** Everything a tool was given but what is `known`, by name, as it may be shown. */
+export const restOf = (input, ...known) => (input && typeof input === "object" && !Array.isArray(input) ? without(input, ...known) : []);
 const without = (input, ...known) => inputParts(Object.fromEntries(Object.entries(input).filter(([k]) => !known.includes(k)))).map(([k, v]) => [displayName(k), visible(v)]);
 
 const TOLD = "It is told no, and goes on from there.";
 
+const absolute = (p) => /^([\\/]|[A-Za-z]:)/.test(p);
+const leaves = (p, cwd) => !inside(p, cwd) && p !== cwd && (absolute(p) || /(^|[\\/])\.\.([\\/]|$)/.test(p));
+
+/** Where it would act, when that is not inside the project's folder: by the path it was given, or by where Claude Code found that it leads. "" when it is not known to. */
+function outsideWords(path, target, cwd) {
+  if (target !== null && target !== path && (!cwd || leaves(target, cwd))) return `This leads outside the project's folder, to ${displayName(target)}. `;
+  if (path !== null && cwd && leaves(path, cwd)) return "This is outside the project's folder. ";
+  return target !== null && cwd && leaves(target, cwd) ? "This is outside the project's folder. " : "";
+}
+
 /**
  * What a tool request wants, in words. `rows` and `command` are the thing itself, whole; `rest` is everything else the tool was given, by name.
- * @returns {{ kind: "change" | "command" | "other", head: string, place: string | null, note: string, rows: object[] | null, command: string | null,
- *             says: string | null, rest: Array<[string, string]>, yes: string, no: string }}
+ * `outside` is the sentence the note begins with when it leads out of the project's folder, or "".
+ * @returns {{ kind: "change" | "command" | "other", head: string, place: string | null, outside: string, note: string, rows: object[] | null,
+ *             command: string | null, says: string | null, told: string[], rest: Array<[string, string]>, yes: string, no: string }}
  */
 export function askWords(request, cwd = null) {
+  const words = asked(request, cwd);
+  const target = typeof request?.blockedPath === "string" && request.blockedPath ? request.blockedPath : null;
+  const outside = outsideWords(pathOf(request?.input), target, cwd);
+  // Claude Code's own words, once each, and not where they only repeat what is shown whole: the file's name, or the command.
+  const shown = [words.place, words.command, words.says, request?.tool].filter(Boolean).join("\n");
+  const told = [...new Set([request?.description, request?.decisionReason].filter((s) => typeof s === "string").map((s) => visible(s.trim())))].filter((s) => s && !shown.includes(s));
+  return { ...words, outside, note: outside + words.note, told };
+}
+
+const pathOf = (x) => [x?.file_path, x?.notebook_path].find((p) => typeof p === "string") ?? null;
+
+function asked(request, cwd) {
   const x = request?.input && typeof request.input === "object" && !Array.isArray(request.input) ? request.input : null;
-  const path = typeof x?.file_path === "string" ? x.file_path : typeof x?.notebook_path === "string" ? x.notebook_path : null;
+  const path = pathOf(x);
   const where = path === null ? null : placeWords(path, cwd);
-  const outside = path !== null && Boolean(cwd) && !inside(path, cwd) && /^([\\/]|[A-Za-z]:)|\.\./.test(path) ? "This is outside the project's folder. " : "";
   const said = typeof x?.description === "string" && one(x.description) ? one(x.description) : null;
 
   if (x && path !== null && (request.tool === "Edit" || request.tool === "MultiEdit")) {
@@ -186,8 +246,8 @@ export function askWords(request, cwd = null) {
       const plus = rows.filter((r) => r.kind === "add").length, minus = rows.filter((r) => r.kind === "remove").length;
       const counted = [plus ? lines(plus, "added") : "", minus ? (plus ? `${minus} removed` : lines(minus, "removed")) : ""].filter(Boolean).join(", ") || "No line differs";
       return {
-        kind: "change", head: `It wants to change ${file(path)}.`, place: where,
-        note: `${counted}${edits.some((e) => e.replace_all) ? ", everywhere this text is in the file" : ""}. ${outside}Nothing has changed yet.`,
+        kind: "change", head: `The agent wants to change ${file(path)}.`, place: where,
+        note: `${counted}${edits.some((e) => e.replace_all) ? ", everywhere this text is in the file" : ""}. Nothing has changed yet.`,
         rows, command: null, says: said, rest: without(x, "file_path", "old_string", "new_string", "replace_all", "edits", "description"),
         yes: "The change is written, and it goes on.", no: `The file stays as it is. ${TOLD}`,
       };
@@ -195,16 +255,17 @@ export function askWords(request, cwd = null) {
   }
   if (x && path !== null && request.tool === "Write" && typeof x.content === "string") {
     const rows = lineDiff("", x.content);
+    if (x.content.endsWith("\n")) rows.pop(); // the end of the last line is no line of its own: the count is the one an editor gives
     return {
-      kind: "change", head: `It wants to write ${file(path)}.`, place: where,
-      note: `${lines(rows.length, "in all")}. If the file is there already, this replaces it. ${outside}Nothing has been written yet.`,
+      kind: "change", head: `The agent wants to write ${file(path)}.`, place: where,
+      note: `${lines(rows.length, "in all")}. If the file is there already, this replaces it. Nothing has been written yet.`,
       rows, command: null, says: said, rest: without(x, "file_path", "content", "description"),
       yes: "The file is written, and it goes on.", no: `Nothing is written. ${TOLD}`,
     };
   }
   if (x && request.tool === "Bash" && typeof x.command === "string") {
     return {
-      kind: "command", head: "It wants to run a command.", place: null,
+      kind: "command", head: "The agent wants to run a command.", place: null,
       note: `It would run in ${cwd ? displayName(base(cwd)) : "the project's folder"}, as you. It has not run yet.`,
       rows: null, command: x.command, says: said, rest: without(x, "command", "description"),
       yes: "The command runs now, as you, and it goes on.", no: `The command does not run. ${TOLD}`,
@@ -214,13 +275,13 @@ export function askWords(request, cwd = null) {
   if (request?.tool === "WebFetch" || request?.tool === "WebSearch") {
     const page = request.tool === "WebFetch";
     return {
-      kind: "other", head: page ? "It wants to read a page on the web." : "It wants to search the web.", place: null, note: "Nothing has been sent yet.",
-      rows: null, command: null, says: null, rest, yes: page ? "The address is opened, and it reads what comes back." : "The search is made, and it reads what comes back.", no: `Nothing is sent. ${TOLD}`,
+      kind: "other", head: page ? "The agent wants to read a page on the web." : "The agent wants to search the web.", place: null, note: "Nothing has been sent yet.",
+      rows: null, command: null, says: said, rest: x ? without(x, "description") : rest, yes: page ? "The address is opened, and it reads what comes back." : "The search is made, and it reads what comes back.", no: `Nothing is sent. ${TOLD}`,
     };
   }
   return {
-    kind: "other", head: request?.tool ? `It wants to use ${toolName(request.tool)}.` : "It is asking to go on.", place: null, note: "Nothing has been done yet.",
-    rows: null, command: null, says: typeof request?.description === "string" && one(request.description) ? one(request.description) : null, rest,
+    kind: "other", head: request?.tool ? `The agent wants to use ${toolName(request.tool)}.` : "The agent is asking to go on.", place: null, note: "Nothing has been done yet.",
+    rows: null, command: null, says: said, rest: x ? without(x, "description") : rest,
     yes: "It is used just as shown, and it goes on.", no: `It is not used. ${TOLD}`,
   };
 }

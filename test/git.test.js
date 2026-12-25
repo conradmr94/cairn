@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createChanges } from "../src/session/changes.js";
 import { listFiles, listTree } from "../src/session/files.js";
-import { createGit, gitEnv } from "../src/session/git.js";
+import { createGit, gitEnv, newRepository } from "../src/session/git.js";
 import { tempRoot } from "./helpers.js";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -42,8 +42,7 @@ test("only src/session/git.js runs git", () => {
   const files = fs.readdirSync(path.join(ROOT, "src"), { recursive: true }).map(String).filter((f) => f.endsWith(".js")).map((f) => path.join("src", f));
   assert.ok(files.length > 20);
   const starts = files.filter((f) => /from "(node:)?child_process"|import\("(node:)?child_process"\)|require\(/.test(fs.readFileSync(path.join(ROOT, f), "utf8")));
-  // The shell runs the user's own commands. The demo writes example folders of its own and makes repositories of them: it reads nobody's.
-  const known = new Set(["src/session/git.js", "src/session/shell.js", "src/adapter/demo.js"]);
+  const known = new Set(["src/session/git.js", "src/session/shell.js"]); // the shell runs the user's own commands
   assert.deepEqual(starts.map((f) => f.replaceAll("\\", "/")).filter((f) => !known.has(f)), [], "nothing else can start a program");
   assert.ok(!/["'`]git["'`]/.test(fs.readFileSync(path.join(ROOT, "src/session/shell.js"), "utf8")));
 });
@@ -86,6 +85,16 @@ test("a subcommand that is not one of the few is refused before git is started",
     await assert.rejects(async () => git.run("/", args, git.look(1000)), undefined, args.join(" "));
   }
   assert.equal(calls, 0);
+});
+
+test("a new repository is made only where there is none", (t) => {
+  const dir = tempRoot(t);
+  fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+  newRepository(dir, "First");
+  assert.equal(plain(dir, "log", "--format=%s").trim(), "First");
+  fs.writeFileSync(path.join(dir, "b.txt"), "b\n");
+  assert.throws(() => newRepository(dir, "Second"), /already/);
+  assert.equal(plain(dir, "rev-list", "--count", "HEAD").trim(), "1");
 });
 
 test("a .gitignore made to take for ever does not", async (t) => {

@@ -39,6 +39,25 @@ export function pageStorage() {
   }
 }
 
+/** What was written in this window and is nowhere else yet, over a reload: kept in the window's own storage, taken out once. */
+const WRITTEN = "undivided.written";
+export function keepWritten(what) {
+  try {
+    globalThis.sessionStorage?.setItem(WRITTEN, JSON.stringify(what));
+  } catch {
+    // refused: a reload then loses it, as it always did
+  }
+}
+export function takeWritten() {
+  try {
+    const what = JSON.parse(globalThis.sessionStorage?.getItem(WRITTEN) ?? "null");
+    globalThis.sessionStorage?.removeItem(WRITTEN);
+    return what && typeof what === "object" ? what : null;
+  } catch {
+    return null;
+  }
+}
+
 /** One of a few choices kept in localStorage under `key`: read() gives it (the first when none is kept), keep(id) keeps it. */
 export function keptChoice(key, ids) {
   let now = null;

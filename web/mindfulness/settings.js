@@ -43,7 +43,7 @@ export function createSettings(page) {
     settingRow("When a session needs you", page.bell.control()),
     settingRow("When you leave a project", choiceOf("When you leave a project", [{ id: "pause", label: "Pause for a line" }, { id: "through", label: "Go straight through" }], PAUSES.read(), PAUSES.keep)),
     settingRow("After ten minutes away", choiceOf("After ten minutes away", [{ id: "on", label: "Begin again" }, { id: "off", label: "Show the work as it is" }], AGAIN.read(), AGAIN.keep)),
-    settingRow("What new sessions run on", connections),
+    settingRow("Connection for new sessions", connections),
     settingRow("Keys", $("ov-keys")),
     settingRow("This window", $("full-ov")));
   sheet.append(rows);
@@ -60,6 +60,7 @@ export function createSettings(page) {
     menu.setAttribute("aria-expanded", "false");
     menu.textContent = "Settings";
     menu.title = "";
+    page.lit();
     if (back) menu.focus();
   }
   function open() {
@@ -69,6 +70,7 @@ export function createSettings(page) {
     menu.textContent = "Back";
     menu.title = "Back to the projects (Esc)";
     askRunsOn();
+    page.lit();
     below.check();
     sheet.querySelector("select")?.focus();
   }

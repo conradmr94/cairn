@@ -111,6 +111,7 @@
 //   They are worked out again for each Claude Code process. Claude Code reads the person's settings again when they change, so before each
 //   message that starts a turn they are looked at here too: when they changed, that process is ended and the message goes to a new one, which
 //   resumes the session on the new settings or refuses in words. A message sent while a turn runs goes with the turn, on what it started with.
+//   With them go the rules that keep the agent from the files the login and the saved keys are in (private-rules.js).
 //   Every saved key is taken out of every event before it leaves this adapter. Text that streams arrives in pieces, and a key can be cut
 //   anywhere: the end of a piece that could be the start of one is held back until the next piece, or the end of the block.
 // - /compact and /clear go through send() as the slash commands they are. /compact keeps the session id and is marked;
@@ -146,6 +147,7 @@ import { checkImages, describeImages, imageBlocks } from "./images.js";
 import { checkCommand, cliOnlyNames, offeredCommands, slashName, terminalCommandsOf } from "./commands.js";
 import { ActRefused, checkTitle, rewindAnswer } from "./acts.js";
 import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, createKeyStream, pinnedSettings, readProjectSettings, readUserSettings, redact } from "../connections.js";
+import { HOME_WORDS, holdsPrivate, privateRules } from "./private-rules.js";
 
 // Every mode Claude Code has but the bypass one (N4): `auto` lets its classifier decide and still asks when unsure; `dontAsk` denies
 // what is not already allowed.
@@ -291,10 +293,13 @@ export function createAdapter({ query, sessions, env = process.env, connections 
   /** The same for a connection that is already known, on the person's settings as they are now. `cwd`: the folder, when it is for one. */
   function connectTo(connection, cwd) {
     const user = readUserSettings(env);
-    const no = connectionRefusal(env, connection, user, cwd ? readProjectSettings(cwd) : []);
+    const project = cwd ? readProjectSettings(cwd) : [];
+    const no = connectionRefusal(env, connection, user, project);
     if (no) throw new ConnectionRefused(no, "login");
     const child = childEnv(env, connection, { variables: connections?.variables() ?? [], user });
-    return { connection, user, env: child, options: { env: child, settings: pinnedSettings(env, connection, user), settingsDelivery: "initialize" } };
+    const of = { env, cwd, connection, user, folders: [user, ...project].flatMap((s) => s.folders ?? []), file: connections?.file };
+    const settings = { ...pinnedSettings(env, connection, user), permissions: privateRules(of) };
+    return { connection, user, env: child, private: holdsPrivate(of), options: { env: child, settings, settingsDelivery: "initialize" } };
   }
 
   // One query at a time answers every caller of a connection; a success is kept, a failure is kept for a short time
@@ -616,6 +621,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
 
       push(mapper.note({}));
       if (connections) push([mapper.event("connection", describeChosen(connected.connection))]);
+      if (connected.private) push([mapper.event("notice", { message: HOME_WORDS })]);
 
       function buildOptions() {
         const o = {
@@ -644,6 +650,13 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         return p;
       }
 
+      const given = (v) => (typeof v === "string" && v ? v : null);
+      /** A path as Claude Code found it: when the project's own folder was reached by a link, by the name it was opened with. */
+      const leadsTo = (p) => {
+        let real = null;
+        try { real = fs.realpathSync(cwd); } catch { /* the folder is gone: the path stays as it is */ }
+        return real && real !== cwd && given(p)?.startsWith(real + path.sep) ? path.join(cwd, p.slice(real.length)) : given(p);
+      };
       function canUseTool(toolName, input, o = {}) {
         const requestId = o.requestId ?? o.toolUseID ?? randomUUID();
         const agentId = typeof o.agentID === "string" && o.agentID ? o.agentID : null;
@@ -663,7 +676,11 @@ export function createAdapter({ query, sessions, env = process.env, connections 
                 tool: toolName,
                 input,
                 title: o.title ?? o.displayName ?? toolName,
-                description: o.description ?? o.decisionReason ?? null,
+                description: o.description ?? null,
+                // Claude Code's own: where the call really leads (through a link, or out of a command), and why it asks. A page cannot know either.
+                blockedPath: leadsTo(o.blockedPath),
+                decisionReason: given(o.decisionReason),
+                decisionReasonType: given(o.decisionReasonType),
                 suggestions: shown,
                 ...(questions ? { questions } : {}),
                 ...(plan !== undefined ? { plan } : {}),

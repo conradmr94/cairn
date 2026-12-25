@@ -8,12 +8,12 @@ import { folderName } from "../kit/portfolio.js";
 import { runsOn } from "../kit/status.js";
 import { watchView } from "../kit/watch.js";
 import { doingExactly, doingWords } from "../kit/plain.js";
-import { standsOf } from "../kit/stands.js";
+import { behindWords, runningBehind, standsOf } from "../kit/stands.js";
 import { TO_REQUEST_CHORD } from "../kit/request.js";
 import { projectName } from "./common.js";
 import { LINE_MAX } from "./lines.js";
 
-const STANDS = { waiting: "It needs an answer from you.", finished: "It has finished.", stopped: "It was stopped.", failed: "It was stopped by an error.", new: "", closed: "This session has ended." };
+const STANDS = { waiting: "It needs an answer from you.", finished: "It has finished.", stopped: "You stopped it.", failed: "It was stopped by an error.", new: "", closed: "This session has ended." };
 
 /**
  * @param {import("./view.js").Page} page
@@ -27,6 +27,19 @@ export function createNow(page, own) {
   const { sn, session } = page;
   hereOne.maxLength = LINE_MAX;
 
+  // It does not run here any more: the way back to it stands beside the words that say so.
+  const resume = own.nowResume;
+  const over = () => (["gone", "ended"].includes(page.meta?.connection) ? page.state?.id ?? page.box.idOf(page.which) : null);
+  resume.addEventListener("click", async () => {
+    const id = over();
+    if (!id || resume.disabled) return;
+    resume.disabled = true;
+    page.arrive.picking();
+    await session.resumeSession(() => page.actions.resume(id), id, page.state?.title ?? "", () => resume);
+    resume.disabled = false;
+  });
+
+  let againUntil = 0; // an Esc closed something, and the next came too soon after it to be about the turn: until then that is said
   let warnHidden = null; // the warning put away, with the session it was about
   own.runsWarnHide.addEventListener("click", () => {
     warnHidden = `${page.which} ${runsOn(page.state)?.differs}`;
@@ -50,15 +63,17 @@ export function createNow(page, own) {
     const stands = standsOf(state);
     const working = Boolean(meta.handle) && stands === "working" && session.turnActive();
     const stopping = working && /stopping/i.test(sn.stop.textContent);
+    const again = working && !stopping && performance.now() < againUntil;
     const conn = sn.conn.hidden || meta.reading ? "" : sn.conn.textContent;
-    setTextIfChanged(own.nowSay, conn || (meta.reading ? (watchView(state, meta) ? "Another program runs this session. You can only watch it here." : "A past session. Nothing runs in it.") : working ? "" : !state.cwd ? "" : STANDS[stands]));
+    setTextIfChanged(own.nowSay, conn || (meta.reading ? (watchView(state, meta) ? "Another program runs this session. You can only watch it here." : "A past session. Nothing runs in it.") : again ? "Esc again stops it." : working ? "" : !state.cwd ? "" : `${STANDS[stands]} ${["finished", "stopped", "failed"].includes(stands) ? behindWords(runningBehind(state)) : ""}`.trim()));
+    resume.hidden = meta.reading || !over();
     setTextIfChanged(own.nowWords, conn || !working ? "" : stopping ? "It is stopping." : doingWords(state));
     const exact = conn || !working || stopping ? "" : doingExactly(state);
     setTextIfChanged(own.nowExact, exact);
     own.nowExact.title = exact;
     // The way to the request from a box, where its letters are letters; the stylesheet shows it while the cursor is not on the request.
     const asks = Boolean(meta.handle) && stands === "waiting" && !conn;
-    setTextIfChanged(own.nowHint, asks ? `${TO_REQUEST_CHORD} to answer` : working && !stopping && !conn ? "Esc stops it" : "");
+    setTextIfChanged(own.nowHint, asks ? `${TO_REQUEST_CHORD} to answer` : working && !stopping && !conn && !again ? (state.queue?.length ? "Esc stops it; what is queued is read next" : "Esc stops it") : "");
     const runs = runsOn(state);
     const differs = runs?.differs ?? null;
     own.runsWarn.hidden = !differs || `${page.which} ${differs}` === warnHidden;
@@ -82,6 +97,12 @@ export function createNow(page, own) {
     render() {
       renderNow();
       renderWhere();
+    },
+    /** An Esc stopped nothing, because the one before it closed something: that the next one does is said, for as long as it takes to read. */
+    escapeAgain() {
+      againUntil = performance.now() + 4000;
+      renderNow();
+      setTimeout(renderNow, 4050);
     },
     /** The cursor in the one thing, with what is there chosen, so that writing replaces it. */
     editHere() {

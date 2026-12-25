@@ -36,7 +36,7 @@
 //     #terminal-output     pre, role=log, tabindex 0: span.terminal-out and span.terminal-err for what came on each stream, in order
 //     #terminal-status     p, role=status: "Running...", "Finished.", "Exited with code 3.", "Stopped (SIGTERM).", why a run could not start or be read
 //     #terminal-form       form: label.terminal-label (for #terminal-input), #terminal-input (input), #terminal-run (button, type submit)
-import { PLACEHOLDER, setTextIfChanged } from "./composer.js";
+import { displayName, setTextIfChanged } from "./composer.js";
 
 // ESC ] ... (BEL or ESC \): a title, a link. ESC [ ... final: colour, cursor, erase. ESC and one or two more bytes: charset, keypad. The
 // 8-bit forms of the same (0x9B is CSI, 0x9D OSC). Written as <XXXX> (a code point) and turned into escapes below, so no control
@@ -48,7 +48,6 @@ const OSC = rx(`(?:<001B>\\]|<009D>)[^<0007><001B><009C><000A>]{0,${OSC_MAX}}(?:
 const CSI = rx("(?:<001B>\\[|<009B>)[0-?]*[ -/]*[@-~]");
 const ESCAPE = rx("<001B>[ -/]*[0-~]?");
 const CONTROLS = rx("[<0000>-<0008><000B>-<001F><007F>-<009F>]"); // all but tab and line feed
-const BIDI = rx("[<061C><200B>-<200F><2028><2029><202A>-<202E><2060>-<206F><FEFF>]");
 
 /** What a command printed, made safe to show: no escape sequences, no control characters (but line breaks and tabs), no bidi controls. */
 export function cleanOutput(text) {
@@ -56,7 +55,7 @@ export function cleanOutput(text) {
   const plain = text.replace(OSC, "").replace(CSI, "").replace(ESCAPE, "").replace(/\r\n/g, "\n");
   // A carriage return rewinds to the start of the line: of what was written over it, only the last write shows.
   const lines = plain.split("\n").map((line) => (line.includes("\r") ? line.slice(line.lastIndexOf("\r") + 1) : line));
-  return lines.join("\n").replace(/\t/g, "    ").replace(CONTROLS, "").replace(BIDI, PLACEHOLDER);
+  return lines.join("\n").replace(/\t/g, "    ").replace(CONTROLS, "").split("\n").map(displayName).join("\n");
 }
 
 /** The words for how a run ended; "" while it has not. */
@@ -94,7 +93,7 @@ export function createTerminalPart(document, { run, stop, load }) {
   const runButton = el("button", { id: "terminal-run", type: "submit" }, "Run");
   const form = el("form", { id: "terminal-form", class: "line terminal-form" }, label, input, runButton);
   const node = el("section", { id: "terminal", class: "terminal", "aria-labelledby": "terminal-title", hidden: true },
-    el("div", { class: "line terminal-head" }, title, stopButton, closeButton), note, command, output, status, form);
+    el("div", { class: "line terminal-head" }, title, stopButton, closeButton), command, output, status, form, note);
 
   let isOpen = false;
   let running = false;
@@ -139,7 +138,7 @@ export function createTerminalPart(document, { run, stop, load }) {
     }
     draw(last);
     setTextIfChanged(status, exitWords(last));
-    input.disabled = running;
+    input.readOnly = running; // not disabled: a shut box drops the cursor on nothing, and an Esc from there is about the turn
     runButton.disabled = running;
     stopButton.disabled = !running;
     // The line was the cursor's place until a run took it; when the run is over it is the cursor's again, unless it went elsewhere.
@@ -211,6 +210,12 @@ export function createTerminalPart(document, { run, stop, load }) {
   });
   closeButton.addEventListener("click", () => part.close());
 
+  /** What the folder it runs in is called: said on the line itself, before anything is typed. */
+  function place(name) {
+    const words = name ? `A command to run in ${name}` : "A command to run";
+    if (input.getAttribute("placeholder") !== words) input.setAttribute("placeholder", words);
+  }
+
   async function session(id) {
     const next = typeof id === "string" && id ? id : null;
     if (next === sessionId) return;
@@ -226,6 +231,7 @@ export function createTerminalPart(document, { run, stop, load }) {
   const part = {
     node,
     session,
+    place,
     async open() {
       isOpen = true;
       node.hidden = false;

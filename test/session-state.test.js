@@ -475,6 +475,10 @@ test("a request keeps its questions, its plan and its suggestions", () => {
   assert.equal(s.requests[0].questions, null);
   assert.equal(s.requests[0].plan, null);
   assert.deepEqual(s.requests[0].suggestions, []);
+  assert.deepEqual([s.requests[0].blockedPath, s.requests[0].decisionReason, s.requests[0].decisionReasonType], [null, null, null]);
+  // Where Claude Code found that it leads, and why it asks, are kept apart from the agent's own input.
+  s = run([req("r9", { blockedPath: "/etc/hosts", decisionReason: "Path is outside", decisionReasonType: "workingDir" })]);
+  assert.deepEqual([s.requests[0].blockedPath, s.requests[0].decisionReason, s.requests[0].decisionReasonType], ["/etc/hosts", "Path is outside", "workingDir"]);
 });
 
 test("thinking is kept and a stop is marked", async () => {

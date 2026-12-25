@@ -46,6 +46,7 @@ export function createLines(page) {
     const r = await actions.setLine(change);
     refused = !r.ok;
     entry.failed = !r.ok && r.status !== 400; // words the server will never take are not offered twice
+    if (entry.failed) page.redraw?.(); // that it is not kept is said
     if (r.ok && mine.get(key) === entry) mine.delete(key); // the server's own words from here, unless more was written meanwhile
   }
   function write(key, change, text) {
@@ -104,9 +105,24 @@ export function createLines(page) {
         if (entry?.change) send(key, entry.change, entry);
       }
     },
+    /** What was written and the server is not known to have: [{ key, text, change }]. */
+    unsent: () => [...mine].map(([key, { text, change }]) => ({ key, text, change })),
+    /** The same, from before the page was read again: offered to the server with the next read. */
+    restore(list) {
+      for (const x of Array.isArray(list) ? list : []) if (typeof x?.key === "string" && typeof x.text === "string" && !mine.has(x.key)) mine.set(x.key, { text: x.text, change: x.change ?? null, failed: Boolean(x.change) });
+    },
+    /** Whether a line was written that the server did not take. */
+    get unsaved() {
+      return [...mine.values()].some((entry) => entry.failed === true);
+    },
     get known() {
       return known;
     },
-    where: () => (refused ? "It could not be saved on the computer Undivided runs on, so it is kept in this window only. The agent never sees it." : "Kept on the computer Undivided runs on. The agent never sees it."),
+    /** Only what is so: while the server does not answer, or did not take the last one, nothing is said to be kept there. `many`: of all of them. */
+    where(many = false) {
+      if (page.meta?.silent || page.meta?.restarted) return `Undivided is not answering, so ${many ? "your lines stay in this window until it does. The agent never sees them." : "a line stays in this window until it does. The agent never sees it."}`;
+      if (refused) return many ? "Your lines could not be saved on the computer Undivided runs on, so they are kept in this window only. The agent never sees them." : "It could not be saved on the computer Undivided runs on, so it is kept in this window only. The agent never sees it.";
+      return many ? "Your lines stay on the computer Undivided runs on, and the agent never sees them." : "Kept on the computer Undivided runs on. The agent never sees it.";
+    },
   };
 }

@@ -5,7 +5,7 @@
 .here { flex: none; max-width: 45%; font-size: inherit; }
 .here button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--page-ink); font-weight: var(--w-name); }
 /* the one thing you are here to do: yours, so it is in the face of what you write. No line under it until it is being written. */
-.here-one { flex: 1 1 auto; font-size: calc(1rem * var(--text)); color: var(--page-ink-said) !important; border-bottom-color: transparent !important; box-shadow: none !important; text-overflow: ellipsis; }
+.here-one { flex: 1 1 6rem; min-width: 0; font-size: calc(1rem * var(--text)); color: var(--page-ink-said) !important; border-bottom-color: transparent !important; box-shadow: none !important; text-overflow: ellipsis; }
 .here-one::placeholder { font-size: var(--t-small); }
 .here-one:hover { border-bottom-color: var(--line-2) !important; }
 .here-one:focus { color: var(--page-ink) !important; border-bottom-color: var(--focus) !important; }
@@ -33,15 +33,15 @@
 .actspanel input[type="text"] { flex: 1 1 14rem; }
 .rwfiles { margin: 0; padding-left: 1.25rem; font-size: var(--t-small); }
 
-/* said once, in one place, when a made-up agent answers (--fake, --demo). Where there is no room beside the column, it is only on the overview, which is
-   seen first. */
+/* said once, in one place, when a made-up agent answers (--fake, --demo). Where there is no room beside the column, it stands under the words of the
+   overview and of a new session. */
+.fake-mark.flow { display: none; }
 .fake-mark { position: fixed; z-index: 9; right: max(1rem, env(safe-area-inset-right)); bottom: 0.5rem; font-size: calc(0.75rem * var(--text)); color: var(--page-ink-quiet); pointer-events: none; }
 
 body:has(:is(.side, .tray):not([hidden])) .fake-mark { left: 1rem; right: auto; }
-@media (max-height: 700px) { body:has(.side:not([hidden])) .fake-mark, body:has(.tray:not([hidden])) .fake-mark { display: none; } }
-@media (max-width: 70rem) {
-  .fake-mark { left: var(--side); right: auto; }
-  body:not([data-screen="overview"]) .fake-mark, body[data-moment] .fake-mark, body:has(.pane:not([hidden])) .fake-mark { display: none; }
+@media (max-width: 70rem), (max-height: 700px) {
+  .fake-mark:not(.flow) { display: none; }
+  .fake-mark.flow { display: block; position: static; padding-top: 0.3rem; }
 }
 @media (min-width: 1100px) {
   .session:has(> .side:not([hidden])) { grid-template-columns: minmax(0, 1fr) minmax(24rem, 42%); }
@@ -57,6 +57,37 @@ body:has(:is(.side, .tray):not([hidden])) .fake-mark { left: 1rem; right: auto; 
   .here { max-width: none; min-width: 0; }
   .here button { min-height: 2.5rem; }
   .here-one { grid-row: 2; grid-column: 1 / -1; padding-top: 0; }
+  /* in large words the two do not fit on one row: what waits has a row of its own, so its name can be read, and all under the head begins lower by it */
+  :root:is([data-size^="large"], [data-face="dyslexia"]) .session:has(.elsewhere:not([hidden])) { --head-more: 2.5rem; --head: 7.9rem;
+    .elsewhere-zone { grid-row: 2; grid-column: 1 / -1; margin-left: 0; }
+    .elsewhere { margin-left: 0; min-height: 2.5rem; align-items: center; }
+    .here { grid-column: 1 / -1; }
+    .here-one { grid-row: 3; }
+  }
+}
+/* the same on the narrowest */
+@media (max-width: 22.5rem) {
+  .session:has(.elsewhere:not([hidden])) { --head-more: 2.5rem; --head: 7.9rem;
+    .elsewhere-zone { grid-row: 2; grid-column: 1 / -1; margin-left: 0; }
+    .elsewhere { margin-left: 0; min-height: 2.5rem; align-items: center; }
+    .here { grid-column: 1 / -1; }
+    .here-one { grid-row: 3; }
+  }
 }
 /* a very short window (one at 200%): the head is one row high, and no more */
 @media (max-height: 520px) and (min-width: 44.01rem) { .session { --head: 2.9rem; } .head { height: 2.6rem; padding-top: 0.45rem; } }
+/* the lowest (a window at 400%): one page that scrolls (style.css). The conversation keeps a window of its own in it, and its end in sight. */
+@media (max-height: 380px) {
+  .session { grid-template-rows: repeat(3, max-content) !important; align-content: start; }
+  .head { grid-row: 1; height: auto; padding-top: 0.4rem; }
+  .column { grid-row: 2; height: 60vh; }
+  .foot { grid-row: 3; }
+  .session > :is(.side, .tray, .elsewhere-note) { grid-row: 2; overflow: visible; max-height: none; margin-top: 0; }
+  .side, .tray { min-height: 60vh; }
+  .side[data-panel] { overflow: visible; }
+  .session:has(> :is(.side, .tray):not([hidden])) > .column { display: none; }
+}
+@media (forced-colors: active) {
+  .pastbar::after { height: 0; background: none; border-bottom: 1px solid CanvasText; }
+  .pastbar:has(:focus-visible)::after { border-bottom: 2px solid Highlight; }
+}

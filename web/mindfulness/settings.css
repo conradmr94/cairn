@@ -3,7 +3,7 @@
   -webkit-mask-image: linear-gradient(to bottom, transparent, black 3rem, black calc(100% - 1rem), transparent); mask-image: linear-gradient(to bottom, transparent, black 3rem, black calc(100% - 1rem), transparent); }
 .ov-foot > .settings { margin-top: 1rem; }
 .ov-col:has(> .ov-foot:not([hidden])) > .above, .ov-col:has(> .ov-foot:not([hidden])) > .sill > :not(.on-line), .ov-col:has(> .ov-foot:not([hidden])) .under-do > :not(#ov-menu) { display: none; }
-.setrow { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0 1.5rem; align-items: baseline; min-height: 2.4rem; padding: 0.44rem 0; font-size: var(--t-small); }
+.setrow { display: grid; grid-template-columns: var(--col-2) minmax(0, 1fr); gap: 0 1.5rem; align-items: baseline; min-height: 2.4rem; padding: 0.44rem 0; font-size: var(--t-small); }
 .setrow:has(> .setvalue > button[hidden]) { display: none; }
 .setname { color: var(--page-ink-quiet); }
 .setvalue { min-width: 0; overflow-wrap: anywhere; }

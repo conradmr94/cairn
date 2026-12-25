@@ -38,7 +38,7 @@ import { plainKey, saySentence } from "./common.js";
 export function createMoments(page) {
   const { nodes } = page;
   const node = document.getElementById("moment");
-  const say = el("h2", { id: "moment-say", class: "say", tabIndex: -1, dir: "auto" });
+  const say = el("h1", { id: "moment-say", class: "say", tabIndex: -1, dir: "auto" });
   const lead = el("p", { id: "moment-lead", class: "lead", dir: "auto" });
   const lines = el("div", { class: "lines" });
   const body = el("div", { class: "moment-body" });

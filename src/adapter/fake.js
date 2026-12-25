@@ -269,7 +269,10 @@ const NO_CHECKPOINT = "No file checkpoint found for this message.";
 const DURABLE = new Set(["session", "prompt", "thinking", "text", "tool", "tool_result", "spawn", "agent_end", "turn_end"]);
 const lineCount = (text) => (text == null || text === "" ? 0 : text.split("\n").length);
 
-export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true, demo = null, clock = globalThis } = {}) {
+// Not globalThis itself: in a browser that has a property for every element with an id.
+const CLOCK = { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (timer) => clearTimeout(timer) };
+
+export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true, demo = null, clock = CLOCK } = {}) {
   const stepMs = delayMs * 20;
   const slowMs = delayMs * 8;
   const nowIso = () => new Date(clock.now?.() ?? Date.now()).toISOString();

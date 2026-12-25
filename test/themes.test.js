@@ -184,6 +184,7 @@ test("a theme reaches only the store and the kit", () => {
         for (const m of strip(src).matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/g)) {
           const ref = m[1];
           if (ref.startsWith("#") || ref.startsWith("?") || ref === "/" || ref.startsWith("/?")) continue; // a link to a page of Undivided's
+          if (ref.startsWith("data:image/")) continue; // a picture written in the page is loaded from nowhere
           assert.ok(!/^[a-z][a-z0-9+.-]*:/i.test(ref) && !ref.startsWith("//"), `${rel} references ${ref}: no remote assets`);
           const target = ref.startsWith("/") ? path.join(ROOT, ref.split(/[?#]/)[0]) : path.resolve(path.dirname(file), ref.split(/[?#]/)[0]);
           assert.ok(mine(target), `${rel} references ${ref}, which is outside web/${name}/ and web/kit/`);
@@ -302,6 +303,8 @@ async function world(t, { html, script }) {
   put("history", { pushState: go, replaceState: go });
   put("fetch", fetchFn);
   put("EventSource", Source);
+  put("addEventListener", win.addEventListener.bind(win));
+  put("Event", class { constructor(type, init) { Object.assign(this, { type }, init); } });
   put("performance", { now: () => Date.now() - T0 + 1000 });
   const done = () => {
     if (worldNow !== done) return;
@@ -547,19 +550,49 @@ async function answerRules(t, page) {
       fire(type);
       await quiet(`n before ${type}`);
     }
-    // A press of the pointer, or any key at all, takes back a letter that is held.
-    for (const takeBack of [() => fire("pointerdown"), () => p.press("Escape"), () => p.press("Tab"), () => p.press("ArrowDown")]) {
+    // Esc takes back a letter that is held, and does nothing else; so does the pointer on another of the answers.
+    const no = p.$("request").querySelectorAll("button").find((b) => b.textContent.startsWith("Deny"));
+    for (const takeBack of [() => p.press("Escape"), () => no.dispatchEvent({ type: "pointerdown", bubbles: true, target: no })]) {
       await p.press("y");
       await p.clock(300);
       await takeBack();
       p.$("log").focus();
       await quiet("taken back");
     }
+    assert.equal(p.posts.filter((x) => /\/interrupt|\/stop/.test(x.url)).length, 0, "and that Esc stops nothing");
     // Keys that write nothing do not make the letter after them wait.
     await p.press("PageDown");
     await p.press("y");
     await p.clock(LETTER_AFTER_MS);
     assert.deepEqual(p.answers(), [["q1", { allow: true }]]);
+  });
+
+  await t.test("an answer that was given is sent at once when you go on to something that is no letter; a letter still takes it back", async (st) => {
+    for (const [what, goOn] of [
+      ["a press beside it", (p) => p.$("log").dispatchEvent({ type: "pointerdown", bubbles: true, target: p.$("log") })],
+      ["Tab", (p) => p.press("Tab")], ["an arrow", (p) => p.press("ArrowDown")], ["a shortcut", (p) => p.press("c", { ctrlKey: true })],
+      ["another window", (p) => (p.win._l.blur ?? []).forEach((fn) => fn({}))],
+    ]) for (const key of ["y", "n"]) {
+      const p = await page.build(st);
+      await p.show([request()]);
+      p.$("log").focus();
+      await p.clock(3000);
+      await p.press(key);
+      await p.clock(200);
+      await goOn(p);
+      assert.deepEqual(p.answers(), [["q1", { allow: key === "y" }]], `${key}, then ${what}`);
+      await p.clock(3000);
+      assert.equal(p.answers().length, 1, "once");
+    }
+    // A key that is still down when the window is left may be held: it is not an answer.
+    const p = await page.build(st);
+    await p.show([request()]);
+    p.$("log").focus();
+    await p.clock(3000);
+    await p.press("y", { down: true });
+    for (const fn of p.win._l.blur ?? []) fn({});
+    await p.clock(3000);
+    assert.deepEqual(p.answers(), []);
   });
 
   await t.test("Space and Enter on a button that answers: not in the middle of typing, not held down; pressed on their own they do", async (st) => {
@@ -779,6 +812,7 @@ async function answerRules(t, page) {
     same(p.doc.activeElement, p.$("request"), "Ctrl+. from the message box");
     p.$("log").focus();
     await p.press("r");
+    await p.clock(LETTER_AFTER_MS);
     same(p.doc.activeElement, p.$("request"), "r from the conversation");
     p.$("prompt").focus();
     await p.press("r");

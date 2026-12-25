@@ -9,6 +9,7 @@
 //   plan      Approve, Approve and accept edits, or Reject / send changes back (with an optional message). No y or n.
 //   other     a type this client does not know: Allow or Deny, by button only.
 // Whatever the type, the view hands an answer on only through guard.js.
+import { restOf, visible } from "./plain.js";
 
 /** A key pressed in the message box keeps y and n from answering for this long. */
 export const KEY_WINDOW_MS = 2000;
@@ -67,7 +68,7 @@ export function keyHelp(request) {
   const common = `Tab moves between the controls; Enter or Space presses the one you are on; r (outside a box) or ${TO_REQUEST_CHORD} (from anywhere, the message box too) comes back to this request; Esc stops the whole turn.`;
   switch (requestKind(request)) {
     case "tool":
-      return `Press y to allow or n to deny, once, and let go, when the cursor is not in the message form or another box. Each answers only when it is pressed alone: within about 2 seconds of anything typed, or with another key just after it, it is part of a word, and answers nothing. y never picks one of the "always" choices: use Tab to reach one. ${common}`;
+      return `Press y to allow or n to deny, once, and let go, when the cursor is not in the message form or another box. Each answers only when it is pressed alone: within about 2 seconds of anything typed, or with another letter just after it, it is part of a word, and answers nothing. y never picks one of the "always" choices: use Tab to reach one. ${common}`;
     case "question":
       return `Tab to each question, use the arrow keys to choose an option (Space ticks a box) or type your own words in its box, then Tab to Submit. Enter in a box moves on; it does not send. ${common}`;
     case "plan":
@@ -105,13 +106,14 @@ export function suggestionChoices(request) {
   request.suggestions.forEach((s, index) => {
     if (!s || typeof s.label !== "string" || !s.label) return;
     const broad = s.destination === "userSettings";
-    const where = typeof s.where === "string" && s.where ? s.where : `saved in ${s.destination}`;
+    const where = visible(typeof s.where === "string" && s.where ? s.where : `saved in ${s.destination}`);
+    const rule = visible(s.label); // the rule is the agent's own words in part: what would not be seen in it is made to be
     const warning = broad ? "This would be saved for all your projects, not just this one." : null;
     out.push({
       index,
       place: warning ?? (s.where ? `For ${where}` : `${where[0].toUpperCase()}${where.slice(1)}`),
-      rule: s.label,
-      text: `${broad ? "ALL YOUR PROJECTS: " : ""}${where}: ${s.label}`, // where it is saved first, so a long label cannot push it out of view; the label is never cut: it is the rule
+      rule,
+      text: `${broad ? "ALL YOUR PROJECTS: " : ""}${where}: ${rule}`, // where it is saved first, so a long label cannot push it out of view; the label is never cut: it is the rule
       broad,
       warning,
     });
@@ -194,6 +196,9 @@ export function planText(request) {
   for (const text of [request.plan, request.input?.plan]) if (typeof text === "string" && text.trim()) return text;
   return null;
 }
+
+/** What else came with the plan, by name: nothing the approval covers is left out. */
+export const planRest = (request) => (requestKind(request) === "plan" ? restOf(request.input, "plan") : []);
 
 /**
  * The answer for one of the plan's controls: "approve", "acceptEdits" (approve, and accept edits from now on)

@@ -1,8 +1,8 @@
 /* The conversation: your words and its words, the same size; yours a little firmer, with air before them. The steps that are done are one line for each run of
    them (conversation.js). The kit draws what is in it. */
 .logwrap { contain: strict; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 6rem var(--x) 2.2rem; scrollbar-width: none; overflow-anchor: auto;
-  -webkit-mask-image: linear-gradient(to bottom, transparent 3.4rem, black 5.8rem, black calc(100% - 2.2rem), transparent); mask-image: linear-gradient(to bottom, transparent 3.4rem, black 5.8rem, black calc(100% - 2.2rem), transparent); }
+.log { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: calc(6rem * var(--foot)) var(--x) 2.2rem; scrollbar-width: none; overflow-anchor: auto;
+  -webkit-mask-image: linear-gradient(to bottom, transparent calc(3.4rem * var(--foot)), black calc(5.8rem * var(--foot)), black calc(100% - 2.2rem), transparent); mask-image: linear-gradient(to bottom, transparent calc(3.4rem * var(--foot)), black calc(5.8rem * var(--foot)), black calc(100% - 2.2rem), transparent); }
 .log:focus-visible { outline: none; }
 #empty { color: var(--page-ink-quiet); }
 #items { margin-top: auto; display: flex; flex-wrap: wrap; align-items: flex-start; }
@@ -57,6 +57,7 @@
 .item.step[data-status="running"] { color: var(--page-ink); }
 .item.step[data-status="failed"], .item.step .why { color: var(--page-ink-warn); }
 .item.step .st { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.item.step[data-status="denied"] .why { color: inherit; } /* you said no: that is not a failure */
 .item.step[data-status="failed"] .st { position: static; width: auto; height: auto; clip-path: none; }
 .item.thought .tag, .item.step summary .tag { display: inline; margin: 0; }
 .item .body, .item.thought .capped { margin: 0.6rem 0 0.8rem; display: flex; flex-direction: column; gap: 0.4rem; }
@@ -90,8 +91,10 @@ body[data-ready] #items > .item:last-child, body[data-ready] .live:not([hidden])
 .queue ol { margin: 0.25rem 0 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
 
 @media (max-width: 44rem) {
-  .log { padding-top: 7.2rem; -webkit-mask-image: linear-gradient(to bottom, transparent 5.6rem, black 7.2rem, black calc(100% - 2rem), transparent); mask-image: linear-gradient(to bottom, transparent 5.6rem, black 7.2rem, black calc(100% - 2rem), transparent); }
+  .log { padding-top: calc(7.2rem + var(--head-more)); -webkit-mask-image: linear-gradient(to bottom, transparent calc(5.6rem + var(--head-more)), black calc(7.2rem + var(--head-more)), black calc(100% - 2rem), transparent); mask-image: linear-gradient(to bottom, transparent calc(5.6rem + var(--head-more)), black calc(7.2rem + var(--head-more)), black calc(100% - 2rem), transparent); }
 }
 @media (max-height: 520px) and (min-width: 44.01rem) {
   .log { padding: 3.6rem var(--x) 1.2rem; -webkit-mask-image: linear-gradient(to bottom, transparent 2.5rem, black 3.6rem, black calc(100% - 1.2rem), transparent); mask-image: linear-gradient(to bottom, transparent 2.5rem, black 3.6rem, black calc(100% - 1.2rem), transparent); }
 }
+/* the lowest (a window at 400%): it is a window of its own in a page that scrolls, with nothing over it */
+@media (max-height: 380px) { .log { padding-top: 0.6rem; -webkit-mask-image: none; mask-image: none; } }

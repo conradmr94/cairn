@@ -1,0 +1,16 @@
+/* The one line that says this is a demo. It stands where Undivided names a made-up agent (.fake-mark in web/mindfulness/session.css), and by the
+   same rule: where there is no room beside the column, it is only on the list of projects, which is seen first. */
+.demo-note { position: fixed; z-index: 9; right: max(1rem, env(safe-area-inset-right)); bottom: max(0.5rem, env(safe-area-inset-bottom)); margin: 0; font-size: calc(0.75rem * var(--text)); line-height: 1.4; color: var(--page-ink-quiet); }
+.demo-note a { color: inherit; }
+.demo-note a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+body:has(:is(.side, .tray):not([hidden])) .demo-note { display: none; }
+@media (max-width: 70rem) {
+  .demo-note { left: var(--side); right: var(--side); }
+  body:not([data-screen="overview"]) .demo-note, body[data-moment] .demo-note, body:has(.pane:not([hidden])) .demo-note { display: none; }
+}
+/* A low window has no room under the words at the foot of the list, and some at the top. */
+@media (max-width: 70rem) and (max-height: 700px) {
+  .demo-note { top: max(0.5rem, env(safe-area-inset-top)); bottom: auto; }
+}
+@media (max-width: 22rem) { .demo-note { font-size: 0.75rem; } }

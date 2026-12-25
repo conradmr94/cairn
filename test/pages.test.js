@@ -65,7 +65,7 @@ test("the overview: typing finds a project with the cursor on nothing, too, and 
   const w = await mindful(t, { sessions: [live("LA", "/work/alpha"), live("LB", "/work/beta")] });
   await w.clock(2500);
   w.doc.activeElement?.blur?.();
-  assert.equal(await w.press("b", {}, w.doc.body), true);
+  assert.equal(await w.letter("b", {}, w.doc.body), true);
   assert.deepEqual([w.$("filter").value, w.doc.activeElement === w.$("filter")], ["b", true]);
   w.$("filter").value = "bet";
   w.$("filter").dispatchEvent({ type: "input", bubbles: true });

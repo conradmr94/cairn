@@ -6,8 +6,6 @@ What changed for the people who use Undivided, newest first.
 
 The first version under this name. It was called cairn before. If you used it then, see [the guide](docs/guide.md#if-you-used-it-under-its-earlier-name).
 
-<!-- check: the lines from "A new page" to the end of that list are from the design, and were being built when this was written -->
-
 ### A new page
 
 - One design for every screen: one thing to read, a line to write on, and small words under it. Dark or daylight; it follows the computer until you choose.
@@ -23,9 +21,10 @@ The first version under this name. It was called cairn before. If you used it th
 
 ### Safety
 
-- Typing can no longer answer a request: a single letter counts only when no other key comes just before or just after it. <!-- check -->
-- A Claude login no longer goes to a gateway that is set in the shell or in a project's settings. <!-- check: against the fixes for the second security review -->
+- Typing can no longer answer a request: a single letter counts only when no other letter comes just before or just after it.
+- A Claude login no longer goes to a gateway that is set in the shell or in a project's settings.
 - Changed: a gateway address in your own settings with no key for it now stops the start, with an explanation.
+- The agent's own tools may no longer open the files that hold your Claude login and the saved keys. In your home folder, every command is asked about.
 - The changes panel no longer runs programs that a repository names through submodules or oddly named filters.
 
 ### Added
@@ -33,13 +32,13 @@ The first version under this name. It was called cairn before. If you used it th
 - Connections: sessions can run on an Anthropic API key, OpenRouter or another gateway, as well as the Claude login. `undivided connect` manages them in a terminal.
 - A first start says what to do when there is no login, no session, no git, or an old Node.
 - The changes panel works with git from version 2.20 on.
-- [Mindful development](docs/mindful-development.md), a guide to the practice, and [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+- [Mindful development](docs/mindful-development.md), a guide to the practice, and [SECURITY.md](SECURITY.md) and [CONTRIBUTING.md](https://github.com/conradmr94/cairn/blob/HEAD/CONTRIBUTING.md).
 
 ### Renamed and removed
 
 - The command is `undivided`, and its files are in `~/.undivided`. The password for other devices and the look of the page are brought over.
 - The `--theme` option and the choice of themes are gone. There is one design.
-- The painted pictures on the projects page are gone, and so is the choice between them. <!-- check -->
+- The painted pictures on the projects page are gone, and so is the choice between them.
 
 ## Before 0.2.0
 

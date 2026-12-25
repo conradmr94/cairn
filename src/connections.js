@@ -26,6 +26,7 @@
 //     looks at what will really be in force, and the session is refused instead, in words.
 //   - With a key of Undivided's, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 is set too. Claude Code asks Anthropic about some things of its own
 //     (whether fast mode is allowed, for one) with a login it finds on the computer, whatever the session runs on.
+//   - A credential also stands in a file: the login, the other saved keys. src/adapter/private-rules.js keeps the agent from reading those.
 //   Not covered: settings an organisation manages on this computer win over all of this (they are the administrator's to set), and a
 //   project's hooks and the commands the agent runs may be able to read the key of the process that started them, as in a terminal.
 //
@@ -199,20 +200,24 @@ function readText(file) {
   }
 }
 
-/** A Claude Code settings file, as far as it is about this: { env, apiKeyHelper, unread? }. One that is not there is empty; `unread`: it is there and is not JSON. */
+/** A Claude Code settings file, as far as it is about this: { env, apiKeyHelper, folders?, unread? } (`folders`: those a session may work in beside its own). One that is not there is empty; `unread`: it is there and is not JSON. */
 function readSettings(file) {
   const text = readText(file);
   try {
     const raw = text === null ? {} : JSON.parse(text.replace(/^\uFEFF/, ""));
     const vars = Object.fromEntries(Object.entries(raw?.env && typeof raw.env === "object" ? raw.env : {}).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)).map(([k, v]) => [k, String(v)]));
-    return { env: vars, apiKeyHelper: typeof raw?.apiKeyHelper === "string" ? raw.apiKeyHelper : "" };
+    const folders = [raw?.permissions?.additionalDirectories].flat().filter((d) => typeof d === "string" && d);
+    return { env: vars, apiKeyHelper: typeof raw?.apiKeyHelper === "string" ? raw.apiKeyHelper : "", ...(folders.length ? { folders } : {}) };
   } catch {
     return { env: {}, apiKeyHelper: "", unread: true };
   }
 }
 
-/** The person's own Claude Code settings: { env, apiKeyHelper, unread? }. */
+/** The person's own Claude Code settings: { env, apiKeyHelper, folders?, unread? }. */
 export const readUserSettings = (env = process.env) => readSettings(path.join(env.CLAUDE_CONFIG_DIR || path.join(env.HOME || env.USERPROFILE || os.homedir(), ".claude"), "settings.json"));
+
+/** Whether settings have a credential of any kind in them. (A key helper is a command, and no secret by itself.) */
+export const holdsCredential = (settings) => [...LOGINS, ...KEYS, ...CLOUD_KEYS].some((k) => !!settings?.env?.[k]?.trim());
 
 /**
  * The settings Claude Code reads for a project in `cwd`: a list of { env, ... }. The shared ones are those of the folder itself. The local ones

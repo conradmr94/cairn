@@ -1,9 +1,10 @@
 // The npm package: what `npm pack` would put in it, and that this is enough to run.
 //
-//   P1  it holds what runs, the licences, the readme and the guide, and nothing else
+//   P1  it holds what runs, the licences and the documents for the person who uses it, and nothing else
 //   P2  every module the command can load is in it, and every package it names is a dependency
 //   P3  the server runs from those files alone, and every file the page asks for is there
 //   P4  package.json says what npm needs to know
+//   P5  a document in it links to nothing that is not in it, unless by a whole address
 //
 // `npm pack --dry-run` lists the files and writes no tarball. Nothing is installed or sent. The real tarball, installed and run, is `npm run try-package`.
 import { test } from "node:test";
@@ -15,6 +16,7 @@ import { builtinModules } from "node:module";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tempRoot } from "./helpers.js";
+import { linksOf } from "./doc-links.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
@@ -47,16 +49,16 @@ const get = (port, urlPath) => new Promise((resolve, reject) => {
   }).on("error", reject);
 });
 
-test("the package holds what runs, the licences, the readme and the guide, and nothing else", (t) => {
+test("the package holds what runs, the licences and the documents, and nothing else", (t) => {
   const files = packList(t);
   const names = files.map((f) => f.path);
-  const allowed = [/^(package\.json|LICENSE|README\.md|undivided\.js|docs\/guide\.md)$/, /^src\/[\w/-]+\.js$/, /^web\/[\w/-]+\.(js|css|html)$/, /^web\/mindfulness\/fonts\/[\w-]+\.(ttf|woff2|txt)$/];
+  const allowed = [/^(package\.json|LICENSE|(README|SECURITY|CHANGELOG)\.md|undivided\.js|docs\/(guide|mindful-development|references)\.md)$/, /^src\/[\w/-]+\.js$/, /^web\/[\w/-]+\.(js|css|html)$/, /^web\/mindfulness\/fonts\/[\w-]+\.(ttf|woff2|txt)$/];
   assert.deepEqual(names.filter((n) => !allowed.some((re) => re.test(n))), [], "nothing that is not known to belong there");
   // Said once more by name, so that widening the list above does not let these in unseen.
   for (const re of [/(^|\/)tests?\//, /\.test\.js$/, /fixtures/, /\.(png|jpe?g|gif|mp4|tgz|log|jsonl)$/, /^docs\/(plans|assets)\//, /^tools\//, /(^|\/)\./, /CLAUDE\.md$/, /auth\.json$/]) {
     assert.deepEqual(names.filter((n) => re.test(n)), [], `nothing that matches ${re}`);
   }
-  for (const n of ["package.json", "LICENSE", "README.md", "docs/guide.md", "undivided.js"]) assert.ok(names.includes(n), `${n} is in it`);
+  for (const n of ["package.json", "LICENSE", "README.md", "SECURITY.md", "CHANGELOG.md", "docs/guide.md", "docs/mindful-development.md", "docs/references.md", "undivided.js"]) assert.ok(names.includes(n), `${n} is in it`);
   const fonts = names.filter((n) => /\.(ttf|woff2)$/.test(n));
   assert.ok(fonts.length > 0, "the fonts are in it");
   for (const f of fonts) {
@@ -110,7 +112,7 @@ test("the server runs from the packed files alone, and every file the page asks 
     assert.equal(r.status, 200, `the page asks for ${at}`);
     seen.set(at, r.type);
     const go = (ref) => queue.push(new URL(ref, `http://x${at}`).pathname);
-    if (r.type.startsWith("text/html")) for (const m of r.body.matchAll(/(?:src|href)="([^"#]+)"/g)) go(m[1]);
+    if (r.type.startsWith("text/html")) for (const m of r.body.matchAll(/(?:src|href)="(?!data:)([^"#]+)"/g)) go(m[1]);
     else if (r.type.startsWith("text/javascript")) {
       named(r.body).forEach(go);
       // The fonts are named on their own, and their folder beside them (web/mindfulness/face-early.js).
@@ -120,6 +122,15 @@ test("the server runs from the packed files alone, and every file the page asks 
   for (const f of ["/web/mindfulness/main.js", "/web/mindfulness/view.js", "/web/store.js", "/src/session/state.js"]) assert.ok(seen.has(f), `the walk reached ${f}`);
   const fonts = names.filter((n) => /\.(ttf|woff2)$/.test(n)).map((n) => `/${n}`);
   assert.deepEqual([...seen.keys()].filter((p) => /\.(ttf|woff2)$/.test(p)).sort(), fonts.sort(), "the fonts the page uses are the ones that ship");
+});
+
+test("the links in the packaged documents work in an installed copy", (t) => {
+  const names = packList(t).map((f) => f.path);
+  const there = (file) => names.includes(file) || names.some((n) => n.startsWith(`${file.replace(/\/$/, "")}/`));
+  const documents = names.filter((n) => n.endsWith(".md"));
+  // A picture is left out: npm's page and GitHub show it from the repository, and docs.test.js sees that it is there.
+  const lost = documents.flatMap((from) => linksOf(from, fs.readFileSync(path.join(ROOT, from), "utf8")).filter((l) => !l.picture && !there(l.file)).map((l) => `${from}: ${l.href}`));
+  assert.deepEqual(lost, [], "each is in the package, or is linked by its address on GitHub");
 });
 
 test("package.json says what npm needs to know", () => {

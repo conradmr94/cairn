@@ -6,7 +6,7 @@ import { cutWords, oneLine } from "../kit/format.js";
 import { markdownWords } from "../kit/markdown.js";
 import { displayName } from "../kit/composer.js";
 import { watchedElsewhere } from "../kit/watch.js";
-import { projectStands } from "../kit/stands.js";
+import { projectBehind, projectStands, behindWords } from "../kit/stands.js";
 import { nowWords, wantsWords } from "../kit/plain.js";
 
 /** What a project is known by on the page: its folder, or "" for sessions that say none. */
@@ -77,7 +77,8 @@ const REST = { finished: "Finished", stopped: "Stopped", failed: "Stopped by an 
  * sessions knows, and nothing that it does not.
  * @param {{ cwd: string | null, name: string, sessions: Array<object> }} project  as the kit's projects() gives it
  * @param {Map<string, object>} liveById the server's list of live sessions, by id
- * @returns {{ stands: string, say: string, old: boolean }}  `old`: nothing happened there for more than a day
+ * @returns {{ stands: string, say: string, old: boolean, behind?: number, endedAt?: number | null }}  `old`: nothing happened there for more than a day;
+ *   `behind`: how many background tasks still run where no turn does; `endedAt`: when what is open there came to rest
  */
 export function projectWords(project, liveById, now = Date.now()) {
   const stands = projectStands(project.sessions);
@@ -102,7 +103,9 @@ export function projectWords(project, liveById, now = Date.now()) {
   const last = ended > (known ?? -Infinity) ? ended : known;
   const ago = last === null ? "" : agoWords(last, now);
   const how = REST[stands] ?? "";
-  return { stands, say: how ? `${how}${ago ? `, ${ago}` : ""}` : ago ? capital(ago) : "Some time ago", old: last === null || now - last > DAY };
+  const behind = projectBehind(project.sessions);
+  const say = how ? `${how}${ago ? `, ${ago}` : ""}` : ago ? capital(ago) : "Some time ago";
+  return { stands, say: behind ? `${behindWords(behind)} ${say}.` : say, old: !behind && (last === null || now - last > DAY), behind, endedAt: Number.isFinite(ended) ? ended : null };
 }
 
 /** Names as one says them: "a", "a and b", "a, b and 2 others". */
@@ -117,9 +120,11 @@ const COUNT = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight
 
 /**
  * The overview's one large sentence, in names, two at most, as the sentences it is made of. What waits always comes first, and is never left out.
- * @param {{ waiting: string[], working: string[], others: number }} all names of projects, and how many projects are neither
+ * @param {{ waiting: string[], working: string[], others: number, behind?: string[], failed?: string[] }} all names of projects, and how many projects are
+ *   neither. `behind`: no turn runs there, and a background task still does; `failed`: an error stopped it, and you have not been there since
  */
-export function headline({ waiting, working, others }) {
+export function headline({ waiting, working, others, behind = [], failed = [] }) {
+  const broke = failed.length ? `${namesOf(failed)} ${failed.length === 1 ? "was" : "were"} stopped by an error.` : "";
   const out = [];
   if (waiting.length) out.push(`${namesOf(waiting)} ${waiting.length === 1 ? "needs" : "need"} an answer.`);
   if (working.length) {
@@ -127,8 +132,12 @@ export function headline({ waiting, working, others }) {
     const who = room > 0 ? namesOf(working, room) : `${COUNT[working.length] ?? working.length} ${working.length === 1 ? "other" : "others"}`;
     out.push(`${who} ${working.length === 1 ? "is" : "are"} at work.`);
   }
-  if (!out.length) return ["Nothing is running, and nothing needs you."];
-  if (others > 0) out.push("The rest can wait.");
+  if (!out.length) {
+    if (behind.length) return [`${namesOf(behind)} still ${behind.length === 1 ? "has" : "have"} a background task running.`, broke || "Nothing needs you."];
+    return broke ? ["Nothing is running.", broke] : ["Nothing is running, and nothing needs you."];
+  }
+  if (broke) out.push(broke);
+  else if (others > 0) out.push("The rest can wait.");
   return out;
 }
 

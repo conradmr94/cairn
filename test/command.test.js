@@ -190,9 +190,9 @@ function runBg(t, dir, args) {
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
 /** Starts Undivided in the background on a free port; whatever the test does, its server is ended afterwards. */
-async function startBackground(t) {
+async function startBackground(t, flag = "--fake") {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "undivided-test-bg-"));
-  const started = await runBg(t, dir, ["--fake", "--no-open", "--port", "0"]).done;
+  const started = await runBg(t, dir, [flag, "--no-open", "--port", "0"]).done;
   const origin = /(http:\/\/127\.0\.0\.1:(\d+))\//.exec(started.out);
   const port = origin ? Number(origin[2]) : 0;
   const note = () => JSON.parse(fs.readFileSync(path.join(dir, `undivided-${port}.json`), "utf8"));
@@ -248,6 +248,32 @@ test("the fake agent and the real one are not taken for each other", async (t) =
   assert.equal(fake.code, 1, "and --fake does not open the real one");
   assert.match(fake.err, /The real Undivided is running/);
   assert.ok(alive(bg.pid));
+});
+
+test("the demo is called the demo, and is not taken for the bare fake agent", async (t) => {
+  const bg = await startBackground(t, "--demo");
+  const at = ["--port", String(bg.port)];
+  const demo = /with made-up projects and a fake agent \(--demo\): nothing in it reaches Claude Code/;
+  assert.match(bg.started.out, demo);
+  assert.match((await runBg(t, bg.dir, ["status", ...at]).done).out, demo);
+  const again = await runBg(t, bg.dir, ["--demo", "--no-open", ...at]).done;
+  assert.equal(again.code, 0);
+  assert.match(again.out, demo);
+  const bare = await runBg(t, bg.dir, ["--fake", "--no-open", ...at]).done;
+  assert.equal(bare.code, 1);
+  assert.match(bare.err, /\(--demo\).*has to be stopped first.*\nOr use another port: undivided --fake --port/);
+});
+
+test("--help says what every command and option is for", async (t) => {
+  const { out } = await runBg(t, folder(t), ["--help"]).done;
+  const [usage, ...rest] = out.split("\n\n");
+  const said = rest.join("\n\n");
+  const options = new Set(usage.match(/--[a-z][a-z-]*/g).filter((o) => !["--list", "--use", "--remove"].includes(o))); // those are of `connect`, which says them itself
+  for (const o of [...options, "--help"]) assert.match(said, new RegExp(`^  ${o}( [A-Z]+)?  +\\S`, "m"), o);
+  for (const c of ["status", "stop", "password", "connect"]) assert.match(said, new RegExp(`^  undivided ${c}  +\\S`, "m"), c);
+  const lone = await runBg(t, folder(t), ["demo"]).done;
+  assert.equal(lone.code, 2);
+  assert.match(lone.err, /^unknown argument: demo\. Did you mean --demo\?\n/);
 });
 
 test("what is saved with the fake agent stays out of the real connections", async (t) => {
@@ -424,7 +450,7 @@ test("first start: a taken port names another to try, and a home that cannot be 
   t.after(() => server.close());
   const busy = await plain(t, [BIN, "--fake", "--no-open", "--port", String(port)]);
   assert.equal(busy.code, 1);
-  assert.match(busy.err, new RegExp(`using port ${port}, .*undivided --port ${port < 65535 ? port + 1 : 4379}\\n$`));
+  assert.match(busy.err, new RegExp(`using port ${port}, .*undivided --fake --port ${port < 65535 ? port + 1 : 4379}\\n$`));
   const file = path.join(folder(t), "a-file");
   fs.writeFileSync(file, "");
   const r = await plain(t, [BIN, "--fake", "--no-open", "--port", "0"], { env: { UNDIVIDED_STATE_DIR: path.join(file, "run") } });

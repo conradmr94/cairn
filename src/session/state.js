@@ -78,13 +78,17 @@
  * @property {string | null} tool
  * @property {*} input
  * @property {string | null} title
- * @property {string | null} description
+ * @property {string | null} description        Claude Code's own words for the call; what the agent says of it is in `input`.
+ * @property {string | null} blockedPath        The path Claude Code asks because of, as it found it: where a link, or a command, really leads.
+ * @property {string | null} decisionReason     Why Claude Code asks, in its words; null when it does not say.
+ * @property {string | null} decisionReasonType What kind of reason that is, when it says.
  * @property {Array<{ kind: string, label: string, destination: string, where: string }>} suggestions
  *           The "always allow" choices, in plain words; an answer picks one by its index (`choice`).
  * @property {Array<{ question: string, header: string, options: Array<{ label: string, description: string }>, multiSelect: boolean }> | null} questions
  *           For type "question"; null otherwise.
  * @property {string | null} plan         For type "plan": the whole plan, as markdown; null otherwise.
  * @property {string | null} agentId
+ * @property {string | null} callId       The tool call it asks about: the id of its step.
  * @property {string | null} ts
  *
  * @typedef {Object} Agent         A subagent.
@@ -486,10 +490,14 @@ function apply(state, e) {
         input: e.input ?? null,
         title: e.title ?? null,
         description: e.description ?? null,
+        blockedPath: e.blockedPath ?? null,
+        decisionReason: e.decisionReason ?? null,
+        decisionReasonType: e.decisionReasonType ?? null,
         suggestions: Array.isArray(e.suggestions) ? e.suggestions : [],
         questions: Array.isArray(e.questions) ? e.questions : null,
         plan: typeof e.plan === "string" ? e.plan : null,
         agentId,
+        callId: typeof e.callId === "string" ? e.callId : null,
         ts,
       };
       const rest = state.requests.filter((r) => r.requestId !== e.requestId);
@@ -497,8 +505,11 @@ function apply(state, e) {
     }
 
     case "request_closed": {
-      if (!state.requests.some((r) => r.requestId === e.requestId)) return state;
-      const next = { ...state, requests: state.requests.filter((r) => r.requestId !== e.requestId) };
+      const closed = state.requests.find((r) => r.requestId === e.requestId);
+      if (!closed) return state;
+      // A step that was refused did not fail: it is marked, so that it can be said as what it is.
+      const step = e.allowed === false && closed.callId !== null ? findStep(state.items, closed.callId) : -1;
+      const next = { ...state, requests: state.requests.filter((r) => r.requestId !== e.requestId), ...(step >= 0 ? { items: setAt(state.items, step, { ...state.items[step], denied: true }) } : {}) };
       return state.phase === "waiting" ? { ...next, phase: activePhase(next) } : next;
     }
 

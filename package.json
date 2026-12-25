@@ -1,6 +1,6 @@
 {
   "name": "undivided",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A calm interface for building with Claude Code.",
   "keywords": [
     "mindful development",
@@ -33,7 +33,11 @@
     "undivided.js",
     "src/",
     "web/",
-    "docs/guide.md"
+    "docs/guide.md",
+    "docs/mindful-development.md",
+    "docs/references.md",
+    "CHANGELOG.md",
+    "SECURITY.md"
   ],
   "scripts": {
     "test": "node tools/test.js",

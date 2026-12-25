@@ -32,7 +32,7 @@ test("arriving: after four hours away the line you left is the one thing there; 
   assert.equal(kind(w), "arrive");
   assert.equal(text(w, "moment-say"), "check the axis labels");
   assert.ok(w.$("moment-say").classList.contains("mine"), "in the face of what you wrote");
-  assert.match(text(w, "moment"), /alpha\. You were last here yesterday at \d\d:\d\d\..*You had asked ?add a weekly view.*It ended with ?The weekly view is in\./);
+  assert.match(text(w, "moment"), /alpha\. You were last here yesterday at \d\d:\d\d\..*You had asked ?add a weekly view.*The agent's last words ?The weekly view is in\./);
   assert.equal(w.doc.activeElement, w.$("moment-write"));
   assert.match(text(w, "moment-under"), /The agent never sees it\./);
   assert.equal(await w.press("y", {}, w.$("moment-say")), true, "a letter pressed here goes nowhere");
@@ -56,19 +56,20 @@ test("arriving: not sooner than four hours, not when something waits or works, n
   assert.equal(kind(await at(ended(20, { phase: "working", turnOk: null }))), null, "so is work that is going on");
   assert.equal(kind(await at(ended(20, { items: [] }), { lines: { projects: {}, sessions: {} } })), null);
   const w = await at(ended(20), { lines: { projects: {}, sessions: {} } });
-  assert.equal(text(w, "moment-say"), "add a weekly view of high and low water", "with no line left: what you had asked");
+  assert.equal(text(w, "moment-say"), "Back in alpha.", "with no line left the large sentence is not made of what you had asked");
+  assert.match(text(w, "moment"), /You had asked ?add a weekly view of high and low water ?The agent's last words/, "that is under it, to be read");
   assert.ok(!w.$("moment-say").classList.contains("mine"));
   await w.press("Escape");
   await w.clock(1000);
   assert.deepEqual([kind(w), w.screen(), w.puts.filter((p) => !p.visit).length, w.changes().length], [null, "session", 0, 0]);
 });
 
-test("arriving in a past session: Only read it starts nothing, and Begin is the kit's own Resume", async (t) => {
+test("arriving in a past session: Only read the conversation starts nothing, and Begin is the kit's own Resume", async (t) => {
   const past = { search: `?p=${PAST_GAMMA}`, past: [pastRow(PAST_GAMMA, "/work/alpha", "the weekly view", 20)], states: { [PAST_GAMMA]: { ...ended(20), id: PAST_GAMMA } } };
   const w = await mindful(t, { ...past, lines: structuredClone(NEXT) });
   await w.clock(500);
   assert.equal(kind(w), "arrive");
-  button(w, "Only read it").click();
+  button(w, "Only read the conversation").click();
   await w.clock(500);
   assert.deepEqual([kind(w), w.loc.search, w.changes()], [null, `?p=${PAST_GAMMA}`, []]);
   const b = await mindful(t, { ...past, lines: structuredClone(NEXT) });
@@ -88,25 +89,25 @@ test("waiting: one key, one sentence; it follows the work, says what else waits,
   await w.clock(500);
   assert.equal(w.$("quiet").hidden, false);
   w.$("log").focus();
-  assert.equal(await w.press("w"), true);
+  assert.equal(await w.letter("w"), true);
   assert.equal(kind(w), "wait");
-  assert.equal(text(w, "moment-say"), "It is reading 2024-02.pdf.");
-  assert.match(text(w, "moment"), /It has been at work for 6 minutes\./);
+  assert.equal(text(w, "moment-say"), "alpha is reading 2024-02.pdf.");
+  assert.match(text(w, "moment"), /\.At work for 6 minutes\./, "whose work it is has been said");
   assert.match(text(w, "moment-under"), /You can look away\..*beta needs an answer, and will wait\./);
   assert.equal(w.$("session-screen").inert, true, "the screen under it is out of reach");
   // A sentence stays long enough to be read.
   await w.send(working({ items: [...working().items.slice(0, 1), { id: "s2", type: "step", agentId: null, tool: "Bash", label: "Bash npm test", input: { command: "npm test" }, ok: null, ts: iso(T0) }] }));
   await w.clock(100);
-  assert.equal(text(w, "moment-say"), "It is reading 2024-02.pdf.");
+  assert.equal(text(w, "moment-say"), "alpha is reading 2024-02.pdf.");
   await w.clock(6000);
-  assert.equal(text(w, "moment-say"), "It is running a command.");
+  assert.equal(text(w, "moment-say"), "alpha is running a command.");
   for (const key of ["y", "n", "s", "d", "x"]) assert.equal(await w.press(key), true, `${key} does nothing here`);
   assert.equal(kind(w), "wait");
   await w.press("Escape");
   assert.equal(kind(w), null, "Esc is the way back, and stops no turn");
   await w.press(",", { ctrlKey: true }, w.$("prompt"));
   assert.equal(kind(w), "wait", "Ctrl+, from the message box");
-  await w.press("w");
+  await w.letter("w");
   assert.equal(kind(w), null, "and w again is the way back");
   await w.clock(1000);
   assert.deepEqual(w.changes(), []);
@@ -116,7 +117,7 @@ test("waiting: the work comes back by itself when it needs you or is done, and n
   const w = await mindful(t, { search: "?s=LA", sessions: [live("LA", "/work/alpha")], states: { LA: working() } });
   await w.clock(500);
   w.$("log").focus();
-  await w.press("w");
+  await w.letter("w");
   await w.send(working({ phase: "waiting", requests: [request()] }));
   await w.clock(50);
   assert.equal(kind(w), null, "a request ends the quiet");
@@ -127,13 +128,14 @@ test("waiting: the work comes back by itself when it needs you or is done, and n
   await w.send(working());
   await w.clock(3000);
   w.$("log").focus();
-  await w.press("w");
+  await w.letter("w");
   assert.equal(kind(w), "wait");
   await w.send(ended(0));
   await w.clock(50);
   assert.equal(kind(w), null, "so does the end of the turn");
   assert.equal(w.$("quiet").hidden, true, "with nothing to wait for");
-  assert.equal(await w.press("w", {}, w.$("log")), false);
+  await w.letter("w", {}, w.$("log"));
+  assert.equal(kind(w), null);
 });
 
 test("reading: opened only by choice, and when the work needs you a line says so while the page stays", async (t) => {
@@ -141,7 +143,7 @@ test("reading: opened only by choice, and when the work needs you a line says so
   const w = await mindful(t, { search: "?s=LA", sessions: [live("LA", "/work/alpha")], states: { LA: working() } });
   await w.clock(500);
   w.$("log").focus();
-  await w.press("w");
+  await w.letter("w");
   button(w, "Something to read").click();
   assert.equal(kind(w), "read");
   assert.deepEqual(w.$("moment").querySelector(".pieces").querySelectorAll("button").map((b) => b.textContent), PIECES.map((p) => p.title));
@@ -179,7 +181,7 @@ test("beginning again: after ten minutes away, once, with what happened and the 
   assert.equal(w.doc.activeElement, w.$("prompt"));
   // Asked for by hand; and Something else now.
   w.$("log").focus();
-  await w.press("b");
+  await w.letter("b");
   assert.equal(kind(w), "again");
   button(w, "Something else now").click();
   assert.deepEqual([kind(w), w.doc.activeElement === w.$("here-one")], [null, true]);
@@ -204,7 +206,7 @@ test("beginning again: never while a request waits, over another moment, from th
   assert.equal(await back(await open(working(), { search: "" })), null, "the overview");
   const q = await open(working());
   q.$("log").focus();
-  await q.press("w");
+  await q.letter("w");
   assert.equal(await back(q), "wait", "the quiet view is where you left it");
 });
 
@@ -222,7 +224,7 @@ test("the one thing you are here to do: written in the head, kept for the sessio
   assert.equal(w.doc.activeElement, w.$("prompt"), "Enter goes on to the work");
   assert.equal(w.$("elsewhere").hidden, false);
   w.$("log").focus();
-  await w.press("d");
+  await w.letter("d");
   assert.equal(w.$("side").hidden, false);
   assert.deepEqual([one.value, one.hidden, one.closest(".head") !== null], ["get the scans in", false, true]);
   assert.ok(!w.posts.some((p) => JSON.stringify(p).includes("scans in")), "the agent is never told");
@@ -244,7 +246,7 @@ test("the lines: with no server to keep them they hold in this page, and it says
   await w.clock(100);
   assert.match(w.page.text(w.project("/work/alpha")), /Next time: start with the labels/);
   w.$("close-day").click();
-  assert.match(text(w, "moment-under"), /kept in this window only\. The agent never sees it\./);
+  assert.match(text(w, "moment-under"), /kept in this window only\. The agent never sees them\./);
 });
 
 test("closing the day: today's projects, where each stands and a line for each; it stops nothing and sends nothing", async (t) => {
@@ -301,7 +303,7 @@ async function belled(t, bell, { sessions, states = { LA: working() }, front = t
   w.doc.hasFocus = () => front;
   await w.clock(500);
   w.$("log").focus();
-  if (quiet) await w.press("w");
+  if (quiet) await w.letter("w");
   heard.now = async (...rows) => {
     w.lists.sessions = rows;
     await w.clock(2100); // the list is read
@@ -434,7 +436,7 @@ test("the bell: what the browser does not allow is said in plain words", async (
   await heard.now(A(), B(NEEDS));
   assert.equal(heard.rings, 1, "a browser that will not make one still rings");
   await w.press("Escape");
-  await w.press("w", {}, w.$("log"));
+  await w.letter("w", {}, w.$("log"));
   assert.match(w.page.text(w.$("moment").querySelector("select.bell-choice").parentNode.querySelector(".hint")), /shows no notifications from a page, so there is only the sound/);
 });
 
@@ -520,10 +522,10 @@ test("waiting: when Undivided no longer answers it says that, and nothing of the
   const w = await mindful(t, { search: "?s=LA", sessions: [live("LA", "/work/alpha")], states: { LA: working() } });
   await w.clock(500);
   w.$("log").focus();
-  await w.press("w");
+  await w.letter("w");
   w.lists.sessions = new Error("down");
   await w.clock(2100);
-  assert.equal(text(w, "moment-say"), "It is reading 2024-02.pdf.", "once may be chance");
+  assert.equal(text(w, "moment-say"), "alpha is reading 2024-02.pdf.", "once may be chance");
   await w.clock(2100);
   await w.clock(200);
   assert.equal(kind(w), "wait");
@@ -532,7 +534,7 @@ test("waiting: when Undivided no longer answers it says that, and nothing of the
   w.lists.sessions = [live("LA", "/work/alpha")];
   await w.clock(2100);
   await w.clock(6000);
-  assert.equal(text(w, "moment-say"), "It is reading 2024-02.pdf.", "and goes on by itself");
+  assert.equal(text(w, "moment-say"), "alpha is reading 2024-02.pdf.", "and goes on by itself");
 });
 
 test("the lines: what could not be kept is offered again when Undivided answers", async (t) => {
@@ -651,7 +653,7 @@ test("beginning again: every way of writing goes into the message; none of the p
   await w.clock(500);
   const again = async () => {
     w.$("log").focus();
-    await w.press("b");
+    await w.letter("b");
     assert.equal(kind(w), "again");
   };
   for (const key of ["y", "n", "a", "t", "r", "/", "w", "d"]) {

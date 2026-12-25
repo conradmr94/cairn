@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadPage, FakeElement } from "./fake-dom.js";
 import { initialState } from "../src/session/state.js";
+import { LETTER_AFTER_MS } from "../web/kit/request.js";
 import { createAdapter } from "../src/adapter/fake.js";
 
 const THEME = path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), "web", "mindfulness");
@@ -35,9 +36,10 @@ export const item = (id, type, text) => ({ id, type, agentId: null, text, prompt
  * The page and the stand-in server around it. `sessions` and `past` are what the server's lists say, and can be changed;
  * `states` is the state each session's stream sends (by live id or past id). Everything POSTed is recorded.
  * `lines` is what the server has kept of the person's own lines (null: a server with no such route); what is PUT is kept there and recorded in `puts`.
+ * `written` stands in for the window's sessionStorage (null: there is none).
  * `connections` is a real store of connections (src/connections.js); the stand-in answers its routes from it as the server does.
  */
-export async function mindful(t, { search = "", sessions = [], past = [], states = {}, reduceMotion = false, storage = null, connections = null, canChange = true, fakeAgent = false, narrow = false, lines = { projects: {}, sessions: {} }, linesAfter = null } = {}) {
+export async function mindful(t, { search = "", sessions = [], past = [], states = {}, reduceMotion = false, storage = null, connections = null, canChange = true, fakeAgent = false, narrow = false, lines = { projects: {}, sessions: {} }, linesAfter = null, written = null } = {}) {
   t.mock.timers.reset();
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: T0 });
   const html = fs.readFileSync(path.join(THEME, "index.html"), "utf8");
@@ -74,6 +76,9 @@ export async function mindful(t, { search = "", sessions = [], past = [], states
   const stateFor = (id) => states[id] ?? { ...initialState({ id, cwd: "/work/alpha", mode: "default", model: "haiku" }), phase: "working" };
   const fetchFn = async (url, init = {}) => {
     const u = String(url);
+    // Undivided was started again: this page's token is of the launch before.
+    if (answers.restarted && init.headers?.["X-Undivided-Token"]) return json(403, { error: "a valid X-Undivided-Token is required" });
+    if (answers.dirs && u.startsWith("/api/dirs")) return json(200, await answers.dirs(u));
     if (u === "/api/lines" && lines) {
       if (answers.linesDown) return json(503, { error: "not now" });
       await linesAfter; // a test may make them slow to come
@@ -165,6 +170,7 @@ export async function mindful(t, { search = "", sessions = [], past = [], states
   });
   put("performance", { now: () => Date.now() - T0 + 1000 });
   put("localStorage", storage);
+  put("sessionStorage", written);
   t.after(() => {
     for (const [k, d] of saved) {
       if (d) Object.defineProperty(globalThis, k, d);
@@ -190,6 +196,12 @@ export async function mindful(t, { search = "", sessions = [], past = [], states
       if (!mods.repeat && !mods.down) target.dispatchEvent({ type: "keyup", bubbles: true, key, code: "", target }); // `down: true`: it is not let go
       await settle();
       return e.defaultPrevented === true;
+    },
+    /** A letter pressed alone, and time enough to know that it was: then it does what it does. */
+    async letter(key, mods = {}, target) {
+      const taken = await w.press(key, mods, target);
+      await w.clock(LETTER_AFTER_MS);
+      return taken;
     },
     /** The open stream (the last one opened that is not closed) sends this state. */
     async send(state) {

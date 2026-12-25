@@ -265,6 +265,7 @@ export function createComposer({ nodes, actions, meta }) {
       nodes.attachments.append(li);
     });
     nodes.attach.textContent = attachLabel(list.length);
+    nodes.attach.setAttribute("aria-label", nodes.attach.textContent); // a theme may draw another word on it
   }
 
   nodes.attach.addEventListener("click", () => {
@@ -311,6 +312,9 @@ export function createComposer({ nodes, actions, meta }) {
   });
 
   renderChips();
+
+  let imagesOf = null; // the session the attached images are for
+  const kept = new Map(); // session -> what is attached in it, while another one is shown
 
   return {
     /** A key in the message box: "send" (the caller sends), true (the composer took it), or false (the browser's own). */
@@ -359,6 +363,7 @@ export function createComposer({ nodes, actions, meta }) {
     sent(ids) {
       // Only the images: the box may already hold the start of the next message, and its picker is not ours to close.
       for (const id of ids) attachments.remove(id);
+      for (const [which, list] of kept) kept.set(which, list.filter((a) => !ids.includes(a.id))); // or you have gone to another session meanwhile
       renderChips();
       clearProblem();
     },
@@ -380,9 +385,19 @@ export function createComposer({ nodes, actions, meta }) {
     },
     showProblem,
     clearProblem,
-    /** A different session: nothing carries over from this one. */
-    reset() {
-      attachments.clear();
+    /** Another session has the box, or none has (null): what was attached stays with the one it was attached in, and is there again when you come back. */
+    moveTo(which) {
+      if (which === imagesOf) return;
+      const list = attachments.clear();
+      if (imagesOf !== null && list.length) kept.set(imagesOf, list);
+      imagesOf = which;
+      attachments.put(kept.get(which) ?? []);
+      kept.delete(which);
+      if (list.length || attachments.list().length) renderChips();
+    },
+    /** A different session: nothing carries over from this one. `images: false`: but for the images, which moveTo keeps. */
+    reset({ images = true } = {}) {
+      if (images) attachments.clear();
       renderChips();
       pick = closedPicker;
       lookup.cancel();

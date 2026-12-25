@@ -1,6 +1,4 @@
-/* The overview (overview.js): a sentence, and a list of names. What needs you is a little more, and what has been still for days a little less. What is read
-   on it, and on the pages that open in its place, begins a little higher than elsewhere: these are the screens with lists. */
-.overview { --top: clamp(3.5rem, 16vh, 9rem); }
+/* The overview (overview.js): a sentence, and a list of names. What needs you is a little more, and what has been still for days a little less. */
 .overview .above { scroll-padding-block: 3.2rem; }
 /* one sentence to a line, where it fits: a name is never far from what is said of it */
 #ov-title > span { display: inline-block; }
@@ -12,7 +10,7 @@
 .projects:empty { display: none; }
 .list { list-style: none; margin: 0; padding: 0; }
 .project { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
-.project a.go { display: grid; grid-template-columns: minmax(11.5rem, 32%) minmax(0, 1fr); gap: 1.5rem; align-items: baseline; padding: var(--row-pad) 0; line-height: 1.35; text-decoration: none; outline: none; }
+.project a.go { display: grid; grid-template-columns: var(--col-2) minmax(0, 1fr); gap: 1.5rem; align-items: baseline; padding: var(--row-pad) 0; line-height: 1.35; text-decoration: none; outline: none; }
 /* the whole row goes in, wherever it is pressed */
 .project a.go::after { content: ""; position: absolute; inset: 0; }
 /* a long name takes a second line before it is cut */
@@ -31,16 +29,17 @@
 .newhere { position: relative; z-index: 1; min-height: 0; padding: 0.1rem 0 0.1rem 1.5rem; white-space: nowrap; opacity: 0; }
 .project:hover .newhere, .project:focus-within .newhere { opacity: 1; }
 .ov-more { display: flex; flex-wrap: wrap; gap: 0 1.6rem; margin-top: 0.8rem; }
-/* on the line, at its far end: some of what is over it is out of sight */
-.overview .below { flex: none; margin-left: auto; white-space: nowrap; padding: 0.9rem 0; min-height: 0; }
+/* over the far end of the line, in a row of its own: some of what is over it is out of sight */
+.sill:has(> .below:not([hidden])) { margin-top: 1.9rem; }
+.overview .below { position: absolute; right: 0; bottom: 100%; white-space: nowrap; padding: 0.2rem 0; min-height: 0; }
+/* an error stopped it since you were last there */
+.project.news .about { color: var(--page-ink); }
 .startform { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .startform:not(:focus-within) { visibility: hidden; }
 
 /* where nothing hovers a control that shows only on hover would lie unseen under the finger: a new session is under the line, and on the project's page */
 @media (hover: none) { .newhere { display: none; } }
-@media (max-height: 560px) { .overview { --top: 3rem; } }
 @media (max-width: 44rem) {
-  .overview { --top: clamp(3.5rem, 10vh, 6rem); }
   .project a.go { grid-template-columns: minmax(0, 1fr); gap: 0.1rem; padding: 0.55rem 0; min-height: 2.75rem; }
   .project .about { white-space: normal; line-height: 1.4; }
   .project:not([data-stands="working"], [data-stands="waiting"]) .about { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }

@@ -5,7 +5,7 @@
 import { el, put } from "../kit/dom.js";
 import { setTextIfChanged, displayName } from "../kit/composer.js";
 import { projects } from "../kit/portfolio.js";
-import { projectStands } from "../kit/stands.js";
+import { projectBehind, projectStands } from "../kit/stands.js";
 import { targetOf, hrefOf, projectWords, headline, namesOf, matches, isAside, gather, keyOf, SHOWN } from "./words.js";
 import { createWelcome } from "./welcome.js";
 import { createBelow } from "./below.js";
@@ -98,7 +98,7 @@ export function createOverview(page) {
     const { meta, lines } = page;
     const q = nodes.filter.value;
     const minute = Math.floor(Date.now() / 60_000);
-    const sig = [meta.sessions, meta.past, meta.lines, meta.pastLoading && meta.past === null, meta.pastError, q, showAll, showAside, page.leave.said(), meta.silent, minute];
+    const sig = [meta.sessions, meta.past, meta.lines, meta.pastLoading && meta.past === null, meta.pastError, q, showAll, showAside, page.leave.said(), meta.silent, lines.unsaved, minute];
     if (!force && ovSig && sig.every((v, i) => v === ovSig[i])) return;
     ovSig = sig;
     if (dataFrom[0] !== meta.sessions || dataFrom[1] !== meta.past) {
@@ -145,7 +145,11 @@ export function createOverview(page) {
     // Both lists have been read and there is nothing to show: a newcomer, or someone whose only sessions are in scratch folders.
     showWelcome(!q.trim() && !found.length && read && !meta.pastError);
     const called = (list) => list.map((p) => displayName(p.name));
-    sayHeadline(welcome.isShown ? [welcome.title] : meta.silent ? ["Undivided is not answering."] : meta.sessions === null ? [] : headline({ waiting: called(waiting), working: called(working), others: allProjects.length - waiting.length - working.length }));
+    sayHeadline(welcome.isShown ? [welcome.title] : meta.silent ? ["Undivided is not answering."] : meta.sessions === null ? [] : headline({
+      waiting: called(waiting), working: called(working), others: allProjects.length - waiting.length - working.length,
+      behind: called(allProjects.filter((p) => !waiting.includes(p) && !working.includes(p) && projectBehind(p.sessions))),
+      failed: called(allProjects.filter((p) => isNews(p, liveById, lines))),
+    }));
     setTextIfChanged(leftSay, page.leave.said());
     sayNews(waiting);
     const words = [];
@@ -153,6 +157,7 @@ export function createOverview(page) {
     else if (meta.sessions === null && meta.past === null && !meta.pastError) words.push("Reading your sessions.");
     else if (meta.pastLoading && meta.past === null) words.push("Reading your past sessions.");
     if (meta.pastError) words.push(meta.pastError);
+    if (lines.unsaved) words.push("A line you wrote could not be saved yet. It stays in this window, and is offered again.");
     if (q.trim() && !found.length) words.push("No project matches. Clear the box to see them all.");
     setTextIfChanged(ovStatus, words.join(" "));
     below.check();
@@ -179,6 +184,13 @@ export function createOverview(page) {
     else if (!now.size) setTextIfChanged(news, ""); // so that the same words, later, are news again
   }
 
+  /** Whether an error stopped it since you were last there. */
+  function isNews(p, liveById, lines) {
+    if (projectStands(p.sessions) !== "failed") return false;
+    const { endedAt } = projectWords(p, liveById);
+    return endedAt !== null && endedAt > (lines.lastHere(p.cwd) ?? 0);
+  }
+
   function projectItem(p, liveById, now, twin, lines) {
     const li = el("li", { class: "project" });
     if (p.cwd !== null) li.dataset.cwd = p.cwd;
@@ -186,11 +198,12 @@ export function createOverview(page) {
     const w = projectWords(p, liveById, now);
     li.dataset.stands = w.stands;
     li.classList.toggle("old", w.old);
+    li.classList.toggle("news", isNews(p, liveById, lines));
     const target = targetOf(p);
     const href = target ? hrefOf(target) : null;
     const name = displayName(p.name);
     // What needs you or is at work says so; a project at rest shows the line you left there, if you left one.
-    const next = w.stands === "waiting" || w.stands === "working" ? "" : lines.next(p.cwd);
+    const next = w.stands === "waiting" || w.stands === "working" || w.behind || li.classList.contains("news") ? "" : lines.next(p.cwd);
     const about = next
       ? el("span", { class: "about", title: `${next}\n${w.say}` }, el("span", { class: "of", text: "Next time: " }), el("span", { class: "mine", dir: "auto", text: next }))
       : el("span", { class: "about", title: w.say });

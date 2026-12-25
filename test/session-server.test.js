@@ -56,7 +56,7 @@ function scripted() {
   return out;
 }
 
-const ROW_KEYS = ["cwd", "effort", "ended", "id", "mode", "model", "now", "phase", "sessionId", "title", "turnEnd", "turnEndedAt", "turnMs", "turnOk", "turnStartedAt", "waiting", "waitingFor"];
+const ROW_KEYS = ["background", "cwd", "effort", "ended", "id", "mode", "model", "now", "phase", "sessionId", "title", "turnEnd", "turnEndedAt", "turnMs", "turnOk", "turnStartedAt", "waiting", "waitingFor"];
 const SECRET = "sk-live-0123456789-do-not-show";
 
 test("the list says what a session waits for", async (t) => {
@@ -82,6 +82,20 @@ test("the list says what a session waits for", async (t) => {
     assert.equal((await ctx.post(`/api/sessions/${id}/answer`, { requestId: req.requestId, answer: { allow: true } })).status, 200);
     await waitFor(() => ctx.srv.service.get(id).state.requests.length === 0);
     assert.equal((await ctx.rows()).find((r) => r.id === id).waitingFor, null, "answered: null again");
+  });
+
+  await t.test("background tasks that still run are counted, and nothing else is said of them", async (st) => {
+    const s = scripted();
+    const ctx = await start(st, s.adapter);
+    const id = (await ctx.post("/api/sessions", { cwd: ctx.cwd })).json.id;
+    const row = async () => (await ctx.rows()).find((r) => r.id === id);
+    assert.equal((await row()).background, 0);
+    for (const taskId of ["b1", "b2"]) s.push("background", { taskId, taskKind: "bash", label: SECRET, running: true });
+    await waitFor(() => ctx.srv.service.get(id).state.background.length === 2);
+    s.push("background", { taskId: "b1", running: false });
+    await waitFor(() => ctx.srv.service.get(id).state.background.some((b) => !b.running));
+    assert.equal((await row()).background, 1, "one is over, one still runs");
+    assert.ok(!JSON.stringify(await row()).includes(SECRET));
   });
 
   await t.test("a working session says what it does and since when; one that has ended its turn, how", async (st) => {

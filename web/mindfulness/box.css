@@ -9,6 +9,8 @@
 /* the request says it itself, beside its answers */
 .foot:has(> .request:not([hidden])) #request-hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #prompt { grid-row: 5; grid-column: 1; width: 100%; height: var(--box-h, 3.25rem); min-height: 3.25rem; max-height: min(15rem, 34cqh); resize: none; border: 0; box-shadow: none; outline: none; padding: 0.75rem 0; line-height: 1.6; }
+#prompt::placeholder { white-space: nowrap; }
+@media (max-width: 44rem) { :root[data-size="larger"] #prompt::placeholder { font-size: var(--t-small); } }
 #send, #attach { grid-row: 5; min-height: 3.25rem; font-size: 0; }
 #send { grid-column: 3; color: var(--page-ink); font-weight: var(--w-name); }
 #attach { grid-column: 2; }

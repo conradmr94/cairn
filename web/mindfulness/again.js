@@ -5,7 +5,7 @@ import { cutWords, oneLine } from "../kit/format.js";
 import { markdownWords } from "../kit/markdown.js";
 import { displayName } from "../kit/composer.js";
 import { doingWords, stepsWords } from "../kit/plain.js";
-import { standsOf } from "../kit/stands.js";
+import { behindWords, runningBehind, standsOf } from "../kit/stands.js";
 import { waitingElsewhere } from "../kit/portfolio.js";
 import { askedFor, namesOf } from "./words.js";
 import { keptChoice, plainKey, projectName } from "./common.js";
@@ -15,7 +15,7 @@ export const LEFT_MS = 10 * 60_000;
 export const AGAIN = keptChoice("undivided.again", ["on", "off"]);
 
 const time = (ts) => (typeof ts === "string" ? Date.parse(ts) : Number(ts ?? NaN));
-const OVER = { finished: "Meanwhile it has finished.", stopped: "Meanwhile it was stopped.", failed: "Meanwhile an error stopped it." };
+const OVER = { finished: "Meanwhile it has finished.", stopped: "You stopped it.", failed: "Meanwhile an error stopped it." };
 
 /** @param {import("./view.js").Page} page */
 export function createAgain(page) {
@@ -44,6 +44,7 @@ export function createAgain(page) {
     const out = [];
     if (stands === "working") out.push({ text: steps.length ? `Meanwhile it has gone on: ${stepsWords(steps)}. ${doingWords(state)}` : `Meanwhile it has gone on. ${doingWords(state)}` });
     else out.push({ text: since.length ? OVER[stands] ?? "Meanwhile it has ended." : "Nothing has changed here meanwhile." });
+    if (stands !== "working" && runningBehind(state)) out.push({ text: behindWords(runningBehind(state)) });
     if (reply) out.push({ label: "It last said", text: displayName(cutWords(markdownWords(reply.text.slice(0, 6000)), 240)) });
     return out;
   }
@@ -99,7 +100,8 @@ export function createAgain(page) {
       escape: go,
       /** Typing goes where it always goes: into the message, where its cursor was. */
       key(e) {
-        if (e.key.length !== 1 || e.key === " ") return false;
+        // Space presses the word on the line; but in the middle of a message it is a space of it.
+        if (e.key.length !== 1 || (e.key === " " && !sn.prompt.value.trim())) return false;
         moments.close();
         const box = sn.prompt;
         if (box.disabled || document.activeElement !== box) return true;

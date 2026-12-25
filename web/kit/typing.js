@@ -68,6 +68,9 @@ const WRITES = new Set(["Dead", "Process", "Unidentified", "Compose", "Backspace
 // What Space presses instead of writing a space.
 const PRESSABLE = new Set(["BUTTON", "SUMMARY", "A", "INPUT"]);
 
+/** Whether Space presses `node` instead of writing a space. */
+export const isPressable = (node) => PRESSABLE.has(node?.tagName);
+
 /** Whether a key is typing: it would write something, or take it away. A shortcut (Ctrl or Cmd with a letter), Tab, the arrows and Esc are not. */
 export function isTypingKey(e) {
   if (e.isComposing || e.keyCode === 229) return true;
@@ -82,23 +85,26 @@ export function isTypingKey(e) {
  *   sinceOther()      how long before the key now being handled something else was typed. The same letter again does not count, once the last is over:
  *                     whoever is refused and presses it again a moment later must not be kept waiting by their own first try.
  *   sinceTyped()      how long before it something was typed at the page itself, outside any box
- *   hold(key, fn)     does `fn` once the key was let go and LETTER_AFTER_MS have passed with nothing else pressed; never if anything comes between
+ *   hold(key, fn, { sure })   does `fn` once the key was let go and LETTER_AFTER_MS have passed with nothing else pressed; never if a letter comes
+ *                     between. `sure`: it is an answer, and what is no letter does not take it back but ends the wait: a shortcut, Tab, a press
+ *                     elsewhere, or the window left (you answered, and went on). Esc takes it back, and so does what `takesBack` says
  *   drop()            forgets what is held, and says nothing
  *   reset()           forgets what was typed too: the person has just gone to the request by its own chord, which is no letter
  *
  * A key held down is not an answer: the first repeat drops it, and one that never repeats waits until it is let go. `dropped(why)` is told when what was
- * held turned out to be no answer: "typed" (another letter, a paste, an input method), "held" (it was held down), "other" (any other key, a press
- * elsewhere, the window left).
+ * held turned out to be no answer: "typed" (another letter, a paste, an input method), "held" (it was held down), "other" (Esc; and for what is not
+ * `sure` any other key, a press elsewhere, the window left).
  * @param {{ doc?: { addEventListener(type: string, fn: (e: unknown) => void, capture?: boolean): void }, now?: () => number,
- *           win?: { addEventListener?(type: string, fn: () => void): void }, dropped?: (why: "typed" | "held" | "other") => void }} deps
+ *           win?: { addEventListener?(type: string, fn: () => void): void }, dropped?: (why: "typed" | "held" | "other", e: object | null) => void,
+ *           takesBack?: (e: { target: unknown }) => boolean }} deps  takesBack: whether a press of the pointer is about what is held (another answer)
  */
-export function createAlone({ doc = document, now = () => performance.now(), win = globalThis, dropped = () => {} } = {}) {
+export function createAlone({ doc = document, now = () => performance.now(), win = globalThis, dropped = () => {}, takesBack = () => false } = {}) {
   const never = { key: null, at: -Infinity };
   let typed = never; // the last thing typed
   let other = never; // the last thing typed that was not the same key as `typed`
   let loose = -Infinity; // when something was last typed at the page itself
   let before = { typed: never, other: never, loose: -Infinity }; // the same three, as they were before the key now being handled
-  let held = null; // { key, fn, timer, up, due }
+  let held = null; // { key, fn, sure, timer, up, due }
 
   const drop = () => {
     if (!held) return false;
@@ -106,12 +112,19 @@ export function createAlone({ doc = document, now = () => performance.now(), win
     held = null;
     return true;
   };
-  const lose = (why) => drop() && dropped(why);
+  const lose = (why, e = null) => drop() && dropped(why, e);
   const send = () => {
     const { fn } = held;
     drop();
     fn();
   };
+  /** Something that is no letter came: what is sure is done now, or as soon as its key is let go; what is not is dropped. */
+  function settle() {
+    if (!held?.sure) return void lose("other");
+    if (held.up) return send();
+    clearTimeout(held.timer);
+    held.due = true;
+  }
   function wrote(key, target) {
     if (key === null || key !== typed.key || now() - typed.at < LETTER_AFTER_MS) other = typed; // the same letter twice at once is typing too
     typed = { key, at: now() };
@@ -124,7 +137,9 @@ export function createAlone({ doc = document, now = () => performance.now(), win
     before = { typed, other, loose };
     const types = isTypingKey(e);
     if (types) wrote(e.key, e.target);
-    lose(types ? "typed" : "other");
+    if (types) lose("typed");
+    else if (e.key === "Escape") lose("other", e);
+    else settle();
   }, true);
   doc.addEventListener("keyup", (e) => {
     if (held?.key !== e.key) return;
@@ -138,8 +153,8 @@ export function createAlone({ doc = document, now = () => performance.now(), win
       lose("typed");
     }, true);
   }
-  doc.addEventListener("pointerdown", () => lose("other"), true);
-  win.addEventListener?.("blur", () => lose("other")); // a key let go in another window is never heard of here
+  doc.addEventListener("pointerdown", (e) => (takesBack(e) ? lose("other") : settle()), true);
+  win.addEventListener?.("blur", () => (held?.up ? settle() : lose("other"))); // a key let go in another window is never heard of here
 
   return {
     sinceOther() {
@@ -147,9 +162,9 @@ export function createAlone({ doc = document, now = () => performance.now(), win
       return now() - last.at;
     },
     sinceTyped: () => now() - before.loose,
-    hold(key, fn) {
+    hold(key, fn, { sure = false } = {}) {
       drop();
-      held = { key, fn, up: false, due: false, timer: setTimeout(() => {
+      held = { key, fn, sure, up: false, due: false, timer: setTimeout(() => {
         held.due = true;
         if (held.up) send();
       }, LETTER_AFTER_MS) };

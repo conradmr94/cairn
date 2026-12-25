@@ -15,7 +15,7 @@ export function createWelcome(document, actions) {
   const need = el("div", { class: "welcome-need", hidden: true }, first, connect);
   const node = el("section", { id: "welcome", class: "welcome", hidden: true, "aria-labelledby": "ov-title" },
     need,
-    el("p", { text: "Undivided is a place to work with Claude Code. An agent works for minutes at a time, and attention tends to go somewhere else meanwhile. Here one sentence says what it is doing, and says when it needs you." }),
+    el("p", { text: "Undivided is an interface to Claude Code. One sentence says what the agent is doing, and when it needs you." }),
     el("p", { text: "You can keep one line about what you are here to do. It stays on the computer Undivided runs on, and the agent never sees it." }),
     el("p", { class: "of", text: "Begin with a folder on that computer: the code you want to work on, or an empty one." }));
   begin.addEventListener("click", () => actions.begin());
@@ -23,7 +23,7 @@ export function createWelcome(document, actions) {
 
   return {
     node,
-    title: "A quiet place to work with an agent.",
+    title: "The agent works for minutes at a time. Where are you meanwhile?",
     show(on) {
       node.hidden = !on;
       begin.hidden = !on;

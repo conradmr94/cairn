@@ -755,7 +755,8 @@ test("output is text, never HTML", async (t) => {
 
     assert.equal(part.node.querySelector("#terminal-stop").disabled, true, "nothing to stop");
     part.update({ running: true, command: "npm test", output: [], exit: null });
-    assert.equal(input.disabled, true, "one at a time: the line waits");
+    assert.equal(input.readOnly, true, "one at a time: the line waits");
+    assert.equal(input.disabled, false, "and keeps the cursor, so that Esc is the panel's and not the turn's");
     assert.equal(part.node.querySelector("#terminal-stop").disabled, false);
     const e = key(part.node, "c", { ctrlKey: true });
     assert.equal(stops, 1, "Ctrl+C stops the run");
@@ -763,7 +764,7 @@ test("output is text, never HTML", async (t) => {
     part.node.querySelector("#terminal-stop").click();
     assert.equal(stops, 2, "so does the Stop button");
     part.update({ running: false, command: "npm test", output: [], exit: { code: null, signal: "SIGTERM", truncated: false } });
-    assert.equal(input.disabled, false);
+    assert.equal(input.readOnly, false);
     assert.match(part.node.querySelector("#terminal-status").textContent, /stopped|SIGTERM/i);
     key(part.node, "c", { ctrlKey: true });
     assert.equal(stops, 2, "Ctrl+C with nothing running does nothing");

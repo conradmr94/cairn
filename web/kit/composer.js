@@ -21,12 +21,19 @@ export const MAX_TOTAL_IMAGE_BASE64 = 15 * 1024 * 1024;
 
 // Bidi controls and control characters are not drawn as themselves: a file or command name could otherwise display as a
 // different name (an "exe" reversed to look like ".txt"). What is inserted into the box or sent is always the real name.
-const UNSAFE_TO_SHOW = /[\u0000-\u001F\u007F-\u009F\u061C\u200B-\u200F\u2028\u2029\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+// Nor is anything drawn for a character Unicode says to ignore (a Hangul filler, a variation selector, a tag letter), or for the blank Braille
+// pattern: words could be carried in them that nobody sees. Only the mark that makes an emoji of the sign before it may stay as it is.
+const UNSAFE_TO_SHOW = /(?:(?<![\p{Extended_Pictographic}0-9#*])\uFE0F|(?!\uFE0F)[\u0000-\u001F\u007F-\u009F\u2028\u2029\u2800\uFFF9-\uFFFB\p{Default_Ignorable_Code_Point}])+/gu;
 /** The visible stand-in for a character that is not shown. */
 export const PLACEHOLDER = "\uFFFD";
+const RUN = 4; // more of them in a row than this are counted, not drawn one by one
+const standIn = (run) => {
+  const n = [...run].length;
+  return n > RUN ? `${PLACEHOLDER}[${n} characters that cannot be seen]` : PLACEHOLDER.repeat(n);
+};
 
-/** A name as it may be displayed: bidi and control characters replaced by a visible placeholder. */
-export const displayName = (name) => String(name ?? "").replace(UNSAFE_TO_SHOW, PLACEHOLDER);
+/** A name as it may be displayed: characters that draw nothing, or turn the text around, replaced by a visible placeholder. */
+export const displayName = (name) => String(name ?? "").replace(UNSAFE_TO_SHOW, standIn);
 
 /** Writes `text` into `node` only when it differs, so a screen reader is not told the same thing again. True when it wrote. */
 export function setTextIfChanged(node, text) {
@@ -157,6 +164,10 @@ export function createAttachments() {
       return items.length !== before;
     },
     list: () => [...items],
+    /** Takes images that were attached before, as they were. */
+    put(list) {
+      items = [...items, ...list];
+    },
     /** Empties the list and hands back what was in it. */
     clear() {
       const gone = items;

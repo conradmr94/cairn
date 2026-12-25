@@ -19,8 +19,9 @@
 //   list of text (joined with ", "). Free text is any text. An answer for a question nobody asked is refused.
 // - `choice` is an index into the request's suggestions; exactly that raw suggestion is returned as
 //   `updatedPermissions`. Anything that is not such an index is refused. With no `choice` nothing is
-//   ever returned, whatever else the answer carries.
-// - `mode` ("acceptEdits" only) is for approving a plan: it becomes a setMode update for the session.
+//   ever returned for a tool, whatever else the answer carries.
+// - `mode` ("acceptEdits" only) is for approving a plan: it becomes a setMode update for the session. A plan approved with none goes on in the
+//   mode that asks before it acts: left alone, Claude Code would go back to the mode from before the plan, and that may write without asking.
 // - A refusal may carry a message and nothing else. For a plan the message is framed the way the
 //   model was seen to follow; it is a plain deny, never an interrupt.
 // - An answer that is refused changes nothing: the request stays open.
@@ -47,12 +48,25 @@ const MODE_LABEL = { acceptEdits: "Accept file edits without asking", plan: "Swi
 
 const isText = (v) => typeof v === "string";
 
+const STAR = /(?<!\\)\*/; // a star that stands for anything; one after a backslash is only a star
+
+/** What a rule for commands lets through. Claude Code writes "npm test *" (before: "npm test:*") for every command that begins with npm test. */
+function commandWords(content) {
+  if (/^:?\*$/.test(content)) return "any command";
+  const start = /^(.*\S)(?::\*| \*)$/s.exec(content)?.[1];
+  if (start && !STAR.test(start)) return `commands starting with "${start}"`;
+  return STAR.test(content) ? `commands that match "${content}", where * stands for anything` : `the command "${content}"`;
+}
+
+/** What a rule about a tool allows, in words that are as wide as the rule is; null for one that names no tool. */
 function ruleWords(rule) {
   const tool = isText(rule?.toolName) && rule.toolName ? rule.toolName : null;
   if (!tool) return null;
   const content = isText(rule.ruleContent) && rule.ruleContent ? rule.ruleContent : null;
+  if (tool === "Bash" || tool === "PowerShell") return commandWords(content ?? "*");
   if (!content) return tool;
-  if (tool === "Bash") return content.endsWith(":*") ? `commands starting with "${content.slice(0, -2)}"` : `the command "${content}"`;
+  const folder = tool === "Read" || tool === "Edit" ? /^(?:\/(\/.*)|(~.*))\/\*\*$/.exec(content) : null; // "//" begins a whole path
+  if (folder && !STAR.test(folder[1] ?? folder[2])) return `${tool === "Read" ? "reading" : "changing"} everything in ${folder[1] ?? folder[2]}`;
   if (tool === "WebFetch" && content.startsWith("domain:")) return `fetching from ${content.slice(7)}`;
   return `${tool} (${content})`;
 }
@@ -66,7 +80,7 @@ function describeOne(s) {
       const verb = isText(s.behavior) && Object.hasOwn(VERB, s.behavior) ? VERB[s.behavior] : null;
       const words = Array.isArray(s.rules) ? s.rules.map(ruleWords) : [];
       if (!verb || !words.length || words.some((w) => !w)) return null;
-      return { kind: "rule", label: `${verb} ${words.join(", ")}`, destination, where };
+      return { kind: "rule", label: `${verb} ${words.join(" and ")}`, destination, where };
     }
     case "addDirectories": {
       const dirs = Array.isArray(s.directories) ? s.directories : [];
@@ -182,7 +196,7 @@ export function resolveAnswer(spec, answer) {
   if (has(answer, "mode")) {
     if (answer.mode !== "acceptEdits") throw refuse('A plan can be approved with mode "acceptEdits" or with no mode.');
     result.updatedPermissions = [{ type: "setMode", mode: "acceptEdits", destination: "session" }];
-  }
+  } else if (type === "plan") result.updatedPermissions = [{ type: "setMode", mode: "default", destination: "session" }];
   return result;
 }
 

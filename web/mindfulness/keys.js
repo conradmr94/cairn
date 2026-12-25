@@ -30,6 +30,11 @@ export function createKeys(page) {
     }
     if (inProject()) {
       if (ctrlSign(e, ",")) return wait.open(); // from the message box too
+      // Ctrl+. goes to the request here, which is the kit's; with none here, to the session elsewhere that waits.
+      if (ctrlSign(e, ".") && sn.request.hidden && elsewhere.isOn) {
+        elsewhere.goTo();
+        return true;
+      }
       if (inField || !plainKey(e) || e.shiftKey || e.repeat) return false;
       const panel = panels.forKey(e.key);
       if (panel) {
@@ -89,6 +94,13 @@ export function createKeys(page) {
       return true;
     }
     if (!(t instanceof HTMLElement)) return false;
+    // With the cursor on nothing, what is open is what Esc is about.
+    if (inProject() && t === document.body && (controls.isOpen || panels.opened)) {
+      if (controls.isOpen) controls.close(true);
+      else panels.close(true);
+      page.box.focusWork();
+      return true;
+    }
     if (nodes.tray.contains(t)) {
       controls.close(true);
       return true;
@@ -118,15 +130,21 @@ export function createKeys(page) {
     return true;
   }
 
-  /** t reaches the status, which is in the tasks panel. (a is that panel's own key.) */
+  /** t is the kit's key for the status. Here that stands open in the tasks panel, with no line of its own to fold it by: t opens and closes the panel,
+      as a does. With the cursor on a request it is nobody's, as in the kit. */
   function screenKey(e, inField) {
-    const wants = !inField && plainKey(e) && !e.shiftKey && !e.repeat && e.key === "t" && !sn.status.hidden;
-    // The status is in the tasks panel: it opens first, so the kit's key finds its part shown.
-    const opened = wants && panels.opened !== "tasks" && panels.open("tasks", false);
-    const taken = session.screenKey(e, inField);
-    if (opened && !taken) panels.close(false);
-    return taken;
+    const wants = !inField && plainKey(e) && !e.shiftKey && !e.repeat && e.key === "t" && !sn.status.hidden && !sn.request.contains(document.activeElement);
+    if (!wants) return session.screenKey(e, inField);
+    if (panels.opened !== "tasks") return panels.open("tasks");
+    panels.close(true);
+    return true;
   }
 
-  return { listKey, sidebarEscape, sidebarKey, screenKey };
+  /** A letter pressed in a project, outside a box, is held until it is clear that it is alone (the kit's rule). In a moment, and on the overview, the
+      letters have their own places. */
+  function letter(e, inField, act) {
+    return !moments.kind && inProject() && session.letter(e, inField, () => !moments.kind && inProject() && act());
+  }
+
+  return { listKey, sidebarEscape, sidebarKey, screenKey, letter };
 }

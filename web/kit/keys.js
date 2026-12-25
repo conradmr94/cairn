@@ -17,6 +17,7 @@
 //   r                go to the request waiting on you (in the message box, where r is a letter: Ctrl+.)
 //   /                jump to the message box (when you are not in a box)
 //   Tab, Shift+Tab   move between controls; Enter or Space opens a step or presses a button
+//   Any of these letters acts only when it is pressed alone, as y and n do. Letters that follow one another are writing: they go into the message box.
 //   a                (in a session with subagents) open the list of subagents
 //   t                (in a session) open the status: task list, background tasks, context, cost and plan. It only moves the
 //                    focus. Stopping a background task, /compact and /clear are buttons in it that ask a second time.
@@ -49,12 +50,16 @@ export function escapeAction({ pickerVisible, turnActive, inSelect, repeat, full
 /** Whether a key's target is a place where letters are typed (a box, a select, editable text). */
 export const isField = (t) => t instanceof HTMLElement && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT");
 
+const ESCAPE_AGAIN_MS = 1500;
+const ESCAPE_READ_MS = 400; // after the words that another Esc stops it, the next one does; one pressed before they could be read does not
+
 /**
  * Puts the page's keys on `document` and on the view's message box.
  * @param {Document} document
  * @param {{ view: { prompt: HTMLElement, boxKey(e): unknown, sidebarKey(e): boolean, listKey(e, inField: boolean): boolean,
  *           sidebarEscape(e): boolean, pickerVisible(): boolean, closePicker(): void, turnActive(): boolean,
- *           key(e, inField: boolean): boolean, screenKey(e, inField: boolean): boolean },
+ *           key(e, inField: boolean): boolean, screenKey(e, inField: boolean): boolean,
+ *           letter?(e, inField: boolean, act: () => void): boolean, tookBack?(e): boolean, escapeAgain?(): void },
  *           actions: { send(): unknown, stop(): unknown } }} deps
  */
 export function wireKeys(document, { view, actions }) {
@@ -65,6 +70,20 @@ export function wireKeys(document, { view, actions }) {
     if (!document.fullscreenElement) leftFullAt = now();
   });
   const fullScreen = () => Boolean(document.fullscreenElement) || now() - leftFullAt < 500;
+  // An Esc soon after one that closed something was meant for that too: it stops nothing, and it is said that another one does. Every Esc is heard here
+  // first, whichever part of the page then takes it.
+  let escape = { at: -Infinity, before: -Infinity };
+  let toldAt = -Infinity;
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !e.repeat) escape = { at: now(), before: escape.at };
+  }, true);
+  /** Whether this Esc comes too soon after another to mean the turn. */
+  function tooSoon() {
+    const since = escape.at - escape.before;
+    if (since >= ESCAPE_AGAIN_MS || (toldAt === escape.before && since >= ESCAPE_READ_MS)) return false;
+    toldAt = escape.at;
+    return true;
+  }
 
   view.prompt.addEventListener("keydown", (e) => {
     // The message box's own keys (composer.js boxKeyAction): Enter sends, or picks while a picker is open; Esc closes a picker.
@@ -80,6 +99,12 @@ export function wireKeys(document, { view, actions }) {
       e.preventDefault();
       return;
     }
+    // A letter pressed at the page waits until it is clear that it is alone, and not the start of a word (session.js letter); then it goes on below.
+    if (view.letter?.(e, isField(e.target), () => press(e))) return void e.preventDefault();
+    press(e);
+  });
+
+  function press(e) {
     // The list of sessions has its own keys (sessions.js decides which); Escape in its filter box is one.
     if (view.listKey(e, isField(e.target))) {
       e.preventDefault();
@@ -91,6 +116,7 @@ export function wireKeys(document, { view, actions }) {
         e.preventDefault();
         return;
       }
+      if (view.tookBack?.(e)) return void e.preventDefault(); // it took back an answer that was about to be sent, and that is all it did
       // A picker that is showing takes the Esc, and the turn is left running (escapeAction).
       const act = escapeAction({ pickerVisible: view.pickerVisible(), turnActive: view.turnActive(), inSelect: e.target instanceof HTMLSelectElement, repeat: e.repeat, fullScreen: fullScreen() });
       if (act === "close-picker") {
@@ -98,7 +124,8 @@ export function wireKeys(document, { view, actions }) {
         view.closePicker();
       } else if (act === "stop") {
         e.preventDefault();
-        actions.stop();
+        if (tooSoon()) view.escapeAgain?.();
+        else actions.stop();
       }
       return;
     }
@@ -106,5 +133,5 @@ export function wireKeys(document, { view, actions }) {
     // y, n, r and / (request.js decides which apply, and when), then a and s (sessions.js).
     const inField = isField(e.target);
     if (view.key(e, inField) || view.screenKey(e, inField)) e.preventDefault();
-  });
+  }
 }

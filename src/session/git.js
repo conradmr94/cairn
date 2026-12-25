@@ -5,6 +5,8 @@
 //   const look = git.look(timeMs)                 one answer: { deadline, older }. Give the same one to every call the answer takes.
 //   git.run(dir, args, look, maxBuffer?, { emptyIsExit1? }?) -> Promise<{ ok, stdout, overflow? } | { fail: reason, code? }>
 //        reasons: "no_git", "not_a_work_tree", "too_slow", "git_refused", "git_too_old", "git_failed"
+//   newRepository(dir, message)   makes a repository of a folder of Undivided's own (the demo's projects) and commits what is in it: the one
+//        thing here that writes, with the same environment. Refused where there is a .git. Throws when there is no git, or it does not do it.
 //
 // How git is run. Only through execFile (no shell), with fixed arguments and only these subcommands: `rev-parse`, `diff`, `ls-files`,
 // and `config` (reads only). Never `status`, `fetch`, `add` or anything that writes: another one is refused here (ONLY).
@@ -42,7 +44,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { execFile as nodeExecFile } from "node:child_process";
+import { execFile as nodeExecFile, execFileSync } from "node:child_process";
 
 const MAX_BUFFER = 4 * 1024 * 1024;
 const ONLY = new Set(["rev-parse", "diff", "ls-files", "config"]);
@@ -65,6 +67,18 @@ export function gitEnv(from = process.env) {
 function onWindows(name, env) {
   const PATH = Object.entries(env).find(([k]) => k.toUpperCase() === "PATH")?.[1] ?? "";
   return PATH.split(path.delimiter).map((dir) => path.join(dir, `${name}.exe`)).find((file) => fs.existsSync(file)) ?? "";
+}
+
+const program = (git, env) => (process.platform === "win32" && !path.isAbsolute(git) ? onWindows(git, env) : git);
+
+export function newRepository(dir, message) {
+  if (fs.existsSync(path.join(dir, ".git"))) throw new Error("there is a repository already");
+  const env = gitEnv();
+  const file = program("git", env);
+  if (!file) throw new Error("git is not there");
+  const own = ["-c", "user.name=undivided", "-c", "user.email=undivided@localhost", "-c", "commit.gpgsign=false"];
+  // --force: what the person's own git leaves out everywhere is in it too, or a change to it would not show.
+  for (const args of [["init", "-q", "--template="], ["add", "--force", "."], ["commit", "-q", "-m", message]]) execFileSync(file, [...SAFE_OLDER, ...own, ...args], { cwd: dir, stdio: "ignore", windowsHide: true, timeout: 10_000, env });
 }
 
 export function createGit({ git = "git", execFile = nodeExecFile } = {}) {
@@ -97,7 +111,7 @@ export function createGit({ git = "git", execFile = nodeExecFile } = {}) {
       if (left <= 0) return resolve({ fail: "too_slow" });
       try {
         const env = gitEnv();
-        const file = process.platform === "win32" && !path.isAbsolute(git) ? onWindows(git, env) : git;
+        const file = program(git, env);
         if (!file) return resolve({ fail: "no_git" });
         execFile(file, args, { cwd: dir, timeout: Math.max(1, left), maxBuffer, windowsHide: true, encoding: "utf8", env }, (err, stdout, stderr) => {
           if (!err) return resolve({ ok: true, stdout: String(stdout ?? "") });

@@ -19,6 +19,7 @@
 //                                      `turnStartedAt` and `turnEndedAt` are ISO times (null: no turn yet, still running, or not known),
 //                                      `turnMs` how long the turn has run or took, by this computer's clock (another device's may differ), and
 //                                      `turnEnd` how it ended: "ok", "stopped" (by the user), "failed", or null while one runs or before any.
+//                                      `background` how many background tasks still run: they go on when the turn is over.
 //   service.shutdown()              -> Promise<void>                       closes every session (N13)
 //   service.listPast({ limit?, offset? }?) -> Promise<PastSession[]>   the adapter's past sessions, newest first (all of
 //                                      them without `limit`), each with `liveId`: the id of the Undivided session that
@@ -872,6 +873,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
         turnEndedAt: s.state.turnEndedAt,
         turnMs: turnMs(s.state),
         turnEnd: s.state.turnEnd,
+        background: s.ended ? 0 : s.state.background.filter((b) => b.running === true).length,
         mode: s.state.mode,
         model: s.state.model,
         effort: s.state.effort,

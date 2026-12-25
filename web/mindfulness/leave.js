@@ -2,7 +2,7 @@
 // way out there is one page: that you are leaving, where it stands, and one line for next time if you want to leave one. It is passed by after under
 // a minute in which nothing was asked, by Ctrl+Shift+S, and by the setting "Go straight through". What was just left is one line on the overview.
 import { doingWords } from "../kit/plain.js";
-import { beganAt, standsOf, standsWords } from "../kit/stands.js";
+import { beganAt, runningBehind, standsOf, standsWords } from "../kit/stands.js";
 import { askedFor, rootOf } from "./words.js";
 import { keptChoice, projectName } from "./common.js";
 import { isUnheard } from "./wait.js";
@@ -38,11 +38,11 @@ export function createLeave(page) {
   function words() {
     const { state, meta } = page;
     const stands = standsOf(state);
-    const s = standsWords(stands);
+    const s = standsWords(stands, runningBehind(state));
     const asked = askedFor(state);
     if (meta.reading) return { lead: watchView(state, meta) ? "Another program runs this session, and goes on with it." : "This is a past session. Nothing is running in it.", lines: asked ? [{ label: "You had asked", text: asked }] : [] };
     if (isUnheard(meta)) return { lead: "Undivided is not answering, so where it stands is not known.", lines: asked ? [{ label: "You asked", text: asked }] : [] };
-    return { lead: `${stands === "working" ? doingWords(state) : s.say} ${s.still}`, lines: asked ? [{ label: "You asked", text: asked }] : [] };
+    return { lead: stands === "working" ? doingWords(state).replace(/^It /, "The agent ").replace(/\.$/, ", and goes on without you.") : `${s.say} ${s.still}`, lines: asked ? [{ label: "You asked", text: asked }] : [] };
   }
 
   function open() {

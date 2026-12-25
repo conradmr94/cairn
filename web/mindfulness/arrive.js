@@ -1,7 +1,7 @@
 // Mindfulness: arriving. Going into a project is your own move, and changes nothing in it. This remembers what was chosen until it is there: which
 // folder, and whether you go to answer a request, so that the cursor lands in the right place. And after four hours or more away it stands in the
 // doorway for a moment: the line you left yourself, when you were here, the request that set the work going, and how it ended. Enter begins; "Only
-// read it" starts nothing. Nothing is shown when something waits for you or is at work there: then the work itself is what you came for. Nor when you
+// read the conversation" starts nothing. Nothing is shown when something waits for you or is at work there: then the work itself is what you came for. Nor when you
 // have begun to type or have already been reading it: the doorway comes before the room, or not at all.
 import { watchView } from "../kit/watch.js";
 import { beganAt, sinceAt, standsOf } from "../kit/stands.js";
@@ -13,7 +13,7 @@ const PICK_MS = 10_000; // a session chosen here takes the cursor to its message
 export const AWAY_MS = 4 * 60 * 60_000; // away this long, a project is arrived in
 const READING_MS = 1000; // its conversation has been on the page this long: you are in it
 
-const ENDED = { finished: "It ended with", stopped: "It was stopped. It last said", failed: "An error stopped it. It last said", closed: "It ended with" };
+const ENDED = { finished: "The agent's last words", stopped: "You stopped it. The agent's last words", failed: "An error stopped it. The agent's last words", closed: "The agent's last words" };
 
 /** @param {import("./view.js").Page} page */
 export function createArrive(page) {
@@ -72,14 +72,14 @@ export function createArrive(page) {
     };
     page.moments.show({
       kind: "arrive",
-      say: next || asked,
+      say: next || `Back in ${projectName(state.cwd)}.`,
       mine: Boolean(next),
-      lead: `${projectName(state.cwd)}. ${here ? "You were last here" : "Nothing has happened here since"} ${whenWords(last)}.`,
-      lines: [next && asked ? { label: "You had asked", text: asked } : null, said ? { label: ENDED[stands] ?? ENDED.closed, text: said } : null].filter(Boolean),
+      lead: `${next ? `${projectName(state.cwd)}. ` : ""}${here ? "You were last here" : "Nothing has happened here since"} ${whenWords(last)}.`,
+      lines: [asked ? { label: "You had asked", text: asked } : null, said ? { label: ENDED[stands] ?? ENDED.closed, text: said } : null].filter(Boolean),
       write: { label: "The one thing you are here to do", placeholder: next ? "Begin with this line, or write another" : "What is the one thing now?" },
       press: "Begin",
       under: lines.where(),
-      buttons: [{ text: reading ? "Only read it" : "Only look", title: "The conversation as it is. Nothing starts. (Esc)", run: () => page.moments.close() }],
+      buttons: [{ text: "Only read the conversation", title: "The conversation as it is. Nothing starts. (Esc)", run: () => page.moments.close() }],
       enter: begin,
       escape: () => page.moments.close(),
     });

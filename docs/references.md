@@ -52,6 +52,20 @@ The published work behind Undivided's design, grouped by the principle each supp
 
 - Wongsuphasawat, K., Gamburg, A., & Moraveji, N. (2012). You can't force calm: Designing and evaluating respiratory regulating interfaces for calming technology. *Adjunct Proceedings of UIST '12*, 69–70.
 
+## What rests on no evidence
+
+These were chosen by judgement. We know of no study that tests them, and they may be wrong for you.
+
+- **The light on the horizon**, and that it changes slowly. It is there because we like it. The words say everything it does.
+- **The low skyline** each project has. It might help you tell projects apart. We have not tested whether it does.
+- **The bell and its sound.** That only a request that needs an answer may ring follows from the work above on interruption. The two tones, and ringing once, are taste.
+- **Ten minutes** away before the page says what you were here for, **four hours** before a project shows what you left, and **one minute** below which leaving has no page. They are round numbers.
+- **The limits on `y` and `n`:** how long the page waits before and after a letter, to tell an answer from typing. They are our choice, made after watching slow typing answer a request.
+- **Naming one thing you are here to do.** The work on plans above is about unfinished goals. It does not test a line at the top of a screen.
+- **Closing the day.** The work on plans is the nearest there is. We know of no test of it for a day's projects.
+- **The four short pieces** to read while waiting. They are opinion.
+- **The practice as a whole.** We know of no test of [mindful development](mindful-development.md), and none of Undivided.
+
 ## How strong the evidence is
 
 The work was read mostly at abstract level. The findings on interruption at breakpoints, resumption cues and abrupt onsets rest on several lab studies or replications. Most of the rest are single studies, some small: Pielot & Rello had 30 participants and Wongsuphasawat et al. had 14. The work on approvals is moderate and partly contested, and the findings on colour and type inform taste more than they settle it.

@@ -2,9 +2,14 @@
 // in a long turn, one that was stopped, one that failed). It is a layer on the fake agent (fake.js): undivided.js hands demoTurn and demoPast to its
 // createAdapter as `demo` and `past`, and calls startDemo once the server is up. `--fake` has none of it. Nothing here is sent anywhere, and every file is
 // made in a folder of its own (UNDIVIDED_DEMO_DIR, or ~/.undivided/demo). A prompt that starts with "fake " still runs the scripts of fake.js.
-import { execFileSync } from "node:child_process";
+//
+// What the agent says it changed is changed: a step that edits a file, once it is allowed, writes it (WRITTEN), so the Files and Changes panels show
+// what the conversation says. The next start puts those files back. Only in a folder the demo made, and only where the file is still as the demo
+// left it: one that you changed yourself stays as it is.
 import fs from "node:fs";
 import path from "node:path";
+import { newRepository } from "../session/git.js";
+import { LinesRefused, createLines, linesPath } from "../session/lines.js";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
@@ -19,31 +24,12 @@ const FILES = {
   "seed-catalog": { "README.md": "# seed-catalog\n\nWhat is in the seed tin, and how old it is.\n" },
   "lighthouse-api": { "README.md": "# lighthouse-api\n\nLight characters and positions, as JSON.\n" },
   "moss-garden": { "README.md": "# moss-garden\n\nA slow diary of one shaded wall.\n" },
-  "kiln-log": { "README.md": "# kiln-log\n\nFirings, cones and what came out.\n" },
+  "kiln-log": {
+    "README.md": "# kiln-log\n\nFirings, cones and what came out.\n",
+    "src/plot.js": "import { firing } from \"./firing.js\";\n\nexport function plot(id, chart) {\n  const { readings, schedule } = firing(id);\n  chart.line(schedule, \"schedule\");\n  chart.line(readings, \"kiln\");\n}\n",
+  },
   birdsong: { "README.md": "# birdsong\n\nRecordings from the back step, sorted by hour.\n" },
 };
-
-/** The folders, made once, each a small git repository where git is there. Returns the folder they are in. */
-export function demoFolders(root) {
-  for (const [name, files] of Object.entries(FILES)) {
-    const dir = path.join(root, name);
-    const fresh = !fs.existsSync(dir);
-    for (const [file, text] of Object.entries(files)) {
-      const at = path.join(dir, file);
-      if (fs.existsSync(at)) continue;
-      fs.mkdirSync(path.dirname(at), { recursive: true });
-      fs.writeFileSync(at, text);
-    }
-    if (!fresh) continue;
-    try {
-      const git = (...a) => execFileSync("git", ["-c", "user.name=demo", "-c", "user.email=demo@localhost", "-c", "commit.gpgsign=false", ...a], { cwd: dir, stdio: "ignore" });
-      git("init", "-q");
-      git("add", ".");
-      git("commit", "-qm", "First notes");
-    } catch { /* no git: the changes panel says so */ }
-  }
-  return root;
-}
 
 const SESSIONS = [
   { name: "trail-notes", at: (now) => yesterdayAt(now, 18, 12), title: "Convert old handset elevations to metres", said: (cwd) => [
@@ -121,12 +107,76 @@ const SLACK_NEW = `  const turn = turningPoint(readings);
 
 const MONTHS = [["2023-12", "December 2023", 31, "Two pages are smudged. I kept the 14th and the 22nd as questions instead of guessing."], ["2024-01", "January 2024", 29, "The 3rd and the 4th are missing: there is no page for them."], ["2024-02", "February 2024", 29, "All there."], ["2024-12", "December 2024", 30, "Christmas Day has a low water and no high."], ["2025-01", "January 2025", 31, "All there."], ["2025-02", "February 2025", 26, "The 9th to the 10th are missing."], ["2025-12", "December 2025", 31, "All there."], ["2026-01", "January 2026", 30, "The 17th is missing."], ["2026-02", "February 2026", 28, "All there."]];
 
+/** Days the readings do not have, as the agent says when it has read a month. "high": only the high water is missing. "?": it could not be read. */
+const GAPS = { "2023-12": { 14: "?", 22: "?" }, "2024-01": { 3: "none", 4: "none" }, "2024-12": { 25: "high" }, "2025-02": { 9: "none", 10: "none" }, "2026-01": { 17: "none" } };
+const MISSING = "# Days with no reading\n\n- 3 and 4 January 2024: there is no page\n- 25 December 2024: the high water\n- 9 and 10 February 2025: there is no page\n- 17 January 2026: there is no page\n";
+
+/** A month of readings. The rows of `has`, the file as it was, stay as they are. */
+function month(id, has = "") {
+  const [year, number] = id.split("-").map(Number);
+  const kept = new Map(has.split("\n").map((line) => [line.split(",")[0], line]));
+  const rows = ["day,high,low"];
+  for (let day = 1; day <= new Date(Date.UTC(year, number, 0)).getUTCDate(); day++) {
+    const gap = GAPS[id]?.[day];
+    if (gap === "none") continue;
+    const spring = Math.cos(((day + number * 3) / 14.8) * 2 * Math.PI); // springs and neaps
+    const high = gap === "?" ? "?" : gap === "high" ? "" : (3.9 + spring * 0.7).toFixed(1);
+    const name = String(day).padStart(2, "0");
+    rows.push(kept.get(name) ?? `${name},${high},${gap === "?" ? "?" : (0.8 - spring * 0.4).toFixed(1)}`);
+  }
+  return `${rows.join("\n")}\n`;
+}
+
+/** What the agent's edits leave: project -> file -> the whole text. Before them a file is as in FILES, or not there. */
+const WRITTEN = {
+  "harbor-map": { "src/tide/slack.ts": FILES["harbor-map"]["src/tide/slack.ts"].replace(SLACK_OLD, () => SLACK_NEW) },
+  "kiln-log": { "src/plot.js": FILES["kiln-log"]["src/plot.js"].replace(/(chart\.line\(readings, "kiln"\);\n)/, "$1  const cooling = readings.slice(readings.findIndex((r) => r.off));\n  if (cooling.length > 1) chart.below(cooling, \"cooling\");\n") },
+  "tide-journal": { ...Object.fromEntries(MONTHS.map(([id]) => [`data/${id}.csv`, month(id, FILES["tide-journal"][`data/${id}.csv`])])), "data/missing.md": MISSING },
+};
+
+const made = new Set(); // the folders that are the demo's own: nowhere else is a file written
+const textOf = (file) => {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return null;
+  }
+};
+/** Makes a file of the demo what it is `to` be (null: not there), when it is what it was `from`. */
+function turnInto(dir, file, from, to) {
+  const at = path.join(dir, file);
+  if (!made.has(dir) || from === to || textOf(at) !== from) return;
+  if (to === null) return fs.rmSync(at);
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  fs.writeFileSync(at, to);
+}
+const firstText = (name, file) => FILES[name][file] ?? null;
+
+/** The folders, made once, each a small git repository where git is there, and put back as they were made. Returns the folder they are in. */
+export function demoFolders(given) {
+  const root = path.resolve(given);
+  for (const [name, files] of Object.entries(FILES)) {
+    const dir = path.join(root, name);
+    const fresh = !fs.existsSync(dir);
+    if (!fresh && textOf(path.join(dir, "README.md")) !== files["README.md"]) continue; // somebody's own folder of that name
+    made.add(dir);
+    for (const [file, text] of Object.entries(WRITTEN[name] ?? {})) turnInto(dir, file, text, firstText(name, file));
+    for (const [file, text] of Object.entries(files)) turnInto(dir, file, null, text);
+    if (!fresh) continue;
+    try {
+      newRepository(dir, "First notes");
+    } catch { /* no git: the changes panel says so */ }
+  }
+  return root;
+}
+
 /**
  * What the agent does with a prompt. `run` is the running turn's own tools (fake.js): { cwd, text, tool, say, sleep }. Returns the last reply, or
  * { failed: words } when the turn ends in an error. */
 export async function demoTurn({ cwd, text, tool, say, sleep }) {
   const name = path.basename(cwd);
-  const step = (t, what, ms = 90, extra = {}) => tool(t, inputOf(cwd, t, what), { detail: what, ms, ...extra });
+  const changes = (file) => ({ onAllow: () => turnInto(cwd, file, firstText(name, file), WRITTEN[name][file]) });
+  const step = (t, what, ms = 90) => tool(t, inputOf(cwd, t, what), { detail: what, ms, ...(t === "Edit" || t === "Write" ? changes(what) : {}) });
 
   if (name === "tide-journal" && /winter|scan|paper/i.test(text)) {
     await step("Read", "README.md");
@@ -145,6 +195,7 @@ export async function demoTurn({ cwd, text, tool, say, sleep }) {
       await step("Bash", `node tools/check.js data/${id}.csv`, 32_000);
       await sleep(9_000);
     }
+    await step("Write", "data/missing.md");
     return "All nine months are in. **Six days are missing**: 3 and 4 January 2024, 9 and 10 February 2025, 17 January 2026, and the high water of Christmas Day 2024. They are listed in `data/missing.md`, and nothing was filled in for them.";
   }
 
@@ -153,7 +204,7 @@ export async function demoTurn({ cwd, text, tool, say, sleep }) {
     await step("Grep", "getHours");
     await step("Read", "src/chart/axis.ts");
     await say("The readings are kept in UTC, but `slackAt` asks for the hour with `getHours()`, which answers in the time zone of whoever is looking. In winter the two agree here, so it only shows once the clocks change. I would read the hour in the station's own zone instead.", 10);
-    const edit = await tool("Edit", { file_path: `${cwd}/src/tide/slack.ts`, old_string: SLACK_OLD, new_string: SLACK_NEW }, { detail: "src/tide/slack.ts", approval: true, ms: 300 });
+    const edit = await tool("Edit", { file_path: `${cwd}/src/tide/slack.ts`, old_string: SLACK_OLD, new_string: SLACK_NEW }, { detail: "src/tide/slack.ts", approval: true, ms: 300, ...changes("src/tide/slack.ts") });
     if (!edit.ran) return "I have left `slack.ts` as it was. The hour is still read in the viewer's zone, so the label will be wrong again when the clocks change.";
     await step("Bash", "npm test -- slack", 1200);
     await say("The label now follows the station's own clock, in summer and in winter. The charts that were already drawn still show the old hour.", 20);
@@ -180,7 +231,7 @@ export async function demoTurn({ cwd, text, tool, say, sleep }) {
   await step("Read", "README.md", 700);
   await step("Grep", text.split(/\s+/).find((w) => w.length > 5)?.replace(/[^\w-]/g, "") ?? "todo", 900);
   await sleep(500);
-  return "This is a stand-in for Claude, so nothing was really read or changed. With Claude Code signed in, the answer to what you asked would be here.";
+  return "This is a made-up agent, so nothing was really read or changed. In a session with Claude Code, the answer to what you asked would be here.";
 }
 
 /** What is under way when the demonstration starts. `stopAfter`: you stopped that one, so long after it began. */
@@ -196,6 +247,18 @@ export function startDemo(service, root) {
   for (const { name, mode, text, stopAfter } of DEMO_LIVE) {
     const session = service.create({ cwd: path.join(root, name), mode, model: "sonnet" });
     session.send(text);
-    if (stopAfter) setTimeout(() => session.interrupt().catch(() => {}), stopAfter).unref();
+    if (stopAfter) setTimeout(() => session.interrupt().catch(() => {}), stopAfter).unref?.();
+  }
+}
+
+/** The line left for next time in a project that is due to be arrived in, unless there is one. `file`: where the server keeps the fake agent's. */
+export async function demoLines(root, file = linesPath(undefined, true), now = Date.now()) {
+  const { name, at } = SESSIONS[0];
+  const cwd = path.join(root, name);
+  const lines = createLines({ file, now: () => at(now) + 2 * MIN }); // when that session was over
+  try {
+    if (!lines.read().projects[cwd]?.next) await lines.write({ cwd, next: "Decide about Glen Affric and Loch Ossian, then convert.", visit: true });
+  } catch (e) {
+    if (!(e instanceof LinesRefused)) throw e; // the page says it, where the lines are asked for
   }
 }

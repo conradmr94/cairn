@@ -58,7 +58,7 @@ test("n takes a written reason along too, and what a key is about to do is said 
   w.$("request").focus();
   await w.clock(3000);
   await w.press("n");
-  assert.match(w.$("request").querySelector(".ask-said").textContent, /^Saying no\. Any other key takes that back\.$/);
+  assert.match(w.$("request").querySelector(".ask-said").textContent, /^Saying no\. A letter or Esc takes that back\.$/);
   await w.clock(LETTER_AFTER_MS);
   assert.deepEqual(answers(w), [{ allow: false, message: "not now" }]);
 });
@@ -87,6 +87,24 @@ test("a plan: three answers, and what should change goes with Reject or by its o
   assert.equal(button(w, "Reject").textContent, "Reject", "the answers keep their names, so they keep their places");
   button(w, "Reject").click();
   assert.deepEqual(answers(w), [{ allow: false, message: "fewer steps" }]);
+});
+
+test("a plan: all that came with it is there by name, and what cannot be seen in it is made to be", async (t) => {
+  const w = await asked(t, [request({ type: "plan", tool: "ExitPlanMode", input: { plan: "x", allowedPrompts: [{ tool: "Bash", prompt: "push to the server" }] }, plan: "# Tidy\u3164\n\n1. One" })]);
+  assert.match(w.page.text(w.$("request")), /This came with the plan:.*allowedPrompts.*push to the server/);
+  assert.match(w.page.text(w.$("request")), /Tidy\uFFFD/);
+});
+
+test("a question: a label that hides something shows it, and the answer sent is still the label itself", async (t) => {
+  const questions = [{ question: "Which\u202e one?", header: "One\u3164", options: [{ label: "A\u3164", description: "the\u2800 first" }, { label: "B", description: "" }], multiSelect: false }];
+  const w = await asked(t, [request({ type: "question", tool: "AskUserQuestion", input: { questions }, questions })]);
+  assert.doesNotMatch(w.page.text(w.$("request")), /[\u3164\u202e\u2800]/);
+  assert.match(w.page.text(w.$("request")), /A\uFFFD/);
+  const radio = w.$("request").querySelectorAll("input").find((n) => n.type === "radio");
+  radio.checked = true;
+  radio.dispatchEvent({ type: "change", bubbles: true });
+  button(w, "Submit").click();
+  assert.deepEqual(answers(w), [{ allow: true, answers: { "Which\u202e one?": "A\u3164" } }]);
 });
 
 test("a step in words: done, being done, failed, and a tool that is not known keeps its name", () => {

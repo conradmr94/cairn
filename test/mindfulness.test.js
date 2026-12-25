@@ -87,7 +87,7 @@ test("elsewhere: a few words in the head, only for a session that needs an answe
 
   // The key opens it too, from outside a box, and answers nothing.
   w.$("log").focus();
-  assert.equal(await w.press("o"), true, "o is their key");
+  assert.equal(await w.letter("o"), true, "o is their key");
   assert.equal(w.$("elsewhere-note").hidden, false);
   await w.press("y");
   await w.press("n");
@@ -278,7 +278,7 @@ test("the panels are one step away", async (t) => {
   assert.deepEqual(built, ["changes", "files", "terminal", "tasks"]);
 
   // One click opens it, beside the conversation; the same click closes it; nothing was sent to the session.
-  for (const [name, title] of [["changes", "Changes"], ["files", "Files"], ["tasks", "Background tasks"]]) {
+  for (const [name, title] of [["changes", "Changes"], ["files", "Files"], ["tasks", "Tasks and context"]]) {
     const btn = w.$(`panel-${name}`);
     assert.equal(btn.hidden, false, `${name} is offered on a live session`);
     btn.focus();
@@ -299,15 +299,15 @@ test("the panels are one step away", async (t) => {
   // One key each, from the conversation: d the changes, a the background tasks. The same key closes it.
   for (const [key, name] of [["d", "changes"], ["f", "files"], ["a", "tasks"]]) {
     w.$("log").focus();
-    assert.equal(await w.press(key), true, `${key} is the key of ${name}`);
+    assert.equal(await w.letter(key), true, `${key} is the key of ${name}`);
     await w.clock(300);
     assert.equal(side.hidden, false);
     assert.equal(w.$(`side-${name}`).hidden, false, `${key} opens ${name}`);
-    assert.equal(await w.press(key, {}, w.$("log")), true);
+    assert.equal(await w.letter(key, {}, w.$("log")), true);
     assert.equal(side.hidden, true, `${key} again closes it`);
     // Opened by its key, closed by Esc from inside: the cursor is back in the conversation, not lost to the page.
     w.$("log").focus();
-    await w.press(key);
+    await w.letter(key);
     assert.equal(w.doc.activeElement, w.$("side-title"));
     assert.equal(await w.press("Escape"), true);
     assert.equal(side.hidden, true);
@@ -316,23 +316,23 @@ test("the panels are one step away", async (t) => {
   // Opened by its key from inside the sheet of controls (which closes): Esc puts the cursor on the panel's button, not nowhere.
   w.$("tray-toggle").click();
   await w.clock(300);
-  assert.equal(await w.press("f", {}, w.$("tray-head")), true);
+  assert.equal(await w.letter("f", {}, w.$("tray-head")), true);
   assert.equal(w.$("tray").hidden, true, "the sheet makes way for the panel");
   assert.equal(await w.press("Escape"), true);
   assert.equal(w.doc.activeElement, w.$("panel-files"));
   // Typing a d or an a in the message box is typing.
   w.$("prompt").focus();
-  await w.press("d");
+  await w.letter("d");
   assert.equal(side.hidden, true, "a key typed in the message box opens nothing");
 
   // The terminal: one click or x; the cursor goes to its line, where you type, and Esc there closes the panel, not the turn.
   w.$("log").focus();
-  assert.equal(await w.press("x"), true);
+  assert.equal(await w.letter("x"), true);
   await w.clock(300);
   assert.equal(w.$("side-terminal").hidden, false);
   assert.equal(w.$("side-title").textContent, "Terminal");
   assert.equal(w.doc.activeElement, w.$("terminal-input"), "the cursor is in the terminal's line");
-  assert.equal(await w.press("x"), false, "an x typed in the terminal's line is typing");
+  assert.equal(await w.letter("x"), false, "an x typed in the terminal's line is typing");
   assert.equal(side.hidden, false);
   assert.equal(await w.press("Escape"), true);
   assert.equal(side.hidden, true);
@@ -373,7 +373,7 @@ test("a past session offers the changes, not the background tasks", async (t) =>
   assert.equal(w.$("panel-tasks").hidden, true);
   assert.equal(w.$("panel-terminal").hidden, true, "no terminal on a past session");
   w.$("log").focus();
-  await w.press("a");
+  await w.letter("a");
   assert.equal(w.$("side").hidden, true, "a opens nothing on a past session");
 });
 
@@ -418,7 +418,7 @@ test("a passage changes nothing", async (t) => {
   await w.clock(1000);
   assert.equal(w.loc.search, "?s=LA", "Ctrl+Shift+S goes back in to the session left");
   w.$("log").focus();
-  assert.equal(await w.press("s"), true);
+  assert.equal(await w.letter("s"), true);
   await w.clock(1000);
   assert.equal(w.screen(), "overview", "s comes out");
   assert.deepEqual(w.changes(), []);
@@ -592,7 +592,7 @@ test("on a phone nothing in the head or under the line pushes another thing out:
   const w = await mindful(t, { search: "?s=LA", narrow: true, sessions: [live("LA", "/work/alpha")], states: { LA: stateOf("LA", "/work/alpha") } });
   await w.clock(2500);
   assert.ok(w.$("tray-panels").contains(w.$("panel-changes")), "Changes, Files, Terminal and Tasks are in More");
-  assert.deepEqual(w.$("under").querySelectorAll("button").map((b) => w.page.text(b)), ["More", "Wait quietly"], "two words under the line");
+  assert.deepEqual(w.$("under").querySelectorAll("button").filter((b) => !b.hidden).map((b) => w.page.text(b)), ["More", "Wait quietly"], "two words under the line");
 });
 
 test("a project whose sessions record no folder is listed, and goes in", async (t) => {
@@ -626,7 +626,7 @@ test("going into a project that waits on you opens the session that waits, not m
   assert.deepEqual(w.changes(), [], "and going in answered nothing");
   // From there, s out and the project just left is that one; Ctrl+Shift+S goes back to it.
   w.$("log").focus();
-  await w.press("s");
+  await w.letter("s");
   await w.clock(1000);
   await w.press("S", { ctrlKey: true, shiftKey: true });
   await w.clock(1000);
@@ -1156,7 +1156,7 @@ test("leaving: a page says where the work stands and what you asked, and takes o
   assert.equal(w.screen(), "session", "nothing was left yet");
   assert.equal(w.$("moment-say").textContent, "Leaving alpha.");
   const said = words(w, "moment");
-  assert.match(said, /It goes on without you\./, "where it stands, and what becomes of it");
+  assert.match(said, /The agent is working, and goes on without you\./, "where it stands, and what becomes of it");
   const asked = w.$("moment").querySelector(".lines").querySelectorAll("span")[1].textContent;
   assert.ok(asked.length <= 201 && /(make|the|chart|readable)…$/.test(asked), `cut on a word: ${asked}`);
   assert.equal(w.doc.activeElement, w.$("moment-write"), "the cursor is in the line for next time");
@@ -1193,7 +1193,7 @@ test("leaving: Esc and Stay stay, whatever the turn is doing; Ctrl+Shift+S goes 
   await w.clock(90_000);
   for (const stay of [() => w.press("Escape"), () => w.$("moment").querySelectorAll("button").find((b) => b.textContent === "Stay").click()]) {
     w.$("log").focus();
-    await w.press("s");
+    await w.letter("s");
     assert.equal(kind(w), "leave");
     await stay();
     await settle();
@@ -1235,7 +1235,7 @@ test("leaving: a state that could not be read again is the one you saw, and a st
   w.lists.sessions = new Error("it cannot be read just now");
   await stepOut(w);
   assert.equal(left(w), "You have left alpha. It is still working.", "no list since: as you saw it");
-  for (const [extra, says] of [[{ phase: "failed", turnOk: false }, "It was stopped by an error."], [{ phase: "failed", turnOk: null }, "It is still working."], [{ phase: "finished", turnOk: false }, "It was stopped."], [{ phase: "waiting", waiting: 1, waitingFor: "Which fruit?" }, ""]]) {
+  for (const [extra, says] of [[{ phase: "failed", turnOk: false }, "It was stopped by an error."], [{ phase: "failed", turnOk: null }, "It is still working."], [{ phase: "finished", turnOk: false }, "You stopped it."], [{ phase: "waiting", waiting: 1, waitingFor: "Which fruit?" }, ""]]) {
     w.lists.sessions = row(extra);
     await w.clock(2100);
     assert.equal(left(w), `You have left alpha.${says ? ` ${says}` : ""}`);
@@ -1251,8 +1251,8 @@ test("the welcome: with no sessions there is what this is and one way to begin, 
   const w = await mindful(t, {});
   await w.clock(2500);
   assert.equal(w.$("welcome").hidden, false);
-  assert.equal(w.$("ov-title").textContent, "A quiet place to work with an agent.");
-  assert.match(words(w, "welcome"), /Undivided is a place to work with Claude Code/);
+  assert.equal(w.$("ov-title").textContent, "The agent works for minutes at a time. Where are you meanwhile?");
+  assert.match(words(w, "welcome"), /Undivided is an interface to Claude Code\. One sentence says what the agent is doing, and when it needs you\./);
   assert.doesNotMatch(words(w, "welcome"), /focus|calm|productiv|stress|health/i, "and claims nothing");
   assert.equal(w.doc.activeElement, w.$("welcome-begin"));
   assert.deepEqual([w.$("new-session").hidden, w.$("filter").hidden, w.$("close-day").hidden], [true, true, true], "no second way beside it, nothing to find, no day to close");
@@ -1455,7 +1455,7 @@ test("the settings: rows of what each thing is and what it is set to, the keys a
   await w.clock(2500);
   assert.deepEqual(w.$("ov-foot").children.map((n) => n.id || n.className || n.tagName.toLowerCase()), ["settings-title", "settings"]);
   assert.ok(w.$("ov-foot").querySelector(".settings").contains(w.$("ov-keys")) && w.$("ov-foot").querySelector(".settings").contains(w.$("full-ov")), "the keys and the full screen are rows as the rest are");
-  assert.deepEqual(w.$("ov-foot").querySelectorAll(".setname").map((n) => n.textContent), ["Light", "Typeface", "Text size", "Width", "Density", "When a session needs you", "When you leave a project", "After ten minutes away", "What new sessions run on", "Keys", "This window"]);
+  assert.deepEqual(w.$("ov-foot").querySelectorAll(".setname").map((n) => n.textContent), ["Light", "Typeface", "Text size", "Width", "Density", "When a session needs you", "When you leave a project", "After ten minutes away", "Connection for new sessions", "Keys", "This window"]);
   for (const sel of w.$("ov-foot").querySelectorAll("select")) assert.ok(sel.getAttribute("aria-label"), "each says what it sets");
   for (const f of ["settings.css", "size.css"]) if (cssFiles().includes(f)) assert.doesNotMatch(fs.readFileSync(path.join(THEME, f), "utf8"), /\.(setrow|settings|ov-keys)[^{]*\{[^}]*[^-]order:/);
   w.$("ov-menu").click();
@@ -1466,15 +1466,18 @@ test("the settings: rows of what each thing is and what it is set to, the keys a
   assert.equal(w.doc.activeElement, w.$("ov-menu"));
 });
 
-test("a made-up agent is named in one place that is on both screens, and only when it is one", async (t) => {
+test("a made-up agent is named in one place in sight, and only when it is one: beside the column, or where there is no room under the words", async (t) => {
   const marks = (w) => w.doc.querySelectorAll(".fake-mark");
   assert.equal(marks(await mindful(t)).length, 0);
   const w = await mindful(t, { fakeAgent: true });
-  assert.deepEqual(marks(w).map((n) => n.textContent), ["A made-up agent answers here. Nothing is sent to Claude."]);
-  assert.ok(marks(w)[0].parentNode === w.doc.body, "over both screens");
+  assert.deepEqual([...new Set(marks(w).map((n) => n.textContent))], ["A made-up agent answers here. Nothing is sent to Claude."]);
+  const flow = marks(w).filter((n) => n.classList.contains("flow"));
+  assert.deepEqual(marks(w).filter((n) => !flow.includes(n)).map((n) => n.parentNode === w.doc.body), [true], "over every screen");
+  assert.deepEqual(flow.map((n) => n.closest("#ov-col, #fresh")?.id), ["ov-col", "fresh"], "and in the flow of the two where a session is begun");
   const css = noComments(themeCss());
   assert.doesNotMatch(css, /(?<!body[^{},]*)\.fake-mark \{[^}]*display: none/, "never hidden everywhere");
-  assert.match(css, /body:not\(\[data-screen="overview"\]\) \.fake-mark, body\[data-moment\] \.fake-mark, body:has\(\.pane:not\(\[hidden\]\)\) \.fake-mark \{ display: none; \}/, "in a narrow window it is on the overview, which is seen first");
+  assert.match(css, /\.fake-mark\.flow \{ display: none; \}/);
+  assert.match(css, /@media \(max-width: 70rem\), \(max-height: 700px\) \{\s*\.fake-mark:not\(\.flow\) \{ display: none; \}\s*\.fake-mark\.flow \{ display: block;/, "one or the other, never neither");
 });
 
 test("what was left is said whole at any width, and a notice pushes nothing of its own out of the window", () => {
@@ -1499,7 +1502,7 @@ test("words in a script that runs from the right are laid out from the right: ev
   for (const tag of ["ul", "blockquote"]) assert.equal(items.querySelector(".md").querySelector(tag).querySelector("p").getAttribute("dir"), null, `a paragraph in a ${tag} goes the way of the whole`);
   assert.equal(items.querySelector("pre.md-code").getAttribute("dir"), null, "code keeps its own");
   // The lines of a moment, and the line you left on the overview.
-  await w.press("b", {}, w.$("log"));
+  await w.letter("b", {}, w.$("log"));
   assert.equal(kind(w), "again");
   assert.ok(w.$("moment").querySelector(".lines").querySelectorAll("p").every(auto) && auto(w.$("moment").querySelector(".lead")));
   await w.press("Escape");

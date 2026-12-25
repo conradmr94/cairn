@@ -34,7 +34,8 @@ export function createWait(page) {
     if (isUnheard(meta)) return { say: "Undivided is not answering.", lead: "Until it does, this page cannot know what the agent is doing. It keeps trying.", under: "When it answers again, what it is doing is said here again." };
     const began = beganAt(state);
     const long = began === null ? 0 : Date.now() - began;
-    return { say: doingWords(state), lead: long >= 60_000 ? `It has been at work for ${spanWords(long)}.` : began === null ? "" : "It has just begun.", under: under() };
+    const say = doingWords(state).replace(/^It (?=is |has )/, `${projectName(state.cwd)} `); // whose work it is, once
+    return { say, lead: long >= 60_000 ? `At work for ${spanWords(long)}.` : began === null ? "" : "Begun just now.", under: under() };
   }
   /** What else waits: said here, because the word for it in the head is out of sight. */
   function under() {

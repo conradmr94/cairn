@@ -19,7 +19,7 @@
 //               so another device on the network can use Undivided. That is LAN mode; see lanAccess() below for who may start it.
 //   --no-auth   LAN mode without a login. Anyone who can reach the port can run commands on this machine. Needs a non-loopback --host.
 //   --fake      use the fake agent (no Claude Code, no network) to try the interface by hand. It has a list of connections of its own, and
-//               is never taken for the real one, nor the other way round: a start of one says that the other has the port.
+//               is never taken for the real one, nor the other way round: a start of one says that the other has the port. Nor for --demo.
 //   --demo      the fake agent with made-up projects and sessions under way (src/adapter/demo.js), to look around. Their folders are made under
 //               ~/.undivided/demo. Everything said of --fake is so for it too.
 //   --no-open   do not open the browser.
@@ -60,6 +60,33 @@ const { clearState, ensureStateDir, isAlive, readState, stateDir, writeState } =
 const { isLoopbackHost, isWildcardHost, loopbackFor, startSessionServer } = await import("./src/session/server.js");
 
 const USAGE = "usage: undivided [--host ADDR [--no-auth]] [--port N] [--fake | --demo] [--no-open] [--foreground]\n       undivided status [--port N] [--host ADDR]\n       undivided stop [--port N] [--host ADDR]\n       undivided password\n       undivided connect [--list | --use NAME | --remove NAME]\n       undivided --version\n";
+/** What --help says: the same, and a line for each command and option. */
+const HELP = `${USAGE}
+Undivided is a calm interface for building with Claude Code. It opens in your browser.
+
+commands:
+  undivided            start it in the background and open it, or open the one
+                       that is running
+  undivided status     say whether it is running, and where its log is
+  undivided stop       close its sessions cleanly and stop it
+  undivided password   set the password that --host needs
+  undivided connect    add an API key or a gateway for sessions to run on, or
+                       see, choose and remove them
+
+options:
+  --demo         look around first, with made-up projects and a made-up agent:
+                 needs no login, and sends nothing to Claude
+  --fake         the made-up agent without the projects
+  --port N       use this port (default 4378; 0 picks a free one)
+  --no-open      do not open the browser
+  --foreground   stay in this terminal; Ctrl-C stops it
+  --host ADDR    let other devices on your network in, at this address of yours
+                 (0.0.0.0 for all). Needs a password. The way there is plain HTTP
+  --no-auth      with --host: no password. Anyone who can reach the port can
+                 then run commands on this computer
+  --version      print the version
+  --help         print this
+`;
 
 const PROBE_CONNECT_MS = 5000; // a refused connection to a non-loopback address of this machine can take 2 s on Windows
 const PROBE_ANSWER_MS = 1500; // once connected, how long the hello may take
@@ -190,7 +217,7 @@ function parseArgs(argv) {
       const e = new Error("Undivided takes no folder here: it opens every project from its page. Run undivided by itself, then choose the folder there.");
       e.plain = true; // the usage under it would only hide it
       throw e;
-    } else throw new Error(`unknown argument: ${a}`);
+    } else throw new Error(`unknown argument: ${a}${USAGE.includes(`--${a} `) || USAGE.includes(`--${a}]`) ? `. Did you mean --${a}?` : ""}`);
   }
   if (out.noAuth && (out.command !== "start" || !out.host || isLoopbackHost(out.host))) throw new Error("--no-auth only applies when --host is an address other than loopback, such as --host 0.0.0.0");
   if (out.command !== "start" && out.port === 0) throw new Error(`undivided ${out.command} needs the port Undivided is on: --port <number>`);
@@ -230,7 +257,7 @@ async function retireOldPassword() {
 if (process.argv[2] === "password") {
   const rest = process.argv.slice(3);
   if (rest.length === 1 && (rest[0] === "-h" || rest[0] === "--help")) {
-    process.stdout.write(USAGE);
+    process.stdout.write(HELP);
     process.exit(0);
   }
   if (rest.length) {
@@ -253,7 +280,7 @@ try {
   process.exit(2);
 }
 if (args.help) {
-  process.stdout.write(USAGE);
+  process.stdout.write(HELP);
   process.exit(0);
 }
 
@@ -264,9 +291,10 @@ if (args.version) {
 
 /** Another port to try when `port` is taken: the next one, so the command can be copied as it is. */
 const otherPort = (port) => (port >= 1024 && port < 65535 ? port + 1 : 4379);
-const NOT_UNDIVIDED = (port) => `Another program is using port ${port}, so Undivided did not start. Stop it, or use another port: undivided --port ${otherPort(port)}\n`;
-const RUNNING = (origin, fake) => `Undivided is already running at ${origin}/${fake ? WITH_FAKE : ""}\n`;
-const WITH_FAKE = " with the fake agent (--fake): nothing in it reaches Claude Code";
+const NOT_UNDIVIDED = (port) => `Another program is using port ${port}, so Undivided did not start. Stop it, or use another port: undivided${flagOf(args)} --port ${otherPort(port)}\n`;
+/** What answers there, when it is not Claude Code: `of` is a note (src/run-state.js) or the arguments. */
+const withFake = (of) => (of?.demo ? " with made-up projects and a fake agent (--demo): nothing in it reaches Claude Code" : of?.fake ? " with the fake agent (--fake): nothing in it reaches Claude Code" : "");
+const flagOf = (of) => (of.demo ? " --demo" : of.fake ? " --fake" : "");
 
 /** Undivided is already on `port` (`found`, from probe): say so and open it. Exits 0, or 1 when it cannot be reached as was asked for. */
 async function useRunning(port, found) {
@@ -277,12 +305,12 @@ async function useRunning(port, found) {
     process.stderr.write(`Undivided is already running at ${origin}/, but it is not listening on ${args.host}, so other devices cannot reach it. Stop it first: undivided stop${portFlag(port)}\n`);
     process.exit(1);
   }
-  if (note && note.fake !== args.fake) {
-    // One of them only pretends. Opening it in place of the other would mislead, whichever way round.
-    process.stderr.write(`${note.fake ? `Undivided is running at ${origin}/${WITH_FAKE}. It` : `The real Undivided is running at ${origin}/, not the fake agent. It`} has to be stopped first: undivided stop${portFlag(port)}\nOr use another port: undivided${args.fake ? " --fake" : ""} --port ${otherPort(port)}\n`);
+  if (note && flagOf(note) !== flagOf(args)) {
+    // One of them only pretends, or has no projects to look around in. Opening it in place of the other would mislead, whichever way round.
+    process.stderr.write(`${note.fake ? `Undivided is running at ${origin}/${withFake(note)}. It` : `The real Undivided is running at ${origin}/, not the fake agent. It`} has to be stopped first: undivided stop${portFlag(port)}\nOr use another port: undivided${flagOf(args)} --port ${otherPort(port)}\n`);
     process.exit(1);
   }
-  process.stdout.write(RUNNING(origin, args.fake));
+  process.stdout.write(`Undivided is already running at ${origin}/${withFake(args)}\n`);
   if (note?.host) announceLan(port, note.host, note.noAuth);
   await show(`${origin}/`);
   process.exit(0);
@@ -354,7 +382,7 @@ async function status() {
   const st = noteOf(args.port, found);
   const at = `http://${inUrl(found.addr)}:${args.port}/`;
   const older = found.kind === "older";
-  process.stdout.write(older ? `${olderVersion(at)}\nTo stop it: undivided stop${portFlag(args.port)}\n` : `Undivided is running at ${at}${st?.fake ? WITH_FAKE : ""}\n`);
+  process.stdout.write(older ? `${olderVersion(at)}\nTo stop it: undivided stop${portFlag(args.port)}\n` : `Undivided is running at ${at}${withFake(st)}\n`);
   if (st) process.stdout.write(`process ${st.pid}${st.startedAt ? `, started ${st.startedAt}` : ""}\n${st.log ? `log: ${st.log}\n` : "in the foreground of the terminal that started it\n"}`);
   process.exit(older ? 1 : 0);
 }
@@ -469,7 +497,7 @@ async function startInBackground() {
     if (child.connected) child.disconnect();
     child.unref();
     const port = Number(new URL(result.origin).port) || 80; // an address on port 80 does not say it
-    process.stdout.write(`Undivided is running in the background at ${result.origin}/${args.fake ? WITH_FAKE : ""}\nYou can close this terminal. To stop Undivided: undivided stop${portFlag(port)}\n`);
+    process.stdout.write(`Undivided is running in the background at ${result.origin}/${withFake(args)}\nYou can close this terminal. To stop Undivided: undivided stop${portFlag(port)}\n`);
     announceLan(port, args.host, args.noAuth);
     await show(`${result.origin}/`);
     process.exit(0);
@@ -531,6 +559,7 @@ try {
     demo = await import("./src/adapter/demo.js");
     demoRoot = demo.demoFolders(process.env.UNDIVIDED_DEMO_DIR || path.join(path.dirname(connectionsPath()), "demo"));
   }
+  if (demo) await demo.demoLines(demoRoot);
   srv = await startSessionServer({ adapter: createAdapter({ connections, ...(demo ? { demo: demo.demoTurn, past: demo.demoPast(demoRoot) } : {}) }), connections, fake: args.fake, port: args.port, host: args.host ?? "127.0.0.1", noAuth: args.noAuth, delayMs: loginDelayMs, login: !args.noAuth && !!args.host && !isLoopbackHost(args.host), onWarning: (m) => process.stderr.write(`Undivided: ${m}\n`) });
 } catch (e) {
   if (e?.code === "EADDRINUSE") {
@@ -542,7 +571,7 @@ try {
     process.exit(1);
   }
   if (e?.code === "EACCES") {
-    process.stderr.write(`This account may not use port ${args.port}, so Undivided did not start. Use another port: undivided --port ${otherPort(args.port)}\n`);
+    process.stderr.write(`This account may not use port ${args.port}, so Undivided did not start. Use another port: undivided${flagOf(args)} --port ${otherPort(args.port)}\n`);
     process.exit(1);
   }
   process.stderr.write(`Undivided could not start: ${e.message}\n`);
@@ -551,7 +580,7 @@ try {
 demo?.startDemo(srv.service, demoRoot);
 announceLan(srv.port, args.host, args.noAuth, `Undivided (${args.fake ? "fake agent" : "Claude Code"}) at ${srv.origin}/\n`);
 try {
-  writeState(srv.port, { pid: process.pid, instance: srv.instance, startedAt: new Date().toISOString(), log: args.logFile, host: args.host, noAuth: args.noAuth, fake: args.fake });
+  writeState(srv.port, { pid: process.pid, instance: srv.instance, startedAt: new Date().toISOString(), log: args.logFile, host: args.host, noAuth: args.noAuth, fake: args.fake, demo: args.demo });
 } catch (e) {
   process.stderr.write(`Undivided: could not note its process for \`undivided stop\` (${e.message}); stop it from here instead\n`);
 }

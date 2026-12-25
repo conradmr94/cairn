@@ -77,7 +77,7 @@ export function createFresh(document, actions) {
   modelId.setAttribute("aria-describedby", "fresh-model-say");
   const modelPart = el("div", { class: "fresh-model", hidden: true }, el("div", { class: "row" }, modelId),
     el("p", { id: "fresh-model-say", class: "hint", text: "The id as the connection knows it. Claude Code does not support models other than Claude through a gateway: they may fail or behave oddly." }));
-  const opts = el("p", { class: "sentence" }, el("span", { class: "clause does" }, "It ", mode, el("span", { text: "," })), " ", el("span", { class: "clause" }, "uses ", model, " at ", el("span", { class: "whole" }, effort, runsJoin), " ", runsPart));
+  const opts = el("p", { class: "sentence" }, el("span", { class: "clause does" }, "The agent ", mode, el("span", { text: "," })), " ", el("span", { class: "clause" }, "uses ", model, " at ", el("span", { class: "whole" }, effort, runsJoin), " ", runsPart));
 
   const text = el("textarea", { id: "fresh-text", rows: 1, dir: "auto", placeholder: "Say what you want done, or begin with nothing" });
   text.setAttribute("aria-label", "First message");
@@ -164,6 +164,7 @@ export function createFresh(document, actions) {
     if (delay > 0) commandsTimer = setTimeout(ask, delay);
     else ask();
   }
+  let typedPath = 0; // how often the box for the folder was typed in
   let at = null; // the folder the browser shows: { path, parent, home, dirs }
   let busy = false;
   let seq = 0;
@@ -207,12 +208,17 @@ export function createFresh(document, actions) {
   /** Shows a folder in the browser. `walked`: the person went there (a click), so it may be the folder chosen; opening the browser is not. */
   async function go(to, walked = false) {
     const mine = ++seq;
+    const typed = typedPath;
     browserSay.textContent = "Reading the folder.";
     const r = await actions.dirs(to, { hidden: hiddenBox.checked });
     if (mine !== seq) return;
     if (!r.ok) return void (browserSay.textContent = r.error);
     at = r;
-    path.value = r.path;
+    if (typed === typedPath) {
+      // Never over what was typed meanwhile; and chosen, so that typing a path replaces it.
+      path.value = r.path;
+      if (document.activeElement === path) path.select?.();
+    }
     if (walked) wantCommands(COMMANDS_DELAY_MS);
     browserSay.textContent = r.dirs.length ? (r.truncated ? "Only the first 500 folders are listed." : "") : "No folders inside this one.";
     crumbs.textContent = "";
@@ -324,6 +330,7 @@ export function createFresh(document, actions) {
     for (const e of efforts) effort.append(el("option", { value: e, text: effortLabel(e) }));
     effort.value = efforts.includes(keep) ? keep : "";
     effort.disabled = !efforts.length;
+    effort.title = efforts.length ? "" : "This model has no other efforts to choose from.";
   }
 
   browse.addEventListener("click", () => {
@@ -345,7 +352,10 @@ export function createFresh(document, actions) {
     showBrowser(false);
     text.focus();
   });
-  path.addEventListener("input", () => wantCommands(COMMANDS_DELAY_MS));
+  path.addEventListener("input", () => {
+    typedPath++;
+    wantCommands(COMMANDS_DELAY_MS);
+  });
   model.addEventListener("change", () => {
     fillEffort();
     near();

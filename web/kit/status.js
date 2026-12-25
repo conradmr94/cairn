@@ -92,7 +92,7 @@ export function backgroundHeading(rows) {
 
 /** How full the context is, with the numbers as the SDK gave them; "not known" when they are not there. */
 export function contextWords(context) {
-  if (!context || !Number.isFinite(context.used)) return "Context: not known. Claude Code reports it at the end of a turn.";
+  if (!context || !Number.isFinite(context.used)) return "Not known yet. Claude Code reports it at the end of a turn.";
   const percent = Number.isFinite(context.percent) ? ` (${context.percent}%)` : "";
   if (Number.isFinite(context.max)) return `Context: ${count(context.used)} of ${count(context.max)} tokens used${percent}.`;
   return `Context: ${count(context.used)} tokens used${percent}; the size of the window was not reported.`;

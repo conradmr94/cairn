@@ -2,13 +2,14 @@
 // of sight. What may be pressed and what each answer sends is request.js's; when an answer is taken is guard.js's; the words are plain.js's.
 //
 //   drawAsk(words)                         -> the nodes that say what a tool request wants, in order
+//   drawRest(parts)                        -> what it was given that has no words of its own, by name
 //   drawAlways(choices, control)           -> the choices that also save a rule, folded; each says the rule and where it is kept
 //   drawAnswers(control, words, byKey)     -> Allow and Deny, side by side, and the line that says no with a reason
 //   saidWhy(node)                          -> what is written on that line, or ""
 //   watchBelow(document, scroller)         -> { node, check }   "There is more below", there whenever part of the request is out of sight
 import { el, put } from "./dom.js";
 import { count } from "./format.js";
-import { visible } from "./plain.js";
+import { quoted, visible } from "./plain.js";
 import { allowAnswer, denyAnswer } from "./request.js";
 
 const FIRST = 20_000; // characters of a command or an input drawn at first; the rest is behind a button that says how much there is
@@ -41,7 +42,8 @@ const row = (r) => el("div", { class: `drow ${r.kind}` }, el("span", { class: "s
 /** @param {ReturnType<import("./plain.js").askWords>} words */
 export function drawAsk(words) {
   const out = [];
-  const note = put(el("p", { class: "note" }), words.place ? el("span", { class: "place", dir: "ltr", text: words.place }) : null, words.place ? " " : null, el("span", { text: words.note }));
+  const note = put(el("p", { class: "note" }), words.place ? el("span", { class: "place", dir: "ltr", text: words.place }) : null, words.place ? " " : null,
+    words.outside ? el("strong", { class: "outside", text: words.outside.trim() }) : null, words.outside ? " " : null, el("span", { text: words.note.slice(words.outside.length) }));
   if (words.command !== null) out.push(...long(visible(words.command), { class: "ask-command", role: "region", "aria-label": "The command" }));
   if (words.rows) {
     const box = el("div", { class: "ask-diff", tabIndex: 0, role: "region", "aria-label": "The change, line by line" });
@@ -58,14 +60,18 @@ export function drawAsk(words) {
     }
   } else if (words.command !== null) out.push(note);
   // Its own words about it, marked as its own: Undivided shows them and has not checked them.
-  if (words.says) out.push(el("p", { class: "says", title: "This is the agent's own description. Undivided shows it, and has not checked it." }, "It says of it: ", el("span", { class: "said", dir: "auto", text: `“${visible(words.says)}”` })));
-  if (words.rest.length) {
-    const rest = el("div", { class: "ask-rest" });
-    for (const [key, text] of words.rest) rest.append(el("div", { class: "part" }, el("span", { class: "key", text: key }), ...long(text, { class: "text" })));
-    out.push(rest);
-  }
+  if (words.says) out.push(el("p", { class: "says", title: "This is the agent's own description. Undivided shows it, and has not checked it." }, "It says of it: ", el("span", { class: "said", dir: "auto", text: quoted(visible(words.says)) })));
+  for (const text of words.told) out.push(el("p", { class: "says told", title: "These are the words of Claude Code, the program that asks before a tool is used." }, "Claude Code says: ", el("span", { class: "said", dir: "auto", text: quoted(text) })));
+  if (words.rest.length) out.push(drawRest(words.rest));
   if (!words.rows && words.command === null) out.push(note);
   return out;
+}
+
+/** What has no words of its own, by name. */
+export function drawRest(parts) {
+  const rest = el("div", { class: "ask-rest" });
+  for (const [key, text] of parts) rest.append(el("div", { class: "part" }, el("span", { class: "key", text: key }), ...long(text, { class: "text" })));
+  return rest;
 }
 
 /**

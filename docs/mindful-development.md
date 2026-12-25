@@ -10,7 +10,7 @@ You used to write the code. Now you describe what you want, and something else w
 
 By the afternoon there are six. One is done, though you have not read what it did. One has been waiting for an answer for twenty minutes. You are in the fourth, trying to remember what you asked it. Nothing has gone wrong. Every step was reasonable. And it may be some time since you gave any one thing your full attention.
 
-The parts of the job that are left to you are deciding what is wanted, judging whether you got it, and saying yes or no to what happens on your computer. All three are made of attention. The typing was not where the care was, but it did keep you near the code while the care happened. Now nothing keeps you there unless you do.
+The parts of the job that are left to you are deciding what is wanted, judging whether you got it, and saying yes or no to what happens on your computer. All three are made of attention. Typing the code yourself kept you close to it while you did them. Now nothing keeps you there unless you do.
 
 ## What "mindful" means here
 
@@ -20,7 +20,7 @@ That is a plain skill, and the main thing you learn from practising it is that a
 
 So the practice cannot be to hold attention still. It is to notice that it has gone, and to begin again. The noticing may come after ten seconds or after an hour. Either way it is the useful part, and there is nothing to make up for. A scolding is one more thing to think about that is not the work.
 
-This has nothing to do with being relaxed. You can be mindful of a production incident. There is nothing to believe, and nothing to buy.
+This has nothing to do with being relaxed. You can be mindful of a production incident.
 
 ## Where attention goes
 
@@ -130,7 +130,7 @@ Many people have to keep several projects moving, and "just do one thing" is no 
 
 **Keep one list, outside your head.** For each project: where it stands, and your line for next time. It should answer "does anything need me?" in one look. A text file is enough.
 
-**Finish the visit.** When you go into a project, stay until you can leave it properly: the question answered, the result read, or the next request sent, and a line written. A visit can take two minutes. Six complete visits are a different afternoon from six half-visits done three times each.
+**Finish the visit.** When you go into a project, stay until you can leave it properly: the question answered, the result read, or the next request sent, and a line written. A visit can take two minutes. What you leave half done you will have to find your way into again.
 
 **Answer the one that waits, then read the one that is done, then start something new.** Most of the pull is towards the new thing.
 

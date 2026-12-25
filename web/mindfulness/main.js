@@ -8,6 +8,7 @@
 //     b                begin again: what you are here for
 //     c                More: mode, model, effort, rename, fork, stop, close, this project's other sessions, the look. Esc in it closes it
 //     d, f, x, a       the changes, the files, the terminal, the background tasks
+//     Each of these letters acts when it is pressed alone. Letters that follow one another are writing, and go into the message box.
 //     o                the words about another session that needs an answer, while there is one, with their note open
 //   Ctrl+Shift+S       (anywhere, the message box too) straight out to the projects; from there, back into the session just left
 //   On the overview: type to find a project; Enter goes into the only one that matches, or the one that needs an answer; Up and Down move between them;
@@ -94,6 +95,7 @@ const actions = {
   refreshSessions() {
     return Promise.all([store.meta.refreshSessions(), store.meta.refreshPast()]);
   },
+  reload: () => location.reload(),
   navigate(href) {
     history.pushState(null, "", href);
     route();

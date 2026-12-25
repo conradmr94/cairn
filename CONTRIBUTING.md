@@ -27,6 +27,7 @@ npm run ci
 This runs every test, then packs Undivided, installs it into an empty folder and starts it there. It all happens on your computer. Nothing runs on GitHub, so please run it before you send a change, and say in the pull request that it passed and on which system.
 
 - `npm test -- test/kit.test.js` runs one file.
+- `test/layout.test.js` looks at the page in a real browser. It needs [Playwright](https://playwright.dev) with its Chromium on your computer, and is passed over without it. If you change a stylesheet, please have it run.
 - A change in behaviour comes with a test that fails without it.
 - Do not weaken or skip a test to make it pass. If the rule itself has changed, rewrite the test to prove the new one, and say so.
 - Tests use made-up keys and servers on 127.0.0.1. They never use a real login or send a real prompt. Yours should not either.
@@ -43,6 +44,7 @@ This runs every test, then packs Undivided, installs it into an empty folder and
 | `web/kit/` | The parts of the page that do not depend on its look, among them the rules for answering a request |
 | `web/mindfulness/` | The page itself: a module and a stylesheet for each part |
 | `docs/` | The guide, the practice, the references |
+| `site/`, `tools/` | The demo for a browser alone, which `tools/build-site.js` builds, and the scripts behind `npm run` |
 
 Each file begins with a comment that says what it does and what it promises. Keep it true.
 
@@ -61,7 +63,7 @@ These are not up for change in a pull request. They are what the project is.
 9. **No new runtime dependencies, and no build step.** What is served is what is in the repository.
 10. **The content policy stays strict,** and the page is made with `createElement` and `textContent`, never from strings of markup.
 11. **What a person writes for themselves is theirs.** It stays on their computer and is never sent to the agent.
-12. **No claim without a source.** If a behaviour rests on published work, add it to [docs/references.md](docs/references.md). If it does not, say that it is taste.
+12. **No claim without a source.** If a behaviour rests on published work, add it to [docs/references.md](docs/references.md). If it does not, say so there, under [What rests on no evidence](docs/references.md#what-rests-on-no-evidence).
 
 ## What is out of scope, and why
 
@@ -73,7 +75,7 @@ These are not up for change in a pull request. They are what the project is.
 - **Themes.** There is one look, dark or in daylight. A few settings for legibility are part of it.
 - **Hosting it for other people.** It is for one person, on their own computer.
 
-Support for agents other than Claude Code is not ruled out. It is a large change, so open an issue before you start.
+Support for agents other than Claude Code is not ruled out, and Codex is on the roadmap. It is a large change, so open an issue before you start.
 
 ## Writing
 

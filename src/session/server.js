@@ -432,7 +432,8 @@ export async function startSessionServer({ adapter, connections = null, fake = f
     const sid = sessionOf.get(req);
     if (sid && login.alive(sid)) {
       // Watch auth.json while any stream is open, so a password change cuts it within LOGIN_CHECK_MS even if no request arrives.
-      loginWatch ??= setInterval(() => (clients.size === 0 ? (clearInterval(loginWatch), (loginWatch = null)) : login.refresh()), LOGIN_CHECK_MS).unref();
+      loginWatch ??= setInterval(() => (clients.size === 0 ? (clearInterval(loginWatch), (loginWatch = null)) : login.refresh()), LOGIN_CHECK_MS);
+      loginWatch.unref?.();
       return true;
     }
     fail(res, 401, "sign in at /login");
@@ -970,7 +971,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
     client.done = finishStream;
     clients.add(client);
     ping = setInterval(() => res.write(": ping\n\n"), pingMs);
-    ping.unref();
+    ping.unref?.();
     req.on("close", finishStream);
     res.on("close", finishStream);
     sub = shells.subscribe(id, runId, {
@@ -1055,7 +1056,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
       res.write(": ping\n\n");
       lastBuffered = res.writableLength;
     }, pingMs);
-    ping.unref();
+    ping.unref?.();
     req.on("close", finishStream);
     res.on("close", finishStream);
   }

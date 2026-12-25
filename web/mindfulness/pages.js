@@ -62,6 +62,7 @@ export function createPages(page) {
     connsFromFresh = fromFresh;
     if (fromFresh) fresh.pause();
     nodes.ovCol.hidden = true;
+    page.lit();
     conns.open(fromFresh ? "Back to the new session (Esc)" : "Back to the projects (Esc)");
   }
   function closeConnections() {
@@ -82,6 +83,7 @@ export function createPages(page) {
     nodes.ovCol.hidden = true;
     actions.loadCapabilities?.();
     fresh.open(cwd, as);
+    page.lit();
   }
   /** Something new, begun from the overview itself and from no project on it. */
   function beginNew(as) {
@@ -93,6 +95,7 @@ export function createPages(page) {
     fresh.close();
     nodes.ovCol.hidden = true;
     projPane.open(p);
+    page.lit();
   }
   function closePane(back) {
     if (!paneOpen()) return;
@@ -100,6 +103,7 @@ export function createPages(page) {
     projPane.close();
     conns.close();
     nodes.ovCol.hidden = false;
+    page.lit();
     if (page.overview.welcome.isShown) page.overview.askReady(); // a connection may have been added, or chosen
     if (!back) return;
     if (page.overview.welcome.isShown) return void page.overview.welcome.focus();

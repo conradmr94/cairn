@@ -27,8 +27,8 @@
 p.conns-what { font-size: var(--t-small); color: var(--page-ink-said); }
 .conns-now { font-size: var(--t-small); color: var(--page-ink); }
 .conns-form { margin-top: 1rem; }
-.conns-form > :not(.conns-field) { margin-left: 16.5rem; }
-.conns-field { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 0.2rem 1.5rem; align-items: baseline; padding: 0.4rem 0; }
+.conns-form > :not(.conns-field) { margin-left: calc(var(--col-2) + 1.5rem); }
+.conns-field { display: grid; grid-template-columns: var(--col-2) minmax(0, 1fr); gap: 0.2rem 1.5rem; align-items: baseline; padding: 0.4rem 0; }
 .conns-field > input { width: 100%; }
 .conns-field > select { justify-self: start; }
 .conns-field > .hint { grid-column: 2; }

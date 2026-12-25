@@ -282,7 +282,7 @@ test("the kit builds a session on a bare page", async (t) => {
   $("log").focus();
   show([{ kind: "prompt", text: "tidy up", promptId: "p-2" }, { kind: "request", requestId: "q1", type: "tool", tool: "Bash", input: { command: "rm a.log" }, title: null, description: "Remove a log", suggestions: [] }]);
   assert.ok(parts.request.checkVisibility(), "the request is shown");
-  assert.match(page.text(parts.request), /It wants to run a command\./, "what it wants, in a sentence");
+  assert.match(page.text(parts.request), /The agent wants to run a command\./, "what it wants, in a sentence");
   assert.match(page.text(parts.request), /It has not run yet\./, "and what has not happened");
   assert.match(page.text(parts.request), /rm a\.log/);
   same(doc.activeElement, parts.request, "from the conversation, the request takes the cursor");

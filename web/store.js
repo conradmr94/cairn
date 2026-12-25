@@ -73,7 +73,7 @@
 //                             (start also gives { id }). None of them throws.
 //   store.meta                What is around the session, read-only, exposed the same way:
 //     subscribe(fn) / get()   { handle, reading, watching, watchOpening, watchOver, connection, note, attempt, capabilities, sessionCommands, sessions, past,
-//                               pastLoading, pastError, notice, error, silent }
+//                               pastLoading, pastError, notice, error, silent, restarted }
 //        handle        the session's id, as kept in the page's URL, or null
 //        reading       the id of the past session being read (or watched), or null. While it is set `handle` is null, the
 //                      state is that session's history, and no command reaches any session: nothing can be sent.
@@ -90,6 +90,8 @@
 //        error         the last command or request that failed, in words, or null
 //        silent        true while the server does not answer: the list of live sessions could not be read twice running. What the lists say is then
 //                      what was last read, and may no longer be so
+//        restarted     true once the server has refused this page's launch token: Undivided was started again since the page was opened, and only a
+//                      reload of the page can reach it
 //        shell         the terminal's run in the session shown, or null (none yet, or another session is shown):
 //                      { running, command, output: [{ kind: "out" | "err", text }], exit: { code, signal, truncated } | null, error? }.
 //                      `output` is the raw text the command printed, ANSI codes and all (the kit's terminal part takes them out and puts the
@@ -133,6 +135,7 @@
 import { initialState, reduce } from "../src/session/state.js";
 
 const DEFAULT_RETRY = { minMs: 250, maxMs: 5000 };
+export const RESTARTED = "Undivided was started again. Reload this page to go on.";
 const LIST_WAIT_MS = 10_000; // how long keepSessionsCurrent waits for one read of the live sessions
 
 /** The launch token the server put in the page. */
@@ -144,15 +147,24 @@ function tokenFromPage() {
  * @param {{ fetch?: Function, EventSource?: Function, token?: string | null, setTimeout?: Function, clearTimeout?: Function, retry?: { minMs: number, maxMs: number } }} [deps]
  */
 export function createStore(deps = {}) {
-  const fetchFn = deps.fetch ?? globalThis.fetch?.bind(globalThis);
+  const plainFetch = deps.fetch ?? globalThis.fetch?.bind(globalThis);
   const EventSourceCtor = deps.EventSource ?? globalThis.EventSource;
   const token = deps.token !== undefined ? deps.token : tokenFromPage();
   const setTimer = deps.setTimeout ?? globalThis.setTimeout.bind(globalThis);
   const clearTimer = deps.clearTimeout ?? globalThis.clearTimeout.bind(globalThis);
   const retry = { ...DEFAULT_RETRY, ...(deps.retry ?? {}) };
+  /** Every request goes through here: one that is refused because this page's token is of an earlier launch says so (`restarted`), in words that help. */
+  const fetchFn = typeof plainFetch !== "function" ? plainFetch : async (url, init) => {
+    const res = await plainFetch(url, init);
+    if (res.status !== 403 || !token) return res;
+    const body = await res.json().catch(() => null);
+    const old = typeof body?.error === "string" && body.error.includes("X-Undivided-Token is required");
+    if (old && !closed) setMeta({ restarted: true, error: null });
+    return { ok: false, status: 403, headers: res.headers, body: null, json: async () => (old ? { ...body, error: RESTARTED } : body) };
+  };
 
   let state = initialState({});
-  let meta = { handle: null, reading: null, watching: false, watchOpening: null, watchOver: null, connection: "none", note: null, attempt: 0, capabilities: null, sessionCommands: null, sessions: null, past: null, pastLoading: false, pastError: null, notice: null, error: null, shell: null, lines: null, silent: false };
+  let meta = { handle: null, reading: null, watching: false, watchOpening: null, watchOver: null, connection: "none", note: null, attempt: 0, capabilities: null, sessionCommands: null, sessions: null, past: null, pastLoading: false, pastError: null, notice: null, error: null, shell: null, lines: null, silent: false, restarted: false };
   const stateSubs = new Set();
   const metaSubs = new Set();
 
@@ -287,6 +299,7 @@ export function createStore(deps = {}) {
       const handle = meta.handle;
       const listed = await getJson("/api/sessions").catch(() => null);
       if (closed || meta.handle !== handle) return;
+      if (Array.isArray(listed)) commands.lines(); // it answers: the token tells whether it is the one this page was opened by
       if (Array.isArray(listed) && !listed.some((s) => s.id === handle)) {
         return setMeta({ connection: "gone", note: "This session is no longer running here: it was closed, or Undivided was started again. If anything was said in it, it is among its project's past sessions, to read or resume." });
       }
@@ -701,7 +714,7 @@ export function createStore(deps = {}) {
     return { ok: true, files, outside: files.filter((f) => named.has(f)), more: Number.isInteger(body.more) && body.more > 0 ? body.more : 0, added: body.added, removed: body.removed, conversation: body.conversation === true };
   }
   function fail(error, extra = {}) {
-    setMeta({ error });
+    if (error !== RESTARTED) setMeta({ error }); // that stands on the page already
     return { ok: false, error, ...extra };
   }
   /** A refusal that is only returned: the control it belongs to shows it. */
@@ -1219,6 +1232,7 @@ export function createStore(deps = {}) {
       try {
         const list = await getJson("/api/sessions");
         if (mine !== listSeq) return; // a newer read was asked for: this one, slower, is older
+        if (listMissed > 0) commands.lines(); // it was away, and may have been started again
         listMissed = 0;
         if (meta.silent) setMeta({ silent: false });
         // The same list read again is the same array: a subscriber that compares lists draws nothing for it.

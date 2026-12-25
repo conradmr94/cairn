@@ -26,6 +26,8 @@ export function createBox(page) {
     sizeBox();
   }
 
+  const ids = new Map(); // session shown here -> its own id, which it keeps when Undivided is started again
+
   let boxFilled = false;
   let sizedFor = 0;
   function sizeBox(again = false) {
@@ -45,6 +47,33 @@ export function createBox(page) {
   sn.prompt.addEventListener("input", () => sizeBox());
 
   return {
+    /** The drafts that are only on this page: [{ which, sessionId, text }]. */
+    written() {
+      const all = new Map(drafts);
+      if (draftFor !== null && sn.prompt.value) all.set(draftFor, sn.prompt.value);
+      else all.delete(draftFor);
+      return [...all].map(([which, text]) => ({ which, sessionId: ids.get(which) ?? null, text }));
+    },
+    /** Those that were kept before the page was read again. */
+    restore(list) {
+      for (const d of Array.isArray(list) ? list : []) {
+        if (typeof d?.which !== "string" || typeof d.text !== "string") continue;
+        drafts.set(d.which, d.text);
+        if (typeof d.sessionId === "string") ids.set(d.which, d.sessionId);
+      }
+    },
+    /** The own id of a session that does not run here any more, when this page has known it. */
+    idOf: (which) => ids.get(which) ?? null,
+    /** A session has come under a new id (it was resumed): its draft comes with it. */
+    settle(which, sessionId) {
+      if (!which || !sessionId || ids.get(which) === sessionId) return;
+      ids.set(which, sessionId);
+      const before = [...drafts.keys()].find((k) => k !== which && ids.get(k) === sessionId);
+      if (before === undefined || sn.prompt.value) return;
+      sn.prompt.value = drafts.get(before);
+      drafts.delete(before);
+      sizeBox(true);
+    },
     /** Before the page takes a new state: the draft goes with its session. */
     keepDrafts,
     /** Measures the box again (a change of text size changes how tall a line is). */

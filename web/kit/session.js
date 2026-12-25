@@ -3,6 +3,9 @@
 // they do: the bar, the conversation, a request and the rules for answering it, the message box and its queue, the status and
 // the subagents, rename, fork and rewind, the changes, the banners, and the bars over a past or watched session.
 //
+// A letter that is one of the page's shortcuts acts only when it is pressed alone, as y and n do (typing.js createAlone). Letters pressed one after
+// another are writing, wherever the cursor is, and they go into the message box, the first one too.
+//
 // Everything shown is built with createElement and textContent. Session text (a reply, a command, a file's
 // content) is never given to the browser as HTML. Long text is capped, with a button to show more, so a
 // huge result cannot freeze the page.
@@ -25,13 +28,13 @@ import { fileRow, diffRows, basisWords, listSummary, truncatedWords, problemWord
 import { splitActions } from "./layout.js";
 import { createComposer } from "./composer-ui.js";
 import { imagesWords, setTextIfChanged, displayName } from "./composer.js";
-import { createTyping, createFieldTyping, createAlone, guardPress, combineTyping, pageKey, isTextEntry } from "./typing.js";
+import { createTyping, createFieldTyping, createAlone, guardPress, combineTyping, pageKey, isTextEntry, isPressable } from "./typing.js";
 import {
-  requestKind, keyHelp, mayTakeFocus, TO_REQUEST_CHORD, allowAnswer, denyAnswer, suggestionChoices, suggestionAnswer,
-  emptyPick, applyPick, unanswered, questionAnswer, planText, planAnswer,
+  KEY_WINDOW_MS, LETTER_BEFORE_MS, requestKind, keyHelp, mayTakeFocus, TO_REQUEST_CHORD, allowAnswer, denyAnswer, suggestionChoices, suggestionAnswer,
+  emptyPick, applyPick, unanswered, questionAnswer, planText, planRest, planAnswer,
 } from "./request.js";
-import { askWords, stepLine } from "./plain.js";
-import { drawAsk, drawAlways, drawAnswers, saidWhy, codeLine, watchBelow } from "./ask.js";
+import { askWords, stepLine, stepFate, NO_WORDS, visible } from "./plain.js";
+import { drawAsk, drawRest, drawAlways, drawAnswers, saidWhy, codeLine, watchBelow } from "./ask.js";
 import { el, put } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 
@@ -78,6 +81,7 @@ const LIVE_TAIL = 20_000; // while text is still arriving, only its tail is draw
 const ARM_MS = 500; // after a request appears, nothing answers it for this long
 const NOT_KNOWN = "not known until your first message";
 const EMPTY_LIVE = "Nothing has been said yet. Type a message below. Enter sends, Shift+Enter starts a new line, Esc stops the turn. Start with / for a command, or type @ for a file.";
+const QUEUED_READ = "What you have queued is still read, as the next turn.";
 const TAIL_ITEMS = 200; // a log opened with more items than this is drawn from its tail; "show earlier" adds this many
 
 /** Text in a <pre>: the first `first` characters, then a button that adds `CHUNK` more at a time. */
@@ -152,12 +156,15 @@ const tailOf = (text) => (text.length > LIVE_TAIL ? `${hiddenWords(text)}\n${tex
  *        sendCommand, refreshSessions, dismissError, dismissNotice
  * @param {{ typing?: Array<{ typing: ReturnType<typeof createTyping>, node: HTMLElement, words: string }>,
  *           picking?: () => void, pickDone?: (r: object) => void, toList?: (() => void) | null,
- *           heldBack?: () => HTMLElement | null, render?: () => void }} [options] the theme's own places and hooks:
+ *           heldBack?: () => HTMLElement | null, render?: () => void, requestSeen?: () => boolean, showRequest?: () => void,
+ *           escapeAgain?: () => void }} [options] the theme's own places and hooks:
  *        typing   more places where typing happens (the theme's own boxes and lists): a request never takes the focus from them,
  *                 and y and n never answer from them or within 2 seconds of a key in them. `words` says where, to the user.
  *        picking, pickDone   a session chosen from the theme's list is on its way (a confirmed resume of a held session), or did not come
  *        toList   the s key: to the theme's list of sessions (none: s is left alone)
  *        heldBack   where the focus goes when the resume question closes and the control that asked is gone (default the log)
+ *        requestSeen, showRequest   whether the request that waits is in sight (while it is not, y and n answer nothing), and what brings it there
+ *        escapeAgain   an Esc came so soon after one that closed something that it stopped nothing: the theme says that another one does
  *        render   the theme's own drawing, when it draws the page around the session (default this view's render)
  */
 export function createSessionView(parts, actions, options = {}) {
@@ -170,6 +177,7 @@ export function createSessionView(parts, actions, options = {}) {
   const toList = options.toList ?? null;
   const heldBack = options.heldBack ?? (() => null);
   const redraw = () => (options.render ?? render)();
+  const requestSeen = options.requestSeen ?? (() => true);
 
   const nodes = {
     error: $("error"), errorText: $("error-text"),
@@ -198,7 +206,7 @@ export function createSessionView(parts, actions, options = {}) {
   let meta = null;
   let frame = null;
   let stick = true; // the log follows new text while the reader is at the bottom
-  let stopping = false;
+  let stopping = null; // { turn }: the turn that was asked to stop, by when it began; null when none was
   const guard = createAnswerGuard({ armMs: ARM_MS }); // every answer, key or click, goes through this
   let gated = []; // [{ node, ok }]: the controls that send an answer; each is enabled only when the guard is ready and ok() holds
   let armTimer = null;
@@ -266,7 +274,19 @@ export function createSessionView(parts, actions, options = {}) {
   // request never takes the focus from them, and y and n never answer from them or within 2 seconds of a key in them.
   const typing = places.reduce((all, place) => combineTyping(all, place.typing), combineTyping(combineTyping(createTyping({ form: $("promptform") }), createTyping({ form: $("acts") })), createFieldTyping({ doc: document })));
   // A letter in a word is never an answer: y and n are held back for a moment, and dropped when another key comes before or after.
-  const alone = createAlone({ doc: document, dropped: (why) => sayNoAnswer(why) });
+  let tookBackBy = null; // the Esc that took an answer back, and did nothing else
+  let answering = false; // what `alone` holds is an answer, not one of the page's letters
+  const alone = createAlone({
+    doc: document,
+    dropped: (why, e) => {
+      if (answering) {
+        sayNoAnswer(why);
+        tookBackBy = e;
+      }
+      answering = false;
+    },
+    takesBack: (e) => nodes.request.contains(e.target) && Boolean(e.target?.closest?.("button, summary, input, textarea")),
+  });
   /** Which typing place has the cursor, in words. */
   function typingWhere() {
     const at = document.activeElement;
@@ -313,6 +333,7 @@ export function createSessionView(parts, actions, options = {}) {
   function set(nextState, nextMeta) {
     state = nextState;
     meta = nextMeta;
+    composer.moveTo(meta?.reading ? null : meta?.handle ?? null); // at once, as the words in the box do: Enter never sends one session's image to another
   }
 
   /**
@@ -351,6 +372,7 @@ export function createSessionView(parts, actions, options = {}) {
 
   function applyPromptState() {
     const { closed, placeholder } = promptState(meta);
+    if (closed && !nodes.prompt.disabled && typing.hasFocus() && typing.sinceKey() < KEY_WINDOW_MS) boxTakenAt = performance.now();
     nodes.prompt.disabled = closed;
     nodes.send.disabled = closed;
     composer.setEnabled(!closed);
@@ -393,11 +415,11 @@ export function createSessionView(parts, actions, options = {}) {
     const live = meta.connection === "live";
     const { word, detail } = phaseWords(state);
     const active = !reading && turnActive(state);
-    if (stopping && !active) stopping = false;
+    if (stopping && (!active || state.turnStartedAt !== stopping.turn)) stopping = null; // it is over; what runs now is what was queued behind it
     const which = meta.reading ?? meta.handle;
     if (which !== sessionShown) {
       sessionShown = which;
-      composer.reset();
+      composer.reset({ images: false }); // what was attached stays with its session (set)
       nodes.closeConfirm.hidden = true;
       for (const d of renderedItems) d.node.remove(); // never keep another session's log, whatever its item ids say
       renderedItems = [];
@@ -435,6 +457,7 @@ export function createSessionView(parts, actions, options = {}) {
     renderWatchBar(watch);
     nodes.close.textContent = meta.connection === "ended" ? "Close this ended session" : "Close session";
     renderItems();
+    settleSteps();
     renderLive();
     renderQueue();
     renderRequest();
@@ -532,8 +555,9 @@ export function createSessionView(parts, actions, options = {}) {
     else if (!efforts.includes(state.effort)) effortOptions.unshift({ value: state.effort, label: `${effortLabel(state.effort)} (current)`, disabled: true });
     fillSelect(nodes.effort, effortOptions, state.effort ?? "", !efforts.length || meta.connection !== "live");
 
-    nodes.stop.disabled = !active || stopping;
+    nodes.stop.disabled = !active || stopping !== null;
     nodes.stop.textContent = stopping ? "Stopping..." : "Stop (Esc)";
+    nodes.stop.title = active && state.queue.length ? QUEUED_READ : "";
   }
 
   // -- the conversation
@@ -652,7 +676,7 @@ export function createSessionView(parts, actions, options = {}) {
       }
       case "stopped": {
         const node = el("div", { class: "item stopped", role: "status" });
-        return put(node, el("span", { class: "tag", text: "Stopped" }), el("strong", { text: item.label || "You stopped this turn" }));
+        return put(node, el("strong", { text: item.label || "You stopped this turn" }));
       }
       case "compacted":
       case "cleared": {
@@ -703,15 +727,34 @@ export function createSessionView(parts, actions, options = {}) {
     return node;
   }
 
+  /** Whether the turn a step is of is over, and not by its own end: what was still open in it will not go on. */
+  function cutOff(item) {
+    if (meta.reading ? !watched : ["stopped", "failed"].includes(state.turnEnd)) return true;
+    const { items } = state;
+    const end = items.findLastIndex((it) => it.type === "stopped");
+    return end >= 0 && items.indexOf(item) < end;
+  }
+
+  /** The open steps, and those that ended as their turn did, are drawn again when it is over: nothing in them has changed, but they have. */
+  function settleSteps() {
+    const over = `${state.turnEnd} ${state.items.findLastIndex((it) => it.type === "stopped")}`;
+    if (over === settledFor) return;
+    settledFor = over;
+    for (const d of renderedItems) if (d.item.type === "step" && d.item.ok !== true && d.node instanceof HTMLDetailsElement) updateStep(d.node, d.item);
+  }
+  let settledFor = "";
+
   function updateStep(node, item) {
     node._item = item;
-    const status = item.ok === null ? "Now:" : item.ok ? "Done:" : "Failed:";
-    node.dataset.status = item.ok === null ? "running" : item.ok ? "ok" : "failed";
+    const fate = stepFate(item, item.ok !== true && cutOff(item));
+    const status = fate ? "" : item.ok === null ? "Now:" : item.ok ? "Done:" : "Failed:";
+    node.dataset.status = fate ?? (item.ok === null ? "running" : item.ok ? "ok" : "failed");
+    const reason = fate === "unfinished" ? "" : item.ok === false && item.result ? firstLine(toText(item.result)) : "";
     node.classList.remove("sub");
     const who = belong(node, item);
     const summary = node.firstElementChild;
     summary.textContent = "";
-    put(summary, el("span", { class: "st", text: status }), who, el("span", { class: "label", title: oneLine(item.label, 200), text: oneLine(stepLine(item), 200) }), item.ok === false && item.result ? el("span", { class: "why", text: firstLine(toText(item.result)) }) : null);
+    put(summary, status ? el("span", { class: "st", text: status }) : null, who, el("span", { class: "label", title: oneLine(item.label, 200), text: oneLine(stepLine(item, fate), 200) }), reason && !(fate === "denied" && reason === NO_WORDS) ? el("span", { class: "why", text: visible(reason) }) : null);
     if (node.open) fillStepBody(node);
   }
 
@@ -725,7 +768,7 @@ export function createSessionView(parts, actions, options = {}) {
     for (const [key, text] of parts) body.append(el("div", { class: "part" }, el("span", { class: "key", text: key }), cappedPre(text)));
     body.append(el("h3", { text: "Result" }));
     const result = toText(item.result);
-    if (item.ok === null) body.append(el("p", { class: "hint", text: "Still running. No result yet." }));
+    if (item.ok === null) body.append(el("p", { class: "hint", text: cutOff(item) ? "Its turn ended before it did, so there is no result." : "Still running. No result yet." }));
     else if (!result) body.append(el("p", { class: "hint", text: "The step returned nothing." }));
     else body.append(cappedPre(result));
   }
@@ -979,7 +1022,7 @@ export function createSessionView(parts, actions, options = {}) {
     // How full the context is, and the two commands that make room.
     const may = mayRunCommand({ live, turnActive: turnIsActive() });
     const controls = reading ? null : asked("compact", null) ? question("compact", null) : asked("clear", null) ? question("clear", null)
-      : el("div", { class: "stactions" }, asker("compact", null, "Compact", "Compact the conversation (asks first)", !may.ok), asker("clear", null, "Clear", "Clear the conversation (asks first)", !may.ok),
+      : el("div", { class: "stactions" }, asker("compact", null, "Compact: sum up the conversation to make room", null, !may.ok), asker("clear", null, "Clear: start with an empty context", null, !may.ok),
         may.ok ? el("span", { class: "hint stasks", text: "Each one asks again before it sends the command." }) : el("span", { class: "hint", text: may.why }));
     section("context", false, "Context", el("p", { class: "stwords", text: contextWords(state.context) }), el("p", { class: "hint stnote", text: contextNote() }), controls);
 
@@ -1007,6 +1050,58 @@ export function createSessionView(parts, actions, options = {}) {
     (step.focus === "prompt" ? nodes.prompt : nodes.statusSummary).focus();
   }
 
+  // -- letters pressed with the cursor in no box
+
+  let written = { text: "", at: -Infinity }; // what was typed at the page just now, and has not become a shortcut or gone into the box
+  let boxTakenAt = -Infinity; // when the message box was shut under someone who was typing in it
+
+  /** Whether words can go into the message box now. */
+  const canWrite = () => Boolean(meta?.handle) && !nodes.prompt.disabled;
+  function writeToBox(text) {
+    const box = nodes.prompt;
+    box.focus();
+    const at = typeof box.selectionStart === "number" ? box.selectionStart : box.value.length;
+    const to = typeof box.selectionEnd === "number" ? box.selectionEnd : at;
+    box.value = box.value.slice(0, at) + text + box.value.slice(to);
+    box.setSelectionRange?.(at + text.length, at + text.length);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  /**
+   * A character typed with the cursor in no box. Alone it is a shortcut, `act`, once it is clear that it is alone; after another one it is writing, and
+   * both go into the message box. True when it was taken here. y and n of a request, and the slash that goes to the box, are left to `key`.
+   */
+  function letter(e, inField, act) {
+    if (inField || !onSessionScreen || !state || e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing || e.keyCode === 229) return false;
+    if (typeof e.key !== "string" || [...e.key].length !== 1) return false;
+    const now = performance.now();
+    if (now - boxTakenAt < KEY_WINDOW_MS) {
+      boxTakenAt = now; // still typing at the box that was shut: it does nothing here until there is a pause
+      return true;
+    }
+    const on = written.text !== "" && now - written.at < LETTER_BEFORE_MS;
+    const space = e.key === " ";
+    if (space && (!on || isPressable(e.target))) return false; // it presses a button, or scrolls
+    written = { text: (on ? written.text : "") + e.key, at: now };
+    const answers = ["allow", "deny"].includes(commandOf(e, { inField, ...ANY_TIME }));
+    if (on) {
+      if (answers && /^[yn]+$/i.test(written.text)) return false; // no word: someone is answering, and the answer's own rules say what becomes of it
+      if (canWrite()) {
+        const { text } = written;
+        written.text = "";
+        writeToBox(text);
+      }
+      return true;
+    }
+    if (answers || e.key === "/") return false;
+    const which = sessionShown;
+    alone.hold(e.key, () => {
+      written.text = "";
+      if (onSessionScreen && which === sessionShown) act();
+    });
+    return true;
+  }
+
   // -- the request waiting on the user: the most prominent thing on the page.
   // What may be pressed and what each control sends is decided in request.js; this only draws it.
 
@@ -1025,14 +1120,15 @@ export function createSessionView(parts, actions, options = {}) {
     if (!request) {
       const hadFocus = shownRequest && (panel.contains(document.activeElement) || document.activeElement === document.body);
       // Gone, and not by an answer from here, while its turn goes on: another window answered it, or it is no longer asked. That is said.
-      if (shownRequest && shownFor === meta?.handle && !byUs && !stopping && turnIsActive()) closedElsewhere = true;
+      if (shownRequest && shownFor === meta?.handle && isKnown() && !byUs && !stopping && turnIsActive()) closedElsewhere = true;
+      // An answer held for it is for nothing now. With no request before either, what is held is one of the page's keys, and a session at work is drawn many times a second.
+      if (shownRequest) alone.drop();
       panel.hidden = true;
       panel.textContent = "";
       shownRequest = null;
       sayClosed();
       gated = [];
       below = null;
-      alone.drop();
       clearTimeout(armTimer);
       if (hadFocus) nodes.prompt.focus(); // the question is answered; carry on typing
       return;
@@ -1050,6 +1146,7 @@ export function createSessionView(parts, actions, options = {}) {
     shownFor = meta.handle;
     closedElsewhere = false;
     sentWhy = "";
+    sentWhole = false;
     alone.drop(); // a letter meant for the request before this one
     askSaid = el("p", { class: "ask-said", role: "status" });
     panel.textContent = "";
@@ -1061,10 +1158,10 @@ export function createSessionView(parts, actions, options = {}) {
     const who = request.agentId ? agentOf(request.agentId) : null;
     const words = kind === "question" || kind === "plan" ? null : askWords(request, state.cwd);
     panel.dataset.kind = words?.kind ?? kind;
-    panel.append(el("h2", { id: "request-title", text: words?.head ?? (kind === "question" ? "It has a question for you." : "It has a plan for you to read.") }));
+    panel.append(el("h2", { id: "request-title", text: words?.head ?? (kind === "question" ? "The agent has a question for you." : "The agent has a plan for you to read.") }));
     panel.setAttribute("aria-labelledby", "request-title");
-    if (who || request.agentId) panel.append(el("p", { class: "from", text: `Asked by subagent ${who?.name ?? ""}${who?.task ? `: ${who.task}` : ""}`.trim() }));
-    if (kind === "other") panel.append(el("p", { class: "hint", text: `Undivided does not know this kind of request (${oneLine(String(request.type), 60)}). It can only be allowed or denied as it stands.` }));
+    if (who || request.agentId) panel.append(el("p", { class: "from", text: visible(`Asked by subagent ${who?.name ?? ""}${who?.task ? `: ${who.task}` : ""}`.trim()) }));
+    if (kind === "other") panel.append(el("p", { class: "hint", text: `Undivided does not know this kind of request (${displayName(oneLine(String(request.type), 60))}). It can only be allowed or denied as it stands.` }));
 
     const send = (answer) => {
       if (answer) answerNow(request.requestId, answer);
@@ -1117,13 +1214,19 @@ export function createSessionView(parts, actions, options = {}) {
 
   let shownFor = null; // the session the request drawn is of
   let sentWhy = ""; // the reason an answer from here took along
+  let sentWhole = false; // an answer from here to a question took along what was typed in it
+  /** Whether the session's own state has come. Until then it says of nothing that it is not there. */
+  const isKnown = () => Boolean(state?.cwd ?? state?.id);
   const begun = new Map(); // requestId -> { why, picks }: what was written or chosen and not sent, there again when you come back from another project
   const begunFor = (id) => begun.get(id) ?? begun.set(id, {}).get(id);
   let closedElsewhere = false; // the last request went away without an answer from this page
   /** A reason that was written and did not go with an answer is not lost: it is put in the message box, unsent. */
   function keepWhy(byUs) {
     if (shownFor !== meta?.handle) return; // another session is shown: the request waits, with what was begun in it
-    const why = saidWhy(nodes.request);
+    if (!isKnown()) return; // coming back to it: what waits is not known yet, and it may well be this
+    // Your own words in answer to a question are such words too, unless they went with the answer.
+    const typed = requestKind(shownRequest) === "question" ? (sentWhole ? [] : [...nodes.request.querySelectorAll("input.other")].map((n) => n.value.trim()).filter(Boolean)) : [];
+    const why = [saidWhy(nodes.request), ...typed].filter(Boolean).join("\n");
     begun.delete(shownRequest.requestId);
     if (why && !(byUs && why === sentWhy) && !nodes.prompt.disabled) composer.restore(why);
   }
@@ -1133,6 +1236,14 @@ export function createSessionView(parts, actions, options = {}) {
     const words = closedElsewhere ? "That request is closed. It was answered in another window, or is not asked any more." : "";
     if (nodes.requestHint.textContent !== words) nodes.requestHint.textContent = words;
     nodes.requestHint.hidden = !words;
+  }
+
+  /** What a key asks for (request.js). `from`, `sinceKeyMs`: what counts as typing, and how long ago the last of it was. */
+  const waitingRequest = () => (meta?.handle ? state?.requests[0] ?? null : null); // a past session cannot be answered
+  const ANY_TIME = { from: { ...typing, sinceKey: () => Infinity }, sinceKeyMs: Infinity }; // as if nothing had been typed
+  function commandOf(e, { inField, from, sinceKeyMs }) {
+    const command = pageKey(e, { typing: from, request: waitingRequest(), inSession: Boolean(meta?.handle), isField: () => inField, sinceKeyMs });
+    return (command === "allow" || command === "deny") && !requestSeen() ? null : command; // what cannot be seen is not answered
   }
 
   let below = null; // "There is more below", for the request shown
@@ -1164,7 +1275,7 @@ export function createSessionView(parts, actions, options = {}) {
     const questions = Array.isArray(request.questions) ? request.questions : [];
     const picks = (begunFor(request.requestId).picks ??= questions.map(emptyPick));
     const groups = questions.map((q, qi) => {
-      const field = el("fieldset", { class: "q" }, el("legend", { dir: "auto", text: q.header ? `${q.header}: ${q.question}` : q.question }));
+      const field = el("fieldset", { class: "q" }, el("legend", { dir: "auto", text: visible(q.header ? `${q.header}: ${q.question}` : q.question) }));
       field.append(el("p", { class: "hint", text: q.multiSelect ? "Choose any number, or add your own words." : "Choose one, or type your own words." }));
       const inputs = (q.options ?? []).map((o) => {
         const input = el("input", { type: q.multiSelect ? "checkbox" : "radio", name: `q${qi}`, value: o.label });
@@ -1172,10 +1283,10 @@ export function createSessionView(parts, actions, options = {}) {
           picks[qi] = applyPick(q, picks[qi], { option: o.label, on: input.checked });
           sync();
         });
-        field.append(el("label", { class: "opt" }, input, el("span", { class: "optlabel", dir: "auto", text: o.label }), o.description ? el("span", { class: "optdesc", dir: "auto", text: o.description }) : null));
+        field.append(el("label", { class: "opt" }, input, el("span", { class: "optlabel", dir: "auto", text: visible(o.label) }), o.description ? el("span", { class: "optdesc", dir: "auto", text: visible(o.description) }) : null));
         return input;
       });
-      const other = el("input", { type: "text", class: "other", dir: "auto", autocomplete: "off", spellcheck: false, "aria-label": `Your own answer to: ${q.question}` });
+      const other = el("input", { type: "text", class: "other", dir: "auto", autocomplete: "off", spellcheck: false, "aria-label": `Your own answer to: ${visible(q.question)}` });
       other.addEventListener("input", () => {
         picks[qi] = applyPick(q, picks[qi], { other: other.value });
         sync();
@@ -1203,7 +1314,7 @@ export function createSessionView(parts, actions, options = {}) {
       });
       // Beside the answers, where a Submit that cannot be pressed yet is seen: why it cannot.
       const left = unanswered(questions, picks);
-      const names = left.map((i) => questions[i].header || questions[i].question).join(", ");
+      const names = left.map((i) => visible(questions[i].header || questions[i].question)).join(", ");
       setTextIfChanged(askSaid, !left.length ? "" : questions.length === 1 ? "Not answered yet." : left.length === 1 && names.length <= 20 ? `Still to answer: ${names}.` : `${left.length} still to answer.`);
       syncButtons();
     }
@@ -1214,8 +1325,10 @@ export function createSessionView(parts, actions, options = {}) {
   /** The plan, whole (capped like a result), and the three things to do with it. */
   function drawPlan(panel, request, control) {
     const text = planText(request);
+    const rest = planRest(request);
     if (text === null) panel.append(el("p", { class: "what", text: "This request came with no plan text to read, so it cannot be approved here. You can still reject it." }));
-    else panel.append(el("div", { class: "plan", tabIndex: 0, role: "region", "aria-label": "The plan, to read" }, cappedMarkdown(text)));
+    else panel.append(el("div", { class: "plan", tabIndex: 0, role: "region", "aria-label": "The plan, to read" }, cappedMarkdown(visible(text))));
+    if (rest.length) panel.append(el("p", { class: "hint", text: "This came with the plan:" }), drawRest(rest));
     const note = el("textarea", { id: "plan-changes", class: "ask-why", rows: 1, dir: "auto", autocomplete: "off", placeholder: "Say what should change, or why not", "aria-label": "Say what should change, or why not" });
     const answer = (text, name, does, answerOf, ok) => Object.assign(control(text, name, answerOf, ok), { title: does });
     const no = () => planAnswer(request, "changes", note.value);
@@ -1244,6 +1357,7 @@ export function createSessionView(parts, actions, options = {}) {
   function answerNow(requestId, answer) {
     if (!guard.take(requestId)) return;
     sentWhy = answer.message ?? "";
+    sentWhole = answer.allow === true;
     actions.answer(requestId, answer);
     // The button pressed is shut now, and a shut button loses the cursor: the request keeps it, and gives it to the message box when it goes.
     if (nodes.request.contains(document.activeElement)) nodes.request.focus();
@@ -1363,7 +1477,11 @@ export function createSessionView(parts, actions, options = {}) {
     nodes.renameForm.hidden = true;
     setRenameProblem("");
     layoutActs();
-    if (back) nodes.rename.focus();
+    if (back) toWork(nodes.rename);
+  }
+  /** The cursor back to `node`; or, where that is out of sight by now, to the work: the message box when it takes text, else the conversation. */
+  function toWork(node = null) {
+    (node && !node.closest("[hidden]") ? node : nodes.prompt.disabled || meta?.reading ? nodes.log : nodes.prompt).focus();
   }
 
   nodes.rename.addEventListener("click", openRename);
@@ -1923,27 +2041,30 @@ export function createSessionView(parts, actions, options = {}) {
      * (the caller then stops the browser from also acting on it). What each key does is request.js's decision.
      */
     key(e, inField) {
-      const request = meta?.handle ? state?.requests[0] ?? null : null; // a past session cannot be answered
-      const ask = (from, sinceKeyMs) => pageKey(e, { typing: from, request, inSession: Boolean(meta?.handle), isField: () => inField, sinceKeyMs });
-      const command = ask(typing, alone.sinceOther());
+      const request = waitingRequest();
+      const command = commandOf(e, { inField, from: typing, sinceKeyMs: alone.sinceOther() });
       if (!command) {
-        if (ask({ ...typing, sinceKey: () => Infinity }, Infinity)) sayNoAnswer("typed"); // it would have answered, had nothing been typed just before
+        if (commandOf(e, { inField, ...ANY_TIME })) sayNoAnswer("typed"); // it would have answered, had nothing been typed just before
         return false;
       }
       if (command === "allow" || command === "deny") {
-        // Held for a moment: a letter that another one follows was the start of a word. It is seen at once, and any other key takes it back. Only a
-        // request that is still the one shown is answered.
+        // Held for a moment: a letter that another one follows was the start of a word. It is seen at once, and a letter or Esc takes it back; going on
+        // to something else does not. Only a request that is still the one shown is answered.
         const { requestId } = request;
         if (!guard.ready(requestId)) return true;
-        sayOfKey(command === "allow" ? "Allowing it. Any other key takes that back." : "Saying no. Any other key takes that back.", command);
+        sayOfKey(command === "allow" ? "Allowing it. A letter or Esc takes that back." : "Saying no. A letter or Esc takes that back.", command);
         alone.hold(e.key, () => {
+          answering = false;
+          written.text = "";
           sayOfKey("");
           if (shownRequest?.requestId !== requestId) return;
           const why = saidWhy(nodes.request); // a reason that is written goes with the no
           answerNow(requestId, command === "allow" ? allowAnswer() : why ? { allow: false, message: why } : denyAnswer());
-        });
+        }, { sure: true });
+        answering = true;
       }
       else if (command === "to-request") {
+        options.showRequest?.();
         const scroller = nodes.request.querySelector(".request-body");
         if (scroller) scroller.scrollTop = 0;
         nodes.request.focus();
@@ -1955,6 +2076,9 @@ export function createSessionView(parts, actions, options = {}) {
       else nodes.prompt.focus();
       return true;
     },
+    letter,
+    tookBack: (e) => e === tookBackBy,
+    escapeAgain: () => options.escapeAgain?.(),
     // The keys of a list of sessions beside the session are the theme's: with none, they are no one's (web/kit/keys.js asks these).
     listKey: () => false,
     sidebarEscape: () => false,
@@ -1977,11 +2101,11 @@ export function createSessionView(parts, actions, options = {}) {
       syncButtons();
     },
     markStopping() {
-      stopping = true;
+      stopping = { turn: state?.turnStartedAt ?? null };
       redraw();
     },
     clearStopping() {
-      stopping = false;
+      stopping = null;
       redraw();
     },
     /** Forget what the selects showed, so they show the state again (a command was refused). */

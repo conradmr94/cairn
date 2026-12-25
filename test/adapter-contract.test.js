@@ -486,7 +486,8 @@ for (const h of answerHarnesses) describe(`${h.name}: answers`, () => {
       assert.equal(lastMode(w.events), "default", "the stream reports the mode the session went back to");
       assert.equal(state.mode, lastMode(w.events), "the state's mode is what the stream reports");
       assert.equal(state.phase, "finished");
-      assert.deepEqual(decisions()[0].result, { behavior: "allow", updatedInput: req.input });
+      // The mode that asks, said: left out, Claude Code goes back to the mode from before the plan, which may be one that writes without asking.
+      assert.deepEqual(decisions()[0].result, { behavior: "allow", updatedInput: req.input, updatedPermissions: [{ type: "setMode", mode: "default", destination: "session" }] });
     }
 
     // Approved, and edits accepted from now on: the session is in acceptEdits, as the stream says.
@@ -580,6 +581,17 @@ for (const h of answerHarnesses) describe(`${h.name}: answers`, () => {
     assert.deepEqual(decisions()[0].result.updatedPermissions, [raw[1]]);
   });
 
+  if (h.name === "fake") test("a plan approved in a session that accepted edits before it goes on in the mode that asks", async (t) => {
+    const { session, w, prompt } = h.scenario(t, "plan");
+    await session.setMode("acceptEdits");
+    await session.setMode("plan");
+    session.send(prompt);
+    const { event: req, index } = await w.kind("request");
+    session.answer(req.requestId, { allow: true });
+    await settle(session, w, index + 1);
+    assert.equal(lastMode(w.events), "default");
+  });
+
   test("nothing is echoed unasked", async (t) => {
     // A tool request that offered suggestions, allowed and denied without a choice.
     for (const answer of [{ allow: true }, { allow: false }, { allow: true, choice: null }, { allow: true, suggestions: [{ type: "setMode", mode: "acceptEdits", destination: "session" }], updatedPermissions: [{ type: "setMode", mode: "acceptEdits", destination: "session" }] }]) {
@@ -608,7 +620,7 @@ for (const h of answerHarnesses) describe(`${h.name}: answers`, () => {
       const { event: req } = await w.kind("request");
       session.answer(req.requestId, { allow: true });
       await settle(session, w, 0);
-      assert.ok(!("updatedPermissions" in decisions()[0].result), "a plain approval changes no permissions");
+      assert.deepEqual(decisions()[0].result.updatedPermissions, [{ type: "setMode", mode: "default", destination: "session" }], "a plain approval only sees to it that it asks from here on");
     }
   });
 

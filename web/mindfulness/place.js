@@ -13,7 +13,7 @@ import { el } from "../kit/dom.js";
 /**
  * @param {Document} document
  * @param {Record<string, HTMLElement>} parts what the kit's buildSession made
- * @returns {{ nowSay: HTMLElement, nowWords: HTMLElement, nowExact: HTMLElement, nowHint: HTMLElement,
+ * @returns {{ nowSay: HTMLElement, nowWords: HTMLElement, nowExact: HTMLElement, nowHint: HTMLElement, nowResume: HTMLElement,
  *   runsWarn: HTMLElement, runsWarnWords: HTMLElement, runsWarnHide: HTMLElement }} the theme's own lines, placed among the parts
  */
 export function placeSession(document, parts) {
@@ -26,7 +26,8 @@ export function placeSession(document, parts) {
   const nowWords = el("p", { id: "now-words" });
   const nowExact = el("p", { id: "now-exact" });
   const nowHint = el("p", { id: "now-hint" });
-  $("under").prepend(el("div", { id: "nowline", class: "under-say nowline" }, nowSay, nowWords, nowExact, nowHint));
+  const nowResume = el("button", { id: "now-resume", type: "button", class: "go", text: "Resume it", title: "Open this session again, with what was said in it", hidden: true });
+  $("under").prepend(el("div", { id: "nowline", class: "under-say nowline" }, nowSay, nowWords, nowExact, nowHint, nowResume));
 
   // Only when the session runs on something other than what was chosen: said over the line, where it is seen, until it is put away. What it runs on
   // is always said in More (the kit's own words).
@@ -39,5 +40,5 @@ export function placeSession(document, parts) {
   $("tray-parts").append(parts.bar, parts.limits);
   $("side-changes").append(parts.changes);
   $("side-tasks").append(parts.agents, parts.status);
-  return { nowSay, nowWords, nowExact, nowHint, runsWarn, runsWarnWords, runsWarnHide };
+  return { nowSay, nowWords, nowExact, nowHint, nowResume, runsWarn, runsWarnWords, runsWarnHide };
 }

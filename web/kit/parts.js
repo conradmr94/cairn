@@ -103,7 +103,7 @@ function composer(h) {
     h("p", { id: "prompt-problem", class: "problem", role: "alert", hidden: true }),
     h("p", { id: "request-hint", class: "request-hint", role: "status", hidden: true }),
     h("div", { class: "row" },
-      h("button", { id: "send", type: "submit" }, "Send (Enter)"),
+      h("button", { id: "send", type: "submit", "aria-label": "Send" }, "Send (Enter)"),
       h("button", { id: "attach", type: "button" }, "Attach image"),
       h("input", { id: "attach-input", type: "file", accept: "image/png,image/jpeg,image/gif,image/webp", multiple: true, hidden: true }),
       h("span", { id: "prompt-help", class: "hint" }, "Shift+Enter: new line. Esc: stop. /: jump to this box. In the box: / first for a command, @ for a file, or paste or drop an image.")));

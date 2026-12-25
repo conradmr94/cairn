@@ -11,7 +11,9 @@ const THEME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "
 export function cssFiles() {
   const page = fs.readFileSync(path.join(THEME, "index.html"), "utf8");
   const linked = [...page.matchAll(/<link rel="stylesheet" href="\/web\/mindfulness\/([\w-]+\.css)">/g)].map((m) => m[1]);
-  assert.equal(linked.length, page.match(/<link\b/g).length, "every link is one of the page's own stylesheets");
+  const marks = page.match(/<link rel="icon" type="image\/svg\+xml" href="data:image\/svg\+xml,/g) ?? [];
+  assert.equal(marks.length, 1, "the page has one mark, and it is written in the page");
+  assert.equal(linked.length, page.match(/<link\b/g).length - 1, "every other link is one of the page's own stylesheets");
   assert.deepEqual([...linked].sort(), fs.readdirSync(THEME).filter((f) => f.endsWith(".css")).sort(), "every stylesheet in web/mindfulness/ is linked, once");
   return linked;
 }

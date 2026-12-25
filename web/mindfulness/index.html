@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
 <title>Undivided</title>
+<!-- the mark: a light on a horizon -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-color='%230a0e14'/%3E%3Cstop offset='1' stop-color='%233a4a5b'/%3E%3C/linearGradient%3E%3CclipPath id='c'%3E%3Crect width='32' height='32' rx='7'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path='url(%23c)'%3E%3Cpath fill='url(%23s)' d='M0 0h32v21H0z'/%3E%3Cpath fill='%2310151b' d='M0 21h32v11H0z'/%3E%3Cpath fill='%23eceeec' d='M13 21a7 7 0 0 1 14 0z'/%3E%3Cpath fill='%23a8c1d4' d='M0 20.25h32v1.5H0z'/%3E%3C/g%3E%3C/svg%3E">
 <script src="/web/mindfulness/face-early.js"></script>
 <link rel="stylesheet" href="/web/mindfulness/style.css">
 <link rel="stylesheet" href="/web/mindfulness/moments.css">
@@ -85,7 +87,7 @@
   <div id="panes" class="panes"></div>
 </main>
 
-<div id="session-screen" class="screen session" aria-label="The project you are in">
+<div id="session-screen" class="screen session" role="main" aria-label="The project you are in">
   <header class="head">
     <h1 class="here"><button id="to-overview" type="button" aria-keyshortcuts="S"><span id="here-name"></span></button></h1>
     <input id="here-one" class="here-one mine" type="text" dir="auto" autocomplete="off" placeholder="The one thing you are here to do" aria-label="The one thing you are here to do. Only you see it.">
@@ -95,6 +97,12 @@
       <p id="elsewhere-say" class="sr" role="status" aria-live="polite"></p>
     </div>
   </header>
+
+  <section id="elsewhere-note" class="elsewhere-note" aria-labelledby="elsewhere-head" hidden>
+    <h2 id="elsewhere-head">Needs an answer</h2>
+    <ul id="elsewhere-list" class="elsewhere-list"></ul>
+    <p><button id="elsewhere-later" type="button" title="Close this note. It will wait.">Later</button></p>
+  </section>
 
   <div id="column" class="column"></div>
 
@@ -109,12 +117,6 @@
     <div id="side-tasks" class="side-body" data-panel="tasks" hidden><p id="side-tasks-none" class="side-none">No background tasks.</p></div>
   </aside>
   <div id="side-grip" class="side-grip" role="separator" aria-orientation="vertical" aria-label="Panel width" aria-controls="side" tabindex="0" title="Drag to resize. Arrow keys work too; double-click for the usual width."></div>
-
-  <section id="elsewhere-note" class="elsewhere-note" aria-labelledby="elsewhere-head" hidden>
-    <h2 id="elsewhere-head">Needs an answer</h2>
-    <ul id="elsewhere-list" class="elsewhere-list"></ul>
-    <p><button id="elsewhere-later" type="button" title="Close this note. It will wait.">Later</button></p>
-  </section>
 
   <aside id="tray" class="tray" aria-labelledby="tray-head" hidden>
     <div class="tray-head">
@@ -151,7 +153,7 @@
         <div><dt><kbd>d</kbd></dt><dd>Changes</dd></div>
         <div><dt><kbd>f</kbd></dt><dd>Files</dd></div>
         <div><dt><kbd>x</kbd></dt><dd>Terminal</dd></div>
-        <div><dt><kbd>a</kbd></dt><dd>Background tasks</dd></div>
+        <div><dt><kbd>a</kbd></dt><dd>Tasks and context</dd></div>
         <div><dt><kbd>o</kbd></dt><dd>Another session that needs an answer</dd></div>
         <div><dt><kbd>s</kbd></dt><dd>Leave, with a line for next time</dd></div>
         <div><dt><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd></dt><dd>Straight out, and back in</dd></div>
@@ -166,7 +168,7 @@
           <button id="panel-changes" type="button" class="panel-btn" data-panel="changes" aria-controls="side" aria-expanded="false" aria-keyshortcuts="D" title="What changed in this folder (d)">Changes</button>
           <button id="panel-files" type="button" class="panel-btn" data-panel="files" aria-controls="side" aria-expanded="false" aria-keyshortcuts="F" title="The files in this folder (f)">Files</button>
           <button id="panel-terminal" type="button" class="panel-btn" data-panel="terminal" aria-controls="side" aria-expanded="false" aria-keyshortcuts="X" title="Run a command in this folder (x)">Terminal <span id="panel-terminal-on" class="panel-count"></span></button>
-          <button id="panel-tasks" type="button" class="panel-btn" data-panel="tasks" aria-controls="side" aria-expanded="false" aria-keyshortcuts="A" title="Background tasks (a)">Tasks <span id="panel-tasks-count" class="panel-count"></span></button>
+          <button id="panel-tasks" type="button" class="panel-btn" data-panel="tasks" aria-controls="side" aria-expanded="false" aria-keyshortcuts="A" title="Tasks and context (a)">Tasks <span id="panel-tasks-count" class="panel-count"></span></button>
         </div>
         <button id="tray-toggle" type="button" aria-controls="tray" aria-expanded="false" aria-keyshortcuts="C" title="Mode, model, rename, fork, this project's sessions, and closing (c)">More</button>
         <button id="quiet" type="button" aria-keyshortcuts="W" title="One sentence and the light, until it needs you or is done (w, or Ctrl+, from the message box)" hidden>Wait quietly</button>
@@ -175,7 +177,7 @@
   </div>
 </div>
 
-<section id="moment" class="moment" aria-labelledby="moment-say" hidden></section>
+<section id="moment" class="moment" role="main" aria-labelledby="moment-say" hidden></section>
 
 </div>
 

@@ -13,15 +13,15 @@ export const PIECES = Object.freeze([
       "You send the request and the agent begins. It reads a file, then three more, then starts the tests. This will take a few minutes, and for those minutes nothing is asked of you.",
       "The gap tends to fill itself. There is another project in the next window, a message to look at, a phone. It can be hard to say afterwards when the decision to go was made, because often there was no decision. The hand moved, and then you were reading something else.",
       "Going may be the right thing to do. The agent does not need company. But a few minutes is enough to choose with. You could read the code it is about to change, so that you have a view of your own before its version arrives. You could write down what you expect it to find. You could take up the other project, and leave yourself a line here first. You could look out of the window.",
-      "If an agent is working now, here is something to try. Stay on this page until you want to leave it. You will not have to arrange that. At some point there will be a pull towards something, sometimes before it is clear what. Leave it alone for a moment and watch what it does. It may grow, or change its mind about where it was going, or stop.",
+      "If an agent is working now, here is something to try. Stay on this page until you want to leave it. At some point there may be a pull towards something else, sometimes before it is clear what. Leave it alone for a moment and watch what it does.",
       "Then go or stay, whichever you like. The one difference is that you were there when it was settled.",
     ],
   },
   {
     title: "Beginning again",
     text: [
-      "You are looking at this window and cannot say what you were doing in it. Some time ago you were following something here. Then came a message, or another project, or a thought about dinner, and you were gone.",
-      "It is hard to catch attention in the act of leaving. What you can catch is that it has left, and that comes later, sometimes much later. But look at the moment when you do. To see that you were elsewhere, you have to be here. The return has already been made, and it took no effort.",
+      "Sometimes you look at this window and cannot say what you were doing in it. You had been following something here. Then came a message, or another project, or a thought about dinner, and you were gone.",
+      "It is hard to catch attention in the act of leaving. What you can catch is that it has left, and that comes later, sometimes much later. But look at the moment when you do. To see that you were elsewhere, you have to be here.",
       "There may be a remark to go with it: you should have stayed, that is the fourth time today. The remark may even be accurate. It is about you, though, and the work is over there on the screen. Following it is one more way of being somewhere else.",
       "So start with what is in front of you. If you left yourself a line, read that first; it was written by someone who knew what was going on. Read the last thing you asked for. Read the last thing the agent said, and look at what it changed. Then see whether the request still says what you want. After an hour away it sometimes does not, and it is easier to see that now than it was then.",
       "Then do the next thing. It can be small: open the file, run the test, answer the question that has been waiting. You may be gone again in ten minutes. When you notice, do this.",

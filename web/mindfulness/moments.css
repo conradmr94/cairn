@@ -16,5 +16,7 @@
 /* the picture that was there gives way to the next one (scene.js puts it over it, and takes it away) */
 .scene.was { animation: come 900ms var(--ease) reverse forwards; }
 body[data-ready] .veil { transition: opacity 900ms var(--ease); }
-/* large words in a low window: what can be pressed stands first, so that it is in sight */
+/* where the words are large or the window is small, what can be pressed stands first, so that the way back is always in sight */
+:root:is([data-size="larger"], [data-face="dyslexia"]) .moment .under-do { order: -1; }
+@media (max-width: 44rem) { .moment .under-do { order: -1; } }
 @media (max-height: 700px) { :root[data-size^="large"] .moment .under-do { order: -1; } }

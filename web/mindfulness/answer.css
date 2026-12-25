@@ -13,13 +13,18 @@ body[data-ready] .request:not([hidden]) { animation: come var(--fade) var(--ease
 .request-body > * { flex: none; }
 .request h2 { font-family: var(--face-say); font-size: var(--t-say); font-weight: var(--w-say); letter-spacing: -0.012em; line-height: 1.24; overflow-wrap: anywhere; text-wrap: balance; }
 .request:focus-visible { outline: none; }
-.request:focus-visible h2 { text-decoration: underline 1px var(--edge); text-underline-offset: 0.25em; }
+/* the cursor is on the request: a bar beside what it asks, in the margin */
+.request h2 { position: relative; }
+.request-body { margin-left: -1.1rem; padding-left: 1.1rem !important; }
+.request:focus-visible h2::before { content: ""; position: absolute; inset: 0.15em auto 0.15em -1rem; border-left: 2px solid var(--focus); }
 .request :is(.note, .from, .hint, .stayed, .more-waiting, .status, .optdesc, .warn, .tell) { color: var(--page-ink-quiet); font-size: var(--t-small); }
 .request .note, .request h2 + :is(.from, .hint) { margin-top: 1.2rem; }
 .request .note .place { color: var(--page-ink); margin-right: 0.7rem; overflow-wrap: anywhere; }
 /* the agent's words, marked as its own: what it says is quiet before what it says */
 .request .says { margin-top: 0.9rem; max-width: 36rem; color: var(--page-ink-said); }
 .request .said { color: var(--page-ink-quiet); }
+/* it reaches out of the project: said by Undivided, before anything the agent says */
+.request .outside { display: block; margin-bottom: 0.4rem; font-weight: var(--w-name); color: var(--page-ink-warn); overflow-wrap: anywhere; }
 .request :is(.stayed, .more-waiting):empty { display: none; }
 .request .stayed, .request .more-waiting { margin-top: 1rem; }
 .ask-diff, .ask-command { margin: 1.4rem 0 0; font: 400 calc(0.875rem * var(--text)) / 1.6 var(--mono); color: var(--page-ink-code); outline-offset: 6px; }
@@ -88,7 +93,7 @@ body[data-ready] .request:not([hidden]) { animation: come var(--fade) var(--ease
 @media (hover: none) { .request .actions kbd { display: none; } }
 @media (max-width: 56rem) { .request-foot { column-gap: 1.2rem; } }
 @media (max-width: 44rem) {
-  .request-body { padding-top: 6.4rem; }
+  .request-body { padding-top: calc(6.4rem + var(--head-more)); }
   .request-foot { column-gap: 1rem; }
   .request .ask-no { order: -1; flex-basis: 100%; }
   .session[data-no-line] .foot:has(> .promptform:focus-within) .ask-no:has(:placeholder-shown) { display: none; }
@@ -96,7 +101,7 @@ body[data-ready] .request:not([hidden]) { animation: come var(--fade) var(--ease
 }
 /* a short window: what is asked starts right under the head */
 @media (max-height: 700px) {
-  .request-body { padding-top: 5rem; -webkit-mask-image: linear-gradient(to bottom, transparent 3rem, black 4.6rem, black calc(100% - 1.2rem), transparent); mask-image: linear-gradient(to bottom, transparent 3rem, black 4.6rem, black calc(100% - 1.2rem), transparent); }
+  .request-body { padding-top: calc(5rem + var(--head-more)); -webkit-mask-image: linear-gradient(to bottom, transparent 3rem, black 4.6rem, black calc(100% - 1.2rem), transparent); mask-image: linear-gradient(to bottom, transparent 3rem, black 4.6rem, black calc(100% - 1.2rem), transparent); }
 }
 /* a very short one (a window at 200%): the request has every row that can be spared */
 @media (max-height: 520px) {
@@ -108,4 +113,15 @@ body[data-ready] .request:not([hidden]) { animation: come var(--fade) var(--ease
   .ask-top { height: 1.6rem; }
   .request .actions button, .request .ask-why { min-height: 2.25rem; padding-block: 0.1rem; }
   .session[data-no-line] .foot:not(:has(> .promptform:focus-within)) .ask-no { margin-top: 0; }
+}
+/* the lowest (a window at 400%): the answers come after what is asked, on the one page (style.css) */
+@media (max-height: 380px) {
+  .session[data-asking]:not([data-reading-back]) > .column, .session[data-asking] .here-one { display: none; }
+  .session[data-asking] .request { flex: none; }
+  .request-body { overflow: visible; padding: 0.4rem 0 0.6rem; -webkit-mask-image: none; mask-image: none; }
+}
+@media (forced-colors: active) {
+  .request h2 { line-height: 1.4; }
+  .session[data-no-line] .foot:not(:has(> .promptform:focus-within)) .ask-no::after { height: 0; background: none; border-bottom: 1px solid CanvasText; }
+  .session[data-no-line] .foot:not(:has(> .promptform:focus-within)) .ask-no:focus-within::after { border-bottom: 2px solid Highlight; }
 }

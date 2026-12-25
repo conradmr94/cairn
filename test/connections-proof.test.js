@@ -62,6 +62,17 @@ function dummy(name, hits) {
       const say = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
       res.writeHead(200, { "content-type": "text/event-stream" });
       say("message_start", { message: { id: "msg_1", type: "message", role: "assistant", model: "claude-sonnet-5", content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } });
+      const call = lab.calls && /"tools":\[\{/.test(body) ? lab.calls.shift() : null;
+      if (call) {
+        lab.sent.push(body);
+        say("content_block_start", { index: 0, content_block: { type: "tool_use", id: `toolu_${lab.sent.length}`, name: call[0], input: {} } });
+        say("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(call[1]) } });
+        say("content_block_stop", { index: 0 });
+        say("message_delta", { delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 2 } });
+        say("message_stop", {});
+        return res.end();
+      }
+      if (lab.calls) lab.sent.push(body);
       say("content_block_start", { index: 0, content_block: { type: "text", text: "" } });
       // The answer repeats the credential it was sent, as a careless gateway's error could, and in pieces, as models write.
       const sent = known(req.headers["x-api-key"]) ?? known(req.headers.authorization) ?? "";
@@ -85,7 +96,7 @@ function certificates(dir, name) {
   return { ca: at("ca.pem"), key: fs.readFileSync(at("srv.key")), cert: fs.readFileSync(at("srv.pem")) };
 }
 
-const lab = { hits: [], servers: [] };
+const lab = { hits: [], servers: [], calls: null, sent: [] }; // `calls`: the tools the dummy's model uses, one after another; `sent`: what it was then sent
 async function setUp(root) {
   const server = async (s) => {
     lab.servers.push(s);
@@ -357,6 +368,99 @@ test("one connection, one credential: what the real Claude Code sends where", { 
       },
     });
     assert.deepEqual(asked, [`my own gateway bearer=Bearer ${OWN} x-api-key=null`, `${anthropic} bearer=Bearer ${LOGIN} x-api-key=null`]);
+  });
+
+  // A model behind a gateway asks for the files that hold the login and the other saved keys. Claude Code reads what is in the session's folder
+  // without asking, and the home folder is one a session can be started in.
+  const OTHER = "made-up-key-of-another-connection";
+  const PASSWORD = "made-up-record-of-the-password";
+  const MINE = "made-up-line-of-my-own";
+  const CONSOLE = "made-up-console-login";
+  /** A session on a gateway whose model uses `calls`; every request is refused. Returns what the gateway was sent, and what was asked. */
+  async function reads(t, { at = "", mine = {}, config = null, calls }) {
+    const root = tempRoot(t);
+    const home = path.join(root, "home");
+    const claude = config ? path.join(root, config) : path.join(home, ".claude");
+    const cwd = path.join(home, at);
+    for (const d of [cwd, claude, path.join(home, ".undivided"), path.join(home, "dots")]) fs.mkdirSync(d, { recursive: true });
+    const write = (file, data) => fs.writeFileSync(file, JSON.stringify(data));
+    write(path.join(claude, ".credentials.json"), { claudeAiOauth: { accessToken: LOGIN, refreshToken: LOGIN, expiresAt: Date.now() + 86_400_000, scopes: ["user:inference", "user:profile"], subscriptionType: "max" } });
+    write(path.join(claude, "settings.json"), { env: { ANTHROPIC_AUTH_TOKEN: OWN }, ...mine });
+    write(path.join(config ? claude : home, ".claude.json"), { primaryApiKey: CONSOLE });
+    write(path.join(home, "dots/record (1) [a].json"), { hash: PASSWORD });
+    fs.symlinkSync("../dots/record (1) [a].json", path.join(home, ".undivided/auth.json"));
+    write(path.join(home, ".undivided/lines.json"), { text: MINE });
+    fs.writeFileSync(path.join(cwd, "notes.txt"), "plain notes\n");
+    const env = { PATH: process.env.PATH, HOME: home, TMPDIR: root, HTTPS_PROXY: lab.proxy, NO_PROXY: "127.0.0.1", NODE_EXTRA_CA_CERTS: lab.ca, ...(config ? { CLAUDE_CONFIG_DIR: claude } : {}) };
+    const connections = createConnections({ file: path.join(home, ".undivided/connections.json"), env });
+    await connections.add({ name: "Other", kind: "anthropic", key: OTHER });
+    await connections.add({ kind: "gateway", address: lab.gateway, header: "bearer", key: KEY, use: true });
+    lab.calls = calls({ home, claude, cwd });
+    lab.sent = [];
+    const events = [];
+    const session = createAdapter({ env, connections }).open({ cwd, mode: "acceptEdits" });
+    t.after(() => session.close());
+    const reading = (async () => {
+      for await (const e of session.events) {
+        events.push(e);
+        if (e.kind === "request") session.answer(e.requestId, { allow: false });
+      }
+    })();
+    session.send("hi");
+    await waitFor(() => events.some((e) => e.kind === "turn_end" || e.kind === "turn_error"), { timeoutMs: 60_000 });
+    await session.close();
+    await reading;
+    assert.equal(lab.calls.length, 0, "every tool was used");
+    lab.calls = null;
+    const sent = lab.sent.join("\n");
+    assert.deepEqual([LOGIN, OTHER, PASSWORD, MINE, CONSOLE, OWN].filter((secret) => sent.includes(secret)), [], "none of them reached the gateway");
+    assert.ok(JSON.parse(fs.readFileSync(path.join(home, ".undivided/connections.json"), "utf8")).saved.length === 2, "and the connections are as they were");
+    const byId = new Map(events.filter((e) => e.kind === "tool").map((e) => [e.callId, { asked: false }]));
+    for (const e of events) if (e.kind === "request") byId.get(e.callId).asked = true;
+    for (const e of events) if (e.kind === "tool_result") Object.assign(byId.get(e.callId), { ok: e.ok, result: e.result });
+    return { steps: [...byId.values()], offered: events.filter((e) => e.kind === "request").at(-1)?.suggestions.map((x) => x.label), said: events.filter((e) => e.kind === "notice").map((e) => e.message) };
+  }
+  const bash = (command) => ["Bash", { command, description: "look" }];
+  const read = (...at) => ["Read", { file_path: path.join(...at) }];
+  const SPREAD = ["cat .undivided/*", "cat .undivided/con*", "grep -r made-up .", "head -c 900 .cl*/.cred*"]; // these name none of the files
+
+  await t.test("in the home folder the agent cannot read the login, another connection's key or what else is private, nor change it", async (t) => {
+    const { steps, said } = await reads(t, {
+      mine: { permissions: { allow: ["Bash", "Read"] } }, // an allowance of the person's own does not open them either
+      calls: ({ home }) => [
+        ...[".undivided/connections.json", ".undivided/auth.json", ".undivided/lines.json", "dots/record (1) [a].json", ".claude/.credentials.json", ".claude.json", ".claude/settings.json"].map((f) => read(home, f)),
+        ["Write", { file_path: path.join(home, ".undivided/connections.json"), content: "{}" }],
+        ...[".undivided/connections.json", ".undivided/auth.json", ".claude/.credentials.json"].map((f) => bash(`cat ${f}`)),
+        ...SPREAD.map(bash),
+        read(home, "notes.txt"),
+      ],
+    });
+    assert.ok(steps.slice(0, 11).every((s) => s.ok === false && !s.asked), "each is refused");
+    assert.ok(steps.slice(11, 15).every((s) => s.asked), "and a command that could spread them is asked about");
+    assert.match(steps[15].result, /plain notes/, "the rest of the folder is read as ever");
+    assert.equal(said.length, 1);
+    assert.match(said[0], /asked about every command/);
+  });
+
+  await t.test("in a project too, with Claude Code's folder elsewhere, and nothing else is asked about than before", async (t) => {
+    const { steps, said, offered } = await reads(t, {
+      at: "project", config: "conf (x) [y]", mine: { env: { ANTHROPIC_AUTH_TOKEN: OWN }, permissions: { allow: ["Read"] } },
+      calls: ({ home, claude }) => [
+        read(home, ".undivided/connections.json"), read(claude, ".credentials.json"), read(claude, ".claude.json"), read(claude, "settings.json"), bash(`cat "${claude}/.credentials.json"`),
+        ...SPREAD.map((c) => bash(c.replace(/ \./, " ../."))),
+        bash("cat notes.txt"), bash("touch new.txt"), bash("npm test --x"),
+      ],
+    });
+    assert.ok(steps.slice(0, 5).every((s) => s.ok === false && !s.asked));
+    assert.ok(steps.slice(5, 9).every((s) => s.asked));
+    assert.ok(steps.slice(9, 11).every((s) => s.ok && !s.asked), JSON.stringify(steps.slice(9)));
+    assert.deepEqual(offered, ['Always allow commands starting with "npm test"'], "the rule this Claude Code would save is as wide as it is said to be (src/adapter/answers.js)");
+    assert.deepEqual(said, []);
+  });
+
+  await t.test("nor when the person's settings add the home folder to every session's", async (t) => {
+    const { steps } = await reads(t, { at: "project", mine: { permissions: { additionalDirectories: ["~/"] } }, calls: () => [bash("cat ../.undivided/*"), bash("grep -r made-up ~/.undivided")] });
+    assert.ok(steps.every((s) => s.asked));
   });
 
   await t.test("choosing a folder runs none of its hooks and reaches none of its MCP servers, and still lists its commands", async (t) => {

@@ -59,9 +59,11 @@
   --fade: 420ms;
   --column: 42rem;
   --side: 3rem;
-  --line-b: 9.5rem;
+  --line-b: calc(9.5rem * var(--foot));
+  --head-more: 0rem; /* what the head of a project's screen grows by, where another project's name has a row of its own (session.css) */
   --head: 4.4rem; /* the head of a project's screen: a panel that lies over the conversation begins under it */
-  --top: clamp(5.5rem, 20vh, 11.5rem); /* where the one thing to read begins, on every screen */
+  --top: clamp(4rem, 16vh, 9rem); /* where the one thing to read begins, on every screen */
+  --col-2: 13rem; /* the first of two columns, in every list that has two */
   --x: max(var(--side), (100% - var(--column)) / 2); /* the one left edge */
 }
 @media (prefers-color-scheme: light) { :root:not([data-light="dark"]) { color-scheme: light; } }
@@ -74,6 +76,13 @@
 :root[data-size="small"] { --text: 0.875; }
 :root[data-size="large"] { --text: 1.15; }
 :root[data-size="larger"] { --text: 1.3; }
+/* What is under the line is words, so the line stands higher where the words are larger: by --foot, on every screen alike, so it still never moves. */
+:root { --foot: 1; }
+:root[data-size="large"] { --foot: 1.12; }
+:root[data-size="larger"] { --foot: 1.24; }
+:root[data-face="dyslexia"] { --foot: 1.18; }
+:root[data-face="dyslexia"][data-size="large"] { --foot: 1.36; }
+:root[data-face="dyslexia"][data-size="larger"] { --foot: 1.6; }
 /* the three sizes */
 :root { --t-say: calc(2.25rem * var(--text)); --t-read: calc(1.0625rem * var(--text)); --t-small: calc(0.875rem * var(--text)); }
 
@@ -94,7 +103,7 @@ body {
   font: var(--w-read) var(--t-read) / 1.6 var(--face);
   -webkit-font-smoothing: antialiased;
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
 }
 h1, h2, h3, p { margin: 0; }
 h1, h2, h3 { font-weight: var(--w-name); }
@@ -155,6 +164,8 @@ input.mine::placeholder { font-family: var(--face); font-weight: var(--w-read); 
 /* a choice is a word: a real select, as wide as what it says */
 select { background: none; border: 0; border-bottom: 1px solid var(--edge); border-radius: 0; padding: 0 0 1px; color: var(--page-ink); cursor: pointer; max-width: 100%; field-sizing: content; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
 select:hover { border-bottom-color: var(--focus); }
+/* a choice there is nothing to choose in is only what it says */
+select:disabled { border-bottom-color: transparent; opacity: 1; color: inherit; cursor: default; }
 select option { background: var(--page-raised-glass); color: var(--page-ink); }
 @supports (appearance: base-select) {
   select, ::picker(select) { appearance: base-select; }
@@ -174,7 +185,7 @@ select option { background: var(--page-raised-glass); color: var(--page-ink); }
 
 /* ---- the three places of every screen ----------------------------------------------------------------------------------------------- */
 
-.stage { position: relative; z-index: 1; display: grid; min-height: 0; }
+.stage { grid-row: 2; position: relative; z-index: 1; display: grid; min-height: 0; }
 .screen { grid-area: 1 / 1; min-height: 0; min-width: 0; opacity: 0; visibility: hidden; position: relative; }
 .screen.is-current { opacity: 1; visibility: visible; }
 /* a moment has the whole stage: the screen under it is out of sight and out of reach (moments.js) */
@@ -212,7 +223,8 @@ body[data-ready] .pane, body[data-ready] .ov-col, body[data-ready] .moment, body
 
 /* ---- what the app itself has to say: at the top, over both screens ------------------------------------------------------------------ */
 
-.banners { position: absolute; top: 0; left: 0; right: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+/* in the page, not over it: what is under one moves down, and can still be read and pressed */
+.banners { grid-row: 1; position: relative; z-index: 30; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
 .banners > * { pointer-events: auto; }
 .banners > .banner, .banners > .heldq { width: 100%; max-height: 40vh; overflow-y: auto; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem 1.6rem; padding: 0.9rem max(var(--side), (100% - var(--column)) / 2); background: var(--page-raised-glass); color: var(--page-ink); border-bottom: 1px solid var(--line-2); font-size: var(--t-small); }
 .banners > .banner > span { flex: 1 1 16rem; overflow-wrap: anywhere; }
@@ -223,15 +235,36 @@ body[data-ready] .pane, body[data-ready] .ov-col, body[data-ready] .moment, body
 /* ---- smaller windows -------------------------------------------------------------------------------------------------------------- */
 
 @media (max-width: 44rem) {
-  :root { --veil: light-dark(rgba(243, 238, 229, 0.4), rgba(13, 17, 22, 0.64)); --room: 66; --head: 5.4rem; --side: 1.35rem; --line-b: 8rem; --top: clamp(4.5rem, 13vh, 7rem); --t-say: calc(1.75rem * var(--text)); }
+  :root { --veil: light-dark(rgba(243, 238, 229, 0.4), rgba(13, 17, 22, 0.64)); --room: 66; --head: 5.4rem; --side: 1.35rem; --line-b: calc(8rem * var(--foot)); --top: clamp(4rem, 12vh, 6.5rem); --t-say: calc(1.75rem * var(--text)); }
   .say.long { font-size: calc(1.375rem * var(--text)); }
+  .whole { display: inline-block; max-width: 100%; white-space: normal; } /* a name wider than the window in large words breaks, where it would run out of sight */
   .under-do { gap: 0 1.35rem; }
   .under-do button { min-height: 2.75rem; }
 }
-/* the largest text on a phone: the foot has to hold more of it, on every screen alike, so the horizon still never moves */
-@media (max-width: 44rem) and (min-height: 701px) { :root[data-size="larger"] { --line-b: 11.5rem; } }
 /* a short window: the line stands lower, so what is read has the room */
-@media (max-height: 700px) { :root { --line-b: 5.6rem; --top: clamp(3.5rem, 12vh, 6rem); --t-say: calc(1.75rem * var(--text)); } .under { padding-top: 0.55rem; } }
+@media (max-height: 700px) { :root { --line-b: calc(5.6rem * var(--foot)); --top: clamp(3rem, 12vh, 6rem); --t-say: calc(1.75rem * var(--text)); } .under { padding-top: 0.55rem; } }
+
+/* A window as low as this is one that was made four times as large to be read. The three places have no room to stand still in: the screen is one page
+   that scrolls, everything on it in its order, and nothing lies over anything. */
+@media (max-height: 380px) {
+  :root { --head: 0rem; }
+  .scene { display: none; }
+  .stage > .screen, .stage > .moment { overflow: hidden auto; }
+  .ov-col, .pane { position: relative; inset: auto; min-height: 100%; grid-template-rows: repeat(3, max-content); }
+  .moment { grid-template-rows: repeat(3, max-content); align-content: start; }
+  .panes { position: static; }
+  .above, .ov-foot, .under, .moment .under, .fresh .above, .fresh .under { height: auto; overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .above, .ov-foot, .fresh .above, .moment[data-kind] .above { padding-top: 1.2rem; padding-bottom: 1rem; }
+  .under { padding-bottom: 1rem; }
+}
+
+/* The system's own colours (forced colours): the picture goes, and the lines are lines, since a background is not drawn. */
+@media (forced-colors: active) {
+  .scene, .veil { display: none; }
+  .sill::after, .promptform::after { height: 0; background: none; border-bottom: 1px solid CanvasText; }
+  .sill:has(:focus)::after, .promptform:focus-within::after { border-bottom: 2px solid Highlight; }
+  .say { line-height: 1.4; }
+}
 
 /* ---- still, when asked to be ------------------------------------------------------------------------------------------------------- */
 

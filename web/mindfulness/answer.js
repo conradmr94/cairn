@@ -30,6 +30,14 @@ export function createAnswer(page) {
   sn.form.addEventListener("focusout", line);
 
   return {
+    /** Whether what is asked is in sight: while the conversation is read in its place, nothing answers it. */
+    inView: () => !screen.hasAttribute("data-reading-back"),
+    /** Brings it back into sight, from under whatever is over it (Ctrl+. and r). */
+    show() {
+      if (screen.hasAttribute("data-reading-back")) read(false);
+      page.controls.close(false);
+      if (!globalThis.matchMedia?.("(min-width: 1100px)")?.matches) page.panels.close(false);
+    },
     /** With every render inside a project, after the kit has drawn the request. */
     render() {
       const asks = !sn.request.hidden;
@@ -37,7 +45,7 @@ export function createAnswer(page) {
       const answers = asks ? sn.request.querySelector(".actions") : null;
       if (answers && back.parentNode !== answers) {
         read(false); // another request: it is what shows
-        answers.insertBefore(back, answers.querySelector(".ask-no")); // over the line, so before it for Tab too
+        answers.append(back); // after the reason, which follows the answers at once for Tab
       }
       if (!asks && screen.hasAttribute("data-reading-back")) read(false);
       line();

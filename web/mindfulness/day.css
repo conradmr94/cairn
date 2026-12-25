@@ -1,7 +1,6 @@
 /* The end of the day (day.js): each of today's projects, where it stands, and a line for next time under it. */
-.moment[data-kind="day"] .above { padding-top: max(3.5rem, calc(var(--top) * 0.75)); }
 .day-list { list-style: none; margin: 1.8rem 0 0; padding: 0; }
-.day-list li { display: grid; grid-template-columns: 11.5rem minmax(0, 1fr); gap: 0 1.5rem; align-items: baseline; padding: 0.7rem 0; }
+.day-list li { display: grid; grid-template-columns: var(--col-2) minmax(0, 1fr); gap: 0 1.5rem; align-items: baseline; padding: 0.7rem 0; }
 .day-list .name { font-weight: var(--w-name); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .day-stands { font-size: var(--t-small); color: var(--page-ink-said); }
 .day-stands[data-stands="waiting"] { color: var(--page-ink-wait); }

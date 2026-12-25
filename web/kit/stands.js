@@ -3,7 +3,10 @@
 //
 //   standsOf(x)             -> "working" | "waiting" | "finished" | "stopped" | "failed" | "closed" | "new"
 //   projectStands(rows)     -> the same, for all of a project's sessions: what needs you first, then what works, then the newest
-//   standsWords(stands)     -> { say, still }   whole sentences: "It has finished."  "Nothing is running."
+//   standsWords(stands, n)  -> { say, still }   whole sentences: "It has finished."  "Nothing is running." `n`: background tasks that still run
+//   runningBehind(x)        -> how many background tasks still run, whatever became of the turn that started them
+//   projectBehind(rows)     -> the same, for all of a project's sessions
+//   behindWords(n)          -> "One background task is still running."  "" for none
 //   beganAt(state)          -> when what it works on now, or worked on last, was asked (epoch ms, or null)
 //   sinceAt(state)          -> when it came to stand as it does
 //
@@ -44,16 +47,29 @@ export function projectStands(rows) {
   return ORDER.find((s) => all.includes(s)) ?? all.find((s) => s !== "closed") ?? "closed";
 }
 
+/** How many background tasks still run in a project, over all its sessions. */
+export const projectBehind = (rows) => (rows ?? []).reduce((n, r) => n + runningBehind(r), 0);
+
 const WORDS = {
   working: { say: "It is still working.", still: "It goes on without you." },
   waiting: { say: "It is waiting for your answer.", still: "It will wait." },
   finished: { say: "It has finished.", still: "Nothing is running." },
-  stopped: { say: "It was stopped.", still: "Nothing is running." },
+  stopped: { say: "You stopped it.", still: "Nothing is running." },
   failed: { say: "It was stopped by an error.", still: "Nothing is running." },
   closed: { say: "It is closed.", still: "Nothing is running." },
   new: { say: "Nothing has been asked here yet.", still: "Nothing is running." },
 };
-export const standsWords = (stands) => WORDS[stands] ?? WORDS.closed;
+export function standsWords(stands, behind = 0) {
+  const words = WORDS[stands] ?? WORDS.closed;
+  return behind > 0 && words.still === WORDS.closed.still && stands !== "closed" ? { ...words, still: behindWords(behind) } : words;
+}
+
+export function runningBehind(x) {
+  if (!x || typeof x !== "object" || x.ended === true) return 0;
+  return Array.isArray(x.background) ? x.background.filter((b) => b?.running === true).length : Number.isInteger(x.background) && x.background > 0 ? x.background : 0;
+}
+
+export const behindWords = (n) => (n > 0 ? `${n === 1 ? "One background task is" : `${n} background tasks are`} still running.` : "");
 
 const timeOf = (ts) => {
   const t = typeof ts === "number" ? ts : Date.parse(ts ?? "");

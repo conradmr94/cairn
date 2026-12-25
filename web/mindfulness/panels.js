@@ -7,14 +7,14 @@ import { setTextIfChanged } from "../kit/composer.js";
 import { createFilesPart } from "../kit/files.js";
 import { createTerminalPart } from "../kit/terminal.js";
 import { wireGrip } from "./grip.js";
-import { pageStorage } from "./common.js";
+import { pageStorage, projectName } from "./common.js";
 
 /** Each panel's title, its key, and whether a past session (which is only read) has it too. */
 const PANELS = {
   changes: { title: "Changes", key: "d", past: true },
   files: { title: "Files", key: "f", past: true },
   terminal: { title: "Terminal", key: "x", past: false },
-  tasks: { title: "Background tasks", key: "a", past: false },
+  tasks: { title: "Tasks and context", key: "a", past: false },
 };
 const NARROW = "(max-width: 44rem)";
 
@@ -116,6 +116,7 @@ export function createPanels(page) {
     // A run that is going shows by the word Terminal, whichever panel is open; the part draws what the store holds.
     terminalPart.session(meta?.handle ?? ""); // its own history of commands per session, and a run the session kept
     terminalPart.update(meta?.shell ?? null);
+    terminalPart.place(projectName(state?.cwd ?? null));
     setTextIfChanged($("panel-terminal-on"), meta?.shell?.running ? "running" : "");
     if (sideOpen && !panelOffered(sideOpen)) return closeSide(false);
     // The kit closed the changes itself (another session came): its panel goes with it.

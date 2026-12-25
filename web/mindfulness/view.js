@@ -57,6 +57,7 @@ import { createAgain } from "./again.js";
 import { createDay } from "./day.js";
 import { createKeys } from "./keys.js";
 import { rootOf } from "./words.js";
+import { keepWritten, takeWritten } from "./common.js";
 
 /**
  * What the files of the page share. Only view.js writes `state`, `meta`, `which` and `seen`.
@@ -111,13 +112,18 @@ export function createView(actions, kit, own) {
     pickDone: (r) => page.arrive.pickDone(r),
     toList: () => page.leave.open(),
     heldBack: () => null,
+    requestSeen: () => page.answer.inView(),
+    showRequest: () => page.answer.show(),
+    escapeAgain: () => page.now.escapeAgain(),
     render: () => render(),
   });
   const sn = session.nodes;
-  Object.assign(page, { session, sn, here: () => (page.which === null ? null : { which: page.which, sessionId: page.state?.id ?? page.seen?.sessionId ?? null }), reach, lightChanged: () => scene.draw(), lit: () => page.state && light(body.dataset.screen === "session") });
+  Object.assign(page, { session, sn, here: () => (page.which === null ? null : { which: page.which, sessionId: page.state?.id ?? page.seen?.sessionId ?? null }), reach, lightChanged: () => scene.draw(), redraw: () => render(), lit: () => page.state && light(body.dataset.screen === "session") });
 
   // Started with --fake or --demo: said once, in one place that is always there, so nobody takes what the fake agent says for Claude's.
-  if (document.querySelector('meta[name="undivided-fake"]')) body.append(el("p", { class: "fake-mark", text: "A made-up agent answers here. Nothing is sent to Claude." }));
+  // Where the window has no room for it beside the column, the stylesheet shows it under the words of the overview and of a new session instead.
+  const MADE_UP = document.querySelector('meta[name="undivided-fake"]') ? "A made-up agent answers here. Nothing is sent to Claude." : "";
+  if (MADE_UP) body.append(el("p", { class: "fake-mark", text: MADE_UP }));
 
   const lines = (page.lines = createLines(page));
   const moments = (page.moments = createMoments(page));
@@ -128,6 +134,7 @@ export function createView(actions, kit, own) {
   const pages = (page.pages = createPages(page));
   const leave = (page.leave = createLeave(page));
   const overview = (page.overview = createOverview(page));
+  if (MADE_UP) for (const under of [$("ov-col").querySelector(".under"), pages.fresh.node.querySelector(".under")]) under.append(el("p", { class: "fake-mark flow", text: MADE_UP }));
   const now = (page.now = createNow(page, own));
   const conversation = (page.conversation = createConversation(page));
   const answer = (page.answer = createAnswer(page));
@@ -164,7 +171,7 @@ export function createView(actions, kit, own) {
     }
     const open = (meta.sessions ?? []).filter((x) => !x.ended);
     const first = isUnheard(meta) ? null : (open.find((x) => standsOf(x) === "waiting") ?? open.find((x) => standsOf(x) === "working"));
-    if (!first) return scene.set({ cwd: null, stands: "closed", began: null, since: null, land: false });
+    if (!first || pages.isOpen || page.settings.isOpen) return scene.set({ cwd: null, stands: "closed", began: null, since: null, land: false });
     scene.set({ cwd: rootOf(first.cwd ?? null), stands: standsOf(first), began: time(first.turnStartedAt), since: null, land: false });
   }
 
@@ -231,13 +238,19 @@ export function createView(actions, kit, own) {
       // Going in: the message box (a past one is read: the conversation). Coming out: the project just left, so Enter goes back.
       if (inSession) (reading || sn.prompt.disabled || (picked && forRequest) ? sn.log : sn.prompt).focus();
       else overview.focus();
+    } else if (arrived && inSession && (lost(document.activeElement) || nodes.tray.contains(document.activeElement))) {
+      // From one session to another. More was the one before's: it closes, so that Enter on Fork does not fork the fork, and the cursor is on the work.
+      controls.close(false);
+      box.focusWork();
     }
+    restarted();
     session.renderBanners();
     if (inSession) {
       const { state } = page;
       // Only the session's own state says where it stands; until it has come (cwd still null), what the lists know stands.
       if (state.cwd) page.seen = { which, past: reading, cwd: state.cwd, stands: reading ? "closed" : standsOf(state), href: hereHref(), sessionId: state.id };
       lines.settle(page.here());
+      if (page.meta.handle && state.cwd) box.settle(which, state.id);
       arrive.render(); // before the conversation is drawn: whether you stand in the doorway first
       page.again.render();
       wait.render(); // and a request comes to a clear page
@@ -259,6 +272,17 @@ export function createView(actions, kit, own) {
       // Transitions only once the first screen is drawn: a page opened on a session does not fade into it.
       requestAnimationFrame(() => setTimeout(() => (body.dataset.ready = ""), 0));
     }
+  }
+
+  const lost = (node) => !node || node === body || Boolean(node.closest?.("[hidden]"));
+
+  // Undivided was started again: this page belongs to the launch before, and can reach nothing until it is read again. What is written in it comes along.
+  const reload = el("button", { type: "button", class: "go", text: "Reload this page" });
+  reload.addEventListener("click", () => actions.reload());
+  const again = el("div", { id: "restarted", class: "banner", role: "alert", hidden: true }, el("span", { text: "Undivided was started again. Reload this page to go on. What you have written stays." }), reload);
+  $("banners").append(again);
+  function restarted() {
+    if (again.hidden === page.meta.restarted) again.hidden = !page.meta.restarted;
   }
 
   /** Where a session is, as the lists say, before its own state has come. */
@@ -296,10 +320,15 @@ export function createView(actions, kit, own) {
   // decided from their being empty.
   const readLines = () => lines.read().then((first) => first && render());
   let silent = false; // when Undivided answers again, what it could not be given before is offered again (lines.js)
+  // What a reload would have lost: a draft, and a line the server does not have yet.
+  const written = takeWritten();
+  box.restore(written?.drafts);
+  lines.restore(written?.lines);
   readLines();
   /** You are leaving this window, or it is closing: what was not kept yet is, and that you were here. */
   function away() {
     lines.flush();
+    keepWritten({ drafts: box.written(), lines: lines.unsent() });
     if (page.state?.cwd && (page.meta?.handle || page.meta?.reading)) lines.visit(page.state.cwd);
   }
   document.addEventListener("visibilitychange", () => document.hidden && away());

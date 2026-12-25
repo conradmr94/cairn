@@ -6,12 +6,12 @@ Undivided starts Claude Code and runs commands on your computer, as you. A fault
 
 Please do not open an issue, a discussion or a pull request for a security problem. Report it privately:
 
-1. Open the **Security** tab of this repository on GitHub.
+1. Open the **Security** tab of [the repository on GitHub](https://github.com/conradmr94/cairn).
 2. Choose **Report a vulnerability** and fill in the form. Only the maintainers can read it.
 
 If that button is not there, open an issue that says only that you have a security report and need a private way to send it. Leave out every detail.
 
-It helps to say which version or commit, which system, how it was started (`--host`, `--no-auth`), what you did, and what happened. Use made-up keys and passwords. If a real one was exposed, replace it first and do not send it.
+It helps to say which version (`undivided --version`) or commit, which system, how it was started (`--host`, `--no-auth`), what you did, and what happened. Use made-up keys and passwords. If a real one was exposed, replace it first and do not send it.
 
 This is a small project. There is no bounty, and no promised time for an answer. You will be told what we find, and credited in the notes for the fix if you want to be.
 
@@ -46,15 +46,16 @@ Undivided is a web server on your own computer whose page can start an agent, an
 
 ### Your keys and your Claude login
 
-- A session is given one credential, and that goes only to its own address. A Claude login does not go to a gateway, and a gateway's key does not go to Anthropic.
+- A session is given one credential and the one address it is for. A Claude login does not go to a gateway, and a gateway's key does not go to Anthropic. A gateway that redirects is the exception, and is [listed below](#what-it-does-not-protect-against).
 - A key found in your shell is offered, and never used without your saying so.
 - Saved keys are in `~/.undivided/connections.json`, readable only by your user. They are never sent to the page, and are taken out of what a session or a command prints where they can be recognised.
+- The agent's own tools may not open the files that hold your Claude login, the saved keys, the password's hash and the lines you wrote. In a session that has those files inside its folder, as one in your home folder does, you are asked about every command.
 
 ### Answering by accident
 
 A request is answered only by a person, on purpose. No timer answers one, typing does not, and a request that has just appeared takes no answer for a moment. A way to make the page say yes that the person did not mean is a security problem, and we want to know of it.
 
-A way around any of the rules above is a vulnerability. Please report it.
+A way around any of the rules above is a vulnerability, unless it is one of the limits listed next. Please report it.
 
 ## What it does not protect against
 
@@ -63,8 +64,9 @@ These are known, and mostly the same as using Claude Code in a terminal:
 - **The agent itself.** Commands you allow run as you. Undivided shows you the request and is not a sandbox.
 - **A program already running as you.** It can read your files, the saved keys among them, and could run `claude` itself.
 - **Another user of the same computer.** Without `--host` there is no login, and anyone who can open 127.0.0.1 on that computer can use the page as you. Do not run Undivided on a computer you share with people you do not trust.
-- **Commands and hooks reading the session's key.** Claude Code has to have the key, and what it starts may be able to see it. Use a key with a spending limit.
-- **A key in another form.** One that is printed in pieces, or encoded, may still show. Claude Code's own transcripts are not cleaned.
+- **Commands and hooks reading a key.** Claude Code has to have the session's key, and what it starts may be able to see it. A command you allow can also read the files your login and keys are in. Use a key with a spending limit.
+- **A gateway that redirects.** When a gateway answers with a redirect to another address, Claude Code follows it, and a key sent as `x-api-key` goes along. A key sent as `Authorization: Bearer` does not, so choose that where the gateway takes both.
+- **A key in another form.** One that is broken up by other characters, or encoded, may still show. Claude Code's own transcripts are not cleaned.
 - **Settings managed by an administrator.** They stand above everything Undivided sets.
 - **What Claude Code, a gateway or a cloud does** with what a session sends them.
 - **The key file is not encrypted**, and is not in the system's keychain.
