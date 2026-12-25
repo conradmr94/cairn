@@ -18,6 +18,9 @@
 //         name of a credential, an address, a helper or a proxy, so a project cannot name one, change one or blank one. (A project that
 //         blanked the person's gateway key would have had their login sent to the gateway in its place.) The person's own key is in it
 //         then, so it goes over stdin: never as an argument, and never into a file or a log. A saved key is not in it.
+//       * a command of the person's that adds headers to requests (`customHeadersHelper`) is always turned off, and they are told (HEADERS_WORDS).
+//         Claude Code takes one from their own file only and reads that again in the middle of a turn, so it cannot be kept with its address: a
+//         token made for a new gateway went to the old one.
 //   - A credential and its address are pinned together, so that they are always of one pair: also when the person changes their settings
 //     while Claude Code runs, which reads them again. src/adapter/claude.js looks before each message whether they changed, and then starts
 //     Claude Code again on the new ones.
@@ -56,6 +59,7 @@ import { FileFailed, createOwnFile } from "./own-file.js";
 export const OPENROUTER = "https://openrouter.ai/api";
 export const LOGIN = "Claude login";
 export const MANAGED = "CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST";
+export const HEADERS_WORDS = "Your Claude Code settings name a command that adds headers to requests (customHeadersHelper). Undivided does not run it. A gateway that needs those headers will refuse this session.";
 const QUIET = "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC";
 
 // What Claude Code reads a credential from (https://code.claude.com/docs/en/env-vars, and the names its program holds).
@@ -100,7 +104,7 @@ export class ConnectionRefused extends Error {
   }
 }
 
-// What Claude Code takes as "on" for a switch: these four words, and nothing else (read in the program that comes with the Agent SDK 0.3.337).
+// What Claude Code takes as "on" for a switch: these four words, and nothing else (seen with the program that comes with the Agent SDK 0.3.358).
 const on = (v) => typeof v === "string" && ["1", "true", "yes", "on"].includes(v.trim().toLowerCase());
 const cloudOf = (provider) => CLOUDS.find((c) => c.provider === provider) ?? null;
 /** The cloud an environment turns on for Claude Code, or null. */
@@ -200,20 +204,20 @@ function readText(file) {
   }
 }
 
-/** A Claude Code settings file, as far as it is about this: { env, apiKeyHelper, folders?, unread? } (`folders`: those a session may work in beside its own). One that is not there is empty; `unread`: it is there and is not JSON. */
+/** A Claude Code settings file, as far as it is about this: { env, apiKeyHelper, addsHeaders?, folders?, unread? } (`addsHeaders`: it names a customHeadersHelper; `folders`: those a session may work in beside its own). One that is not there is empty; `unread`: it is there and is not JSON. */
 function readSettings(file) {
   const text = readText(file);
   try {
     const raw = text === null ? {} : JSON.parse(text.replace(/^\uFEFF/, ""));
     const vars = Object.fromEntries(Object.entries(raw?.env && typeof raw.env === "object" ? raw.env : {}).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)).map(([k, v]) => [k, String(v)]));
     const folders = [raw?.permissions?.additionalDirectories].flat().filter((d) => typeof d === "string" && d);
-    return { env: vars, apiKeyHelper: typeof raw?.apiKeyHelper === "string" ? raw.apiKeyHelper : "", ...(folders.length ? { folders } : {}) };
+    return { env: vars, apiKeyHelper: typeof raw?.apiKeyHelper === "string" ? raw.apiKeyHelper : "", ...(typeof raw?.customHeadersHelper === "string" && raw.customHeadersHelper.trim() ? { addsHeaders: true } : {}), ...(folders.length ? { folders } : {}) };
   } catch {
     return { env: {}, apiKeyHelper: "", unread: true };
   }
 }
 
-/** The person's own Claude Code settings: { env, apiKeyHelper, folders?, unread? }. */
+/** The person's own Claude Code settings: { env, apiKeyHelper, addsHeaders?, folders?, unread? }. */
 export const readUserSettings = (env = process.env) => readSettings(path.join(env.CLAUDE_CONFIG_DIR || path.join(env.HOME || env.USERPROFILE || os.homedir(), ".claude"), "settings.json"));
 
 /** Whether settings have a credential of any kind in them. (A key helper is a command, and no secret by itself.) */
@@ -221,7 +225,7 @@ export const holdsCredential = (settings) => [...LOGINS, ...KEYS, ...CLOUD_KEYS]
 
 /**
  * The settings Claude Code reads for a project in `cwd`: a list of { env, ... }. The shared ones are those of the folder itself. The local ones
- * (settings.local.json) are also those of the repository the folder is in and, in a second working tree, of the first (seen with 2.1.337).
+ * (settings.local.json) are also those of the repository the folder is in and, in a second working tree, of the first (seen with 2.1.358).
  */
 export function readProjectSettings(cwd) {
   const at = (dir, name) => path.join(dir, ".claude", name);
@@ -290,7 +294,7 @@ export function childEnv(env, connection = { kind: "login" }, { variables = [], 
 }
 
 /**
- * The settings that go in at the level of `--settings`, above the person's, the project's and the local files: { apiKeyHelper, env }.
+ * The settings that go in at the level of `--settings`, above the person's, the project's and the local files: { apiKeyHelper, customHeadersHelper, env }.
  * For the login and a cloud every name of a credential or an address is in it, with the value it has for the person: it can hold their own
  * key, so it is for Claude Code's stdin only. A saved key is never in it.
  */
@@ -302,11 +306,11 @@ export function pinnedSettings(env, connection = { kind: "login" }, user = { env
     pins[MANAGED] = ""; // with it Claude Code would leave out the settings files, and this with them
     for (const k of ADDRESSES) pins[k] = "";
     pins.ANTHROPIC_BASE_URL = user.env.ANTHROPIC_BASE_URL ?? "";
-    return { apiKeyHelper: user.apiKeyHelper, env: { ...pins, ...network(env, user) } };
+    return { apiKeyHelper: user.apiKeyHelper, customHeadersHelper: "", env: { ...pins, ...network(env, user) } };
   }
   for (const k of [...ADDRESSES, ...CLOUD_REST]) pins[k] = child[k] ?? "";
   const net = network(env, user);
-  return { apiKeyHelper: "", env: { ...pins, ...net, NO_PROXY: child.NO_PROXY ?? "", no_proxy: child.no_proxy ?? "", [QUIET]: child[QUIET] } };
+  return { apiKeyHelper: "", customHeadersHelper: "", env: { ...pins, ...net, NO_PROXY: child.NO_PROXY ?? "", no_proxy: child.no_proxy ?? "", [QUIET]: child[QUIET] } };
 }
 
 /**

@@ -6,7 +6,7 @@ import { describeSuggestions } from "../src/adapter/answers.js";
 const words = (...rules) => describeSuggestions([{ type: "addRules", rules: rules.map(([toolName, ruleContent]) => ({ toolName, ruleContent })), behavior: "allow", destination: "localSettings" }]).shown[0].label.replace("Always allow ", "");
 
 test("a rule with a star says that it is for more than one command", () => {
-  // As the Claude Code that comes with the Agent SDK writes them (2.1.337), and as it did before.
+  // As the Claude Code that comes with the Agent SDK writes them (2.1.337, 2.1.358), and as it did before.
   assert.equal(words(["Bash", "npm test *"]), 'commands starting with "npm test"');
   assert.equal(words(["Bash", "npm test:*"]), 'commands starting with "npm test"');
   assert.equal(words(["Bash", "npm run *"], ["Bash", "node x.js"]), 'commands starting with "npm run" and the command "node x.js"');
@@ -15,6 +15,13 @@ test("a rule with a star says that it is for more than one command", () => {
   assert.equal(words(["Bash", "git * push *"]), 'commands that match "git * push *", where * stands for anything');
   for (const all of ["*", ":*", undefined, ""]) assert.equal(words(["Bash", all]), "any command");
   assert.equal(words(["PowerShell", "npm test *"]), 'commands starting with "npm test"');
+});
+
+test("the rule for moving files while edits are accepted is not shown as a command", () => {
+  const rule = (destination) => describeSuggestions([{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "mv files and folders in Accept edits this session" }], behavior: "allow", destination }]).shown[0];
+  assert.equal(rule("session").label, "Always allow moving and renaming files in this session's folders (mv), while file edits are accepted without asking");
+  assert.equal(rule("session").where, "this session only");
+  assert.match(rule("localSettings").label, /^Always allow the command "mv files/, "anywhere else it is a rule like any other");
 });
 
 test("one command is one command", () => {

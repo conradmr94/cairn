@@ -58,11 +58,16 @@ function commandWords(content) {
   return STAR.test(content) ? `commands that match "${content}", where * stands for anything` : `the command "${content}"`;
 }
 
+// Not a command: what Claude Code (from 2.1.340) offers for `mv` while edits are accepted. It lets every later `mv` inside the session's folders through,
+// and only in that mode; one that leads out of them or to a protected file is asked about as before.
+const MOVES = "mv files and folders in Accept edits this session";
+
 /** What a rule about a tool allows, in words that are as wide as the rule is; null for one that names no tool. */
-function ruleWords(rule) {
+function ruleWords(rule, destination) {
   const tool = isText(rule?.toolName) && rule.toolName ? rule.toolName : null;
   if (!tool) return null;
   const content = isText(rule.ruleContent) && rule.ruleContent ? rule.ruleContent : null;
+  if (tool === "Bash" && content === MOVES && destination === "session") return "moving and renaming files in this session's folders (mv), while file edits are accepted without asking";
   if (tool === "Bash" || tool === "PowerShell") return commandWords(content ?? "*");
   if (!content) return tool;
   const folder = tool === "Read" || tool === "Edit" ? /^(?:\/(\/.*)|(~.*))\/\*\*$/.exec(content) : null; // "//" begins a whole path
@@ -78,7 +83,7 @@ function describeOne(s) {
   switch (s.type) {
     case "addRules": {
       const verb = isText(s.behavior) && Object.hasOwn(VERB, s.behavior) ? VERB[s.behavior] : null;
-      const words = Array.isArray(s.rules) ? s.rules.map(ruleWords) : [];
+      const words = Array.isArray(s.rules) ? s.rules.map((r) => ruleWords(r, destination)) : [];
       if (!verb || !words.length || words.some((w) => !w)) return null;
       return { kind: "rule", label: `${verb} ${words.join(" and ")}`, destination, where };
     }

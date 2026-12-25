@@ -146,7 +146,7 @@ import { assertSessionId, isSessionId } from "./session-id.js";
 import { checkImages, describeImages, imageBlocks } from "./images.js";
 import { checkCommand, cliOnlyNames, offeredCommands, slashName, terminalCommandsOf } from "./commands.js";
 import { ActRefused, checkTitle, rewindAnswer } from "./acts.js";
-import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, createKeyStream, pinnedSettings, readProjectSettings, readUserSettings, redact } from "../connections.js";
+import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, createKeyStream, HEADERS_WORDS, pinnedSettings, readProjectSettings, readUserSettings, redact } from "../connections.js";
 import { HOME_WORDS, holdsPrivate, privateRules } from "./private-rules.js";
 
 // Every mode Claude Code has but the bypass one (N4): `auto` lets its classifier decide and still asks when unsure; `dontAsk` denies
@@ -622,6 +622,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       push(mapper.note({}));
       if (connections) push([mapper.event("connection", describeChosen(connected.connection))]);
       if (connected.private) push([mapper.event("notice", { message: HOME_WORDS })]);
+      if (connected.user.addsHeaders && ["login", "cloud"].includes(connected.connection.kind)) push([mapper.event("notice", { message: HEADERS_WORDS })]);
 
       function buildOptions() {
         const o = {

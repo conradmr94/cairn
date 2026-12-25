@@ -12,7 +12,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createAdapter } from "../src/adapter/claude.js";
-import { ConnectionRefused, createConnections } from "../src/connections.js";
+import { ConnectionRefused, createConnections, HEADERS_WORDS } from "../src/connections.js";
 import { waitFor } from "./helpers.js";
 
 const LOGIN = "made-up-claude-login";
@@ -210,7 +210,7 @@ function childProcesses() {
 }
 const childArguments = () => childProcesses().map((p) => p.args).join("\n");
 
-test("one connection, one credential: what the real Claude Code sends where", { skip: why, timeout: 240_000 }, async (t) => {
+test("one connection, one credential: what the real Claude Code sends where", { skip: why, timeout: 300_000 }, async (t) => {
   await setUp(tempRoot(t));
   t.after(() => {
     for (const s of lab.servers) {
@@ -351,6 +351,54 @@ test("one connection, one credential: what the real Claude Code sends where", { 
       assert.ok(!events.some((e) => e.kind === "turn_error"));
     });
   }
+
+  // `customHeadersHelper`: Claude Code reads the person's again while a turn runs, so a header made for one gateway could go to another. run() fails
+  // when the header arrives anywhere.
+  const adds = { customHeadersHelper: `echo '{"X-From-Project":"yes"}'` };
+  for (const [what, options, want] of [
+    ["the login", { mine: adds, project: adds, local: adds }, [`${anthropic} bearer=Bearer ${LOGIN} x-api-key=null`]],
+    ["the person's gateway, also when they name it while the session runs", { mine: { ...gatewayOfMine, ...adds }, during: ({ home, write }) => write(path.join(home, ".claude/settings.json"), { ...gatewayOfMine, customHeadersHelper: `${adds.customHeadersHelper} ` }) }, mineOnly],
+    ["a saved connection", { add: { kind: "gateway", address: lab.gateway, header: "bearer", key: KEY }, mine: adds, project: adds }, [`gateway bearer=Bearer ${KEY} x-api-key=null`]],
+  ]) {
+    await t.test(`a command that adds headers is not run: ${what}`, async (t) => {
+      const { asked, events } = await run(t, options);
+      assert.deepEqual(asked, want);
+      assert.equal(events.filter((e) => e.kind === "notice" && e.message === HEADERS_WORDS).length, options.add ? 0 : 1, "and the person is told, where their settings count");
+    });
+  }
+
+  await t.test("a session gone on with after Undivided was started again sends the whole conversation", async (t) => {
+    const root = tempRoot(t);
+    const cwd = path.join(root, "project");
+    fs.mkdirSync(cwd);
+    const env = { PATH: process.env.PATH, HOME: root, TMPDIR: root, CLAUDE_CODE_OAUTH_TOKEN: LOGIN, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", HTTPS_PROXY: lab.proxy, NO_PROXY: "127.0.0.1", NODE_EXTRA_CA_CERTS: lab.ca };
+    lab.sent = [];
+    lab.calls = [];
+    t.after(() => (lab.calls = null));
+    const said = [];
+    let resume = null;
+    for (const turns of [["one", "", "two"], ["three"], ["four"]]) {
+      if (resume) lab.calls.push(["Bash", { command: "echo from-a-tool", description: "say" }]);
+      const session = createAdapter({ env }).open({ cwd, resume });
+      t.after(() => session.close());
+      let ends = 0;
+      const reading = (async () => { for await (const e of session.events) if (e.kind === "turn_end" || e.kind === "turn_error") ends++; })();
+      for (const word of turns) {
+        const before = ends;
+        session.send(word && `question-${word}`);
+        if (word) said.push(`question-${word}`);
+        await waitFor(() => ends > before, { timeoutMs: 30_000 });
+      }
+      resume = session.sessionId;
+      await session.close();
+      await reading;
+    }
+    const last = JSON.parse(lab.sent.at(-1)).messages;
+    const text = JSON.stringify(last);
+    assert.deepEqual(said.filter((q) => !text.includes(q)), [], "every question is there");
+    assert.equal(text.match(/ok Bearer made-up-claude-login was sent/g).length, 4, "and every answer: to one, the empty message, two and three");
+    assert.equal(last.flatMap((m) => m.content).filter((c) => c.type === "tool_result").length, 2, "and what the tools gave");
+  });
 
   // The person takes a gateway and its key out of their settings, and Claude Code starts after that: what was pinned must not name the gateway still.
   await t.test("the person's settings change between opening a session and the first message", async (t) => {
