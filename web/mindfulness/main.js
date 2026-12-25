@@ -35,13 +35,22 @@ function follow(id) {
   route();
 }
 
+/** Opens a session with `open`. When its project brings programs of its own and nobody has said whether they may start, the person is asked first. */
+async function asked(open) {
+  for (;;) {
+    const r = await open();
+    if (r.ok || !r.programs) return r;
+    if (!(await view.askPrograms(r.programs))) return { ok: false, error: "Nothing was started." };
+  }
+}
+
 const actions = {
   // The theme's own. The session's (send, stop, answer, mode, model, effort) are the kit's, added by kit.sessionView.
   async start(cwd, opts = {}) {
     if (starting) return { ok: false, error: "A session is already being started." };
     starting = true;
     $("startbutton").disabled = true;
-    const r = await store.commands.start({ cwd, mode: opts.mode, model: opts.model, effort: opts.effort, connection: opts.connection });
+    const r = await asked(() => store.commands.start({ cwd, mode: opts.mode, model: opts.model, effort: opts.effort, connection: opts.connection }));
     starting = false;
     $("startbutton").disabled = false;
     if (r.ok) {
@@ -79,17 +88,19 @@ const actions = {
   },
   rename: (title, opts) => store.commands.rename(title, opts),
   async fork(opts) {
-    const r = await store.commands.fork(opts);
+    const r = await asked(() => store.commands.fork(opts));
     if (r.ok) follow(r.id);
     return r;
   },
   rewindPreview: (promptId) => store.commands.rewindPreview(promptId),
   async rewind({ to, files, conversation, expect, more }) {
-    const r = await store.commands.rewind({ to, files, conversation, expect, more });
+    const r = await asked(() => store.commands.rewind({ to, files, conversation, expect, more }));
     if (r.ok && r.moved) follow(r.id);
     return r;
   },
   claudeAi: store.claudeAi,
+  programs: (cwd) => store.commands.programs(cwd),
+  setPrograms: (answer) => store.commands.setPrograms(answer),
   dismissError: () => store.meta.clearError(),
   dismissNotice: () => store.meta.clearNotice(),
   readSessions: () => store.meta.refreshSessions({ quiet: true }),
@@ -103,8 +114,9 @@ const actions = {
   },
   /** Resume a past session (the kit's Resume): one another program seems to hold is asked about first, by the kit. */
   async resume(sessionId, opts) {
-    const r = await store.commands.resume(sessionId, { confirm: opts?.confirm });
+    const r = await asked(() => store.commands.resume(sessionId, { confirm: opts?.confirm }));
     if (r.ok) follow(r.id);
+    else if (!r.needsConfirm) view.notBegun();
     return r;
   },
   changes: () => store.commands.changes(),

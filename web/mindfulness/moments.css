@@ -13,7 +13,7 @@
 .moment .under button { color: var(--page-ink-said); }
 .moment .under button:hover { color: var(--page-ink); }
 /* what is agreed to begins higher, so that all of it is in sight where there is room */
-.moment[data-kind="connect"] .above { padding-top: min(var(--top), 4rem); }
+.moment:is([data-kind="connect"], [data-kind="programs"]) .above { padding-top: min(var(--top), 4rem); }
 /* a sentence you wrote may be long: it is read, not shouted */
 .moment .lines .mine { font-size: calc(1.1875rem * var(--text)); line-height: 1.5; }
 /* the picture that was there gives way to the next one (scene.js puts it over it, and takes it away) */

@@ -47,7 +47,7 @@ What to expect on the new computer:
 
 - **Sessions are that computer's own.** Undivided lists the Claude Code sessions stored under `~/.claude/projects/` on the machine it runs on, for whoever is signed in there. Sessions do not travel between computers or accounts by themselves, so the list starts with whatever Claude Code has already done on that machine.
 - **It uses the Claude Code login until you choose something else.** A key in your shell is never used by accident: Undivided says that it is there, and uses it only when you add it. See [Connections](#connections).
-- **Claude Code's own setup applies.** Settings, hooks, MCP servers and skills come from that computer's `~/.claude` and from each project, as they do in the terminal.
+- **Claude Code's own setup applies.** Settings, hooks, MCP servers and skills come from that computer's `~/.claude` and from each project, as they do in the terminal. A project that brings programs of its own is [asked about once](#a-projects-own-programs).
 - **The settings are kept per browser.** Light or dark, the typeface, text size, width, spacing, the bell and the pauses are remembered in the browser, so they are chosen again on a new machine. The lines you write for yourself are kept on the computer Undivided runs on.
 - **It stays on that computer by default.** Undivided listens on 127.0.0.1 only. To open it from another device, see [Using Undivided from another device](#using-undivided-from-another-device). A session goes to claude.ai only if you [connect it](#continue-on-claudeai-beta).
 
@@ -116,6 +116,18 @@ You can name the one thing you are here to do. It stays in the header. It belong
 **More** holds the rest: the mode, the model and the effort, what the session runs on, this project's other sessions, the look, and the keys. **Rename** gives the session a name. **Fork** makes a new session from this one and keeps this one. **Close session** ends it, and you can resume it later.
 
 Under each of your messages are two more. **Fork before this prompt** makes a new session from what came before it. **Rewind to before this prompt** can put back the files the agent changed with its own tools, take the conversation back into a new session, or do both. It waits until no turn is running, and shows what would change before it does anything. It does not undo what shell commands did, and edits you made to those files since then are lost too.
+
+### A project's own programs
+
+A project can bring programs that start with every session: hooks, MCP servers, and settings that run a command. They run as you, and they can read your files and saved keys. The first time you start, resume or fork a session in such a folder, Undivided shows what they are and asks.
+
+- **Let them start**: everything works as in the terminal.
+- **Start without them**: the session gets your own Claude Code settings and nothing of the project's: no hooks, no MCP servers, and also none of its settings, skills, commands and agents. Its rules that refuse something or ask first still count. Its `CLAUDE.md` is not loaded; Claude is told to read it.
+- **Not now**, or `Esc`: nothing starts, and you are asked the next time.
+
+You are asked once for a folder. The answer stands in **More**, and can be changed there; it counts from your next message in Undivided. If the session is on claude.ai, that message ends the connection, and until then messages from there go on as before. A project that brings no programs is never asked about, nor is a folder that you trusted when you ran `claude` in it. A later change in the project is not asked about again, so look at what a `git pull` brings if you do not know who writes there.
+
+What counts is wide on purpose. A setting that Undivided does not know is shown too, and so is a file it cannot read. The answers are in `~/.undivided/programs.json`.
 
 ### Waiting
 
@@ -279,7 +291,7 @@ A project can also have a symbolic link in it that leads to those files, or to a
 - **In a very large project** the search can take too long. Then you are asked about each command that could follow a link. `ls` and `git status` cannot. If there is no time to look at every folder for a `.claude` folder, the page says so once.
 - **A rule of yours that allows `git checkout`, `mv` and the like** still counts, but you are asked when such a command could bring in a link and a command read through it, as in `git checkout other && cat notes.txt`.
 
-None of this holds back a project's own hooks and MCP servers. They are programs that start with the session, and they can read your keys. Start a session only in a folder you trust.
+None of this holds back a program that you [let a project start](#a-projects-own-programs). It can read your keys.
 
 Two settings of Claude Code count differently here. A project cannot say where Claude Code keeps its memory (`autoMemoryDirectory`); your own settings can. And the mode that skips every permission (`bypassPermissions`) is off: when your settings name it, the session starts in the mode that asks, and says so.
 
@@ -302,7 +314,7 @@ The session's controls say what the session runs on, from what Claude Code itsel
 Not covered:
 
 - Settings managed by an administrator (Claude Code's managed settings) stand above everything here and can change the address or the key.
-- Hooks, MCP servers and commands of a project run as you, as they do in the terminal. Undivided does not limit what they send, or where. Choosing a folder in the new-session window runs none of them; starting a session there does.
+- Hooks, MCP servers and commands of a project run as you, as they do in the terminal. Undivided does not limit what they send, or where. None of a project's own starts before you [said that they may](#a-projects-own-programs).
 - A gateway that answers with a redirect to another address can get a key sent as `x-api-key` passed on there: that is how Claude Code follows redirects. `Authorization: Bearer` is not passed on, so prefer it where the gateway takes both.
 - If the agent itself prints your key, Undivided takes it out of what the page shows, but not out of Claude Code's own transcript.
 - A past session does not record which connection it ran on.
@@ -391,6 +403,7 @@ If your account has "Require trusted devices" switched on, a project cannot read
 - When you resume a session, it is not connected until you connect it again. Then the same session on claude.ai goes on. What was said here in between may be missing in the copy there.
 - When you disconnect and connect again without closing it, that makes a new session on claude.ai, with the conversation so far, including what was said while it was off.
 - Messages that were written on claude.ai while it was off are run when you connect again.
+- When you change whether the project's [own programs](#a-projects-own-programs) may start: your next message here starts Claude Code again.
 - When you fork it, the fork is not connected. The first session stays connected.
 - When you type `/clear` here, it is disconnected first, so that the next conversation does not go there. Typed on claude.ai, `/clear` leaves it connected.
 
@@ -418,13 +431,14 @@ What Undivided keeps is in `~/.undivided`, on the computer it runs on:
 | File or folder | What it is |
 | --- | --- |
 | `connections.json` | The connections you added, with their keys (see [Where a key is kept](#where-a-key-is-kept)) |
+| `programs.json` | For each folder you were asked about: whether its [own programs](#a-projects-own-programs) may start |
 | `auth.json` | A hash of the password for other devices, if you set one |
 | `lines.json` | The lines you write for yourself |
 | `run/` | Which process is running, and its log |
 | `scratch/` | Folders for sessions you started without one |
 | `drops/` | Copies of files you dropped on the page, removed after about a week, when the next one is dropped |
 | `demo/` | The made-up projects of `--demo` |
-| `lines-fake.json`, `connections-fake.json` | The lines and the connections of `--fake` and `--demo` |
+| `lines-fake.json`, `connections-fake.json`, `programs-fake.json` | The lines, the connections and the answers of `--fake` and `--demo` |
 
 The last two rows are there only if you have used `--demo` or `--fake`. You can delete them when it is not running. Your conversations are not in this folder. Claude Code keeps them under `~/.claude/projects/`, as it does for the terminal.
 

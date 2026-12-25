@@ -27,6 +27,7 @@
 //     enter(text), escape(text)   what Enter on the sill (or its word) and Esc do
 //     key(e)     any other plain key pressed outside a box; true when it was used
 //     typing(e)  a key that begins or changes text (a paste, an accent, another way of writing): true when the page has given way, and the browser does the rest
+//     gone(next) it shows no more: closed, by whatever closed it, or `next` (what show() was given) took its place
 //     land       whether the project's skyline stands on the horizon (default true)
 //     focus      where the cursor goes: a node; without it, the box, else the word, else the sentence
 //   update(words)       say, lead, lines and under again, while it shows. Nothing moves the cursor
@@ -121,7 +122,9 @@ export function createMoments(page) {
   return {
     node,
     show(m) {
+      const was = shown;
       shown = m;
+      was?.gone?.(m);
       page.panels.close(false);
       page.controls.close(false);
       page.elsewhere.close();
@@ -170,7 +173,9 @@ export function createMoments(page) {
     },
     close(back = true) {
       if (!shown) return;
+      const was = shown;
       shown = null;
+      was.gone?.(null);
       below.node.remove();
       clearTimeout(arming);
       node.hidden = true;
@@ -179,7 +184,7 @@ export function createMoments(page) {
       page.reach();
       lit();
       if (!back) return;
-      if (document.body.dataset.screen !== "session") return page.overview.focus();
+      if (document.body.dataset.screen !== "session") return page.pages.fresh.isOpen ? page.pages.fresh.focus() : page.overview.focus();
       if (!page.sn.request.hidden) page.sn.request.focus();
       else page.box.focusWork();
     },

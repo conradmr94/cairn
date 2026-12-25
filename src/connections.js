@@ -205,7 +205,7 @@ function readText(file) {
   }
 }
 
-/** A Claude Code settings file, as far as it is about this: { env, apiKeyHelper, addsHeaders?, folders?, opens?, memory?, bypass?, unread? } (`addsHeaders`: it names a customHeadersHelper; `folders`: those a session may work in beside its own; `opens`: its allow rules for reading files; `memory`: its folder for what Claude Code remembers; `bypass`: sessions start in the mode that asks about nothing). One that is not there is empty; `unread`: it is there and is not JSON. */
+/** A Claude Code settings file, as far as it is about this: { env, apiKeyHelper, addsHeaders?, folders?, opens?, memory?, bypass?, unread? } (`addsHeaders`: it names a customHeadersHelper; `folders`: those a session may work in beside its own; `opens`: its allow rules for reading files; `memory`: its folder for what Claude Code remembers; `bypass`: sessions start in the mode that asks about nothing; `offline`: nothing under it is connected to claude.ai; `limits`: its rules that refuse or ask, { root, deny, ask }). One that is not there is empty; `unread`: it is there and is not JSON. */
 function readSettings(file) {
   const text = readText(file);
   try {
@@ -213,7 +213,11 @@ function readSettings(file) {
     const vars = Object.fromEntries(Object.entries(raw?.env && typeof raw.env === "object" ? raw.env : {}).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)).map(([k, v]) => [k, String(v)]));
     const folders = [raw?.permissions?.additionalDirectories].flat().filter((d) => typeof d === "string" && d);
     const opens = [raw?.permissions?.allow].flat().filter((d) => typeof d === "string" && d.startsWith("Read("));
-    return { env: vars, apiKeyHelper: typeof raw?.apiKeyHelper === "string" ? raw.apiKeyHelper : "", ...(typeof raw?.customHeadersHelper === "string" && raw.customHeadersHelper.trim() ? { addsHeaders: true } : {}), ...(folders.length ? { folders } : {}), ...(opens.length ? { opens } : {}), ...(typeof raw?.autoMemoryDirectory === "string" && raw.autoMemoryDirectory ? { memory: raw.autoMemoryDirectory } : {}), ...(raw?.permissions?.defaultMode === "bypassPermissions" ? { bypass: true } : {}) };
+    // The rules that hold something back, as far as they are written plainly: one that Claude Code could not read must not stand beside Undivided's own.
+    // Read(/x) means x in the folder of these settings; `limits.root` is that folder (private-rules.js writes the rule out).
+    const plain = (list) => [list].flat().filter((r) => typeof r === "string" && /^[A-Za-z][\w-]*\*?(\([^()\\\p{C}]{1,300}\))?$/u.test(r)).slice(0, 200);
+    const [forbids, asks] = [plain(raw?.permissions?.deny), plain(raw?.permissions?.ask)];
+    return { env: vars, apiKeyHelper: typeof raw?.apiKeyHelper === "string" ? raw.apiKeyHelper : "", ...(typeof raw?.customHeadersHelper === "string" && raw.customHeadersHelper.trim() ? { addsHeaders: true } : {}), ...(folders.length ? { folders } : {}), ...(opens.length ? { opens } : {}), ...(typeof raw?.autoMemoryDirectory === "string" && raw.autoMemoryDirectory ? { memory: raw.autoMemoryDirectory } : {}), ...(raw?.permissions?.defaultMode === "bypassPermissions" ? { bypass: true } : {}), ...(raw?.disableRemoteControl === true ? { offline: true } : {}), ...(forbids.length || asks.length ? { limits: { root: path.dirname(path.dirname(path.resolve(file))), deny: forbids, ask: asks } } : {}) };
   } catch {
     return { env: {}, apiKeyHelper: "", unread: true };
   }

@@ -551,6 +551,8 @@ const loginDelayMs = Number(process.env.UNDIVIDED_LOGIN_DELAY_MS);
 // What is tried with the fake agent changes nothing for real sessions: it keeps its connections in a file of its own. (The real ones are
 // known to it only so that their keys are taken out of what the terminal panel prints.)
 const connections = args.fake ? createConnections({ file: path.join(path.dirname(connectionsPath()), "connections-fake.json"), others: [createConnections()] }) : createConnections();
+const { createPrograms, programsPath } = await import("./src/adapter/programs.js");
+const programs = args.demo ? null : createPrograms(args.fake ? { file: programsPath(undefined, true) } : {}); // the demo's projects are made up here
 let srv;
 let demo = null;
 let demoRoot = null;
@@ -560,7 +562,7 @@ try {
     demoRoot = demo.demoFolders(process.env.UNDIVIDED_DEMO_DIR || path.join(path.dirname(connectionsPath()), "demo"));
   }
   if (demo) await demo.demoLines(demoRoot);
-  srv = await startSessionServer({ adapter: createAdapter({ connections, ...(demo ? { demo: demo.demoTurn, past: demo.demoPast(demoRoot) } : {}) }), connections, fake: args.fake, port: args.port, host: args.host ?? "127.0.0.1", noAuth: args.noAuth, delayMs: loginDelayMs, login: !args.noAuth && !!args.host && !isLoopbackHost(args.host), onWarning: (m) => process.stderr.write(`Undivided: ${m}\n`) });
+  srv = await startSessionServer({ adapter: createAdapter({ connections, ...(programs ? { programs } : {}), ...(demo ? { demo: demo.demoTurn, past: demo.demoPast(demoRoot) } : {}) }), connections, fake: args.fake, port: args.port, host: args.host ?? "127.0.0.1", noAuth: args.noAuth, delayMs: loginDelayMs, login: !args.noAuth && !!args.host && !isLoopbackHost(args.host), onWarning: (m) => process.stderr.write(`Undivided: ${m}\n`) });
 } catch (e) {
   if (e?.code === "EADDRINUSE") {
     // Another start was first, between the look and the listen, or something else took the port.

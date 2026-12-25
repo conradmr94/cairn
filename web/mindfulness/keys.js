@@ -25,7 +25,7 @@ export function createKeys(page) {
     const t = e.target;
     if (moments.kind) {
       // To the request that waits: the moment gives way, and the kit's own key goes on from here.
-      if (ctrlSign(e, ".")) moments.close(false);
+      if (ctrlSign(e, ".")) moments.close(!inProject());
       return moments.key(e, inField);
     }
     if (inProject()) {

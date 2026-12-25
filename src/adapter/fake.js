@@ -105,6 +105,8 @@
 //
 // On claude.ai (a beta): the three methods of the Claude adapter's session, over a made-up Claude Code, with everything that is decided and said
 // about it as it is there (claude-ai.js). Nothing is sent. connect() answers after 300 ms with MADE_UP_LINK, which leads nowhere.
+// - createAdapter({ programs }) (createPrograms() of programs.js): a folder that brings programs of its own is asked about as with the real one.
+//   Nothing is ever started. Without it no folder is.
 // - createAdapter({ claudeAi: { refuse, never, offFails, onMs, offMs, unread } }), for tests: `refuse` is an error Claude Code would give
 //   ({ message?, refusalCause?, errorCode? }, or its message alone), `never` gives no answer, `offFails` does not confirm that it is off, `onMs` and
 //   `offMs` are how long is waited, and `unread` says that the transcript could not be read.
@@ -148,6 +150,7 @@ import { checkImages, describeImages } from "./images.js";
 import { checkCommand, offeredCommands, slashName } from "./commands.js";
 import { ActRefused, checkTitle } from "./acts.js";
 import { describeChosen, describeReport } from "../connections.js";
+import { NO_WORDS } from "./programs.js";
 import { WORDS, createClaudeAi, refusalHere } from "./claude-ai.js";
 
 const MODES = ["default", "acceptEdits", "plan"];
@@ -290,7 +293,7 @@ const lineCount = (text) => (text == null || text === "" ? 0 : text.split("\n").
 // Not globalThis itself: in a browser that has a property for every element with an id.
 const CLOCK = { now: () => Date.now(), setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (timer) => clearTimeout(timer) };
 
-export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true, demo = null, clock = CLOCK, claudeAi: madeUp = {} } = {}) {
+export function createAdapter({ delayMs = 25, writeRules: persistRules = false, past = fakePast(), backgroundMs = delayMs * 320, writeFiles = false, held = null, connections = null, signedIn = true, demo = null, clock = CLOCK, claudeAi: madeUp = {}, programs = null } = {}) {
   const stepMs = delayMs * 20;
   const slowMs = delayMs * 8;
   const nowIso = () => new Date(clock.now?.() ?? Date.now()).toISOString();
@@ -451,6 +454,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
   const open = new Set(); // the sessions that run: { is(sessionId), there(act) }
 
   return {
+    ...(programs ? { programs } : {}),
     /** What someone does to a session on claude.ai (test and demo seam; see the header). */
     fromClaudeAi(sessionId, act) {
       const found = [...open].find((s) => s.is(sessionId));
@@ -565,8 +569,9 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
     },
 
     /** Throws what open() would throw for these options, without opening anything. */
-    checkOptions({ mode } = {}) {
+    checkOptions({ mode, cwd } = {}) {
       if (mode != null) checkMode(mode);
+      if (cwd) programs?.check(cwd);
     },
 
     open(opts = {}) {
@@ -576,6 +581,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       const mode0 = opts.mode ?? "default";
       checkMode(mode0);
       const connection = connections ? connections.resolve(opts.connection) : null;
+      const starts = programs?.check(cwd) ?? "none";
       let id = resume ?? randomUUID(); // /clear starts a new one
       const info = { cwd, mode: mode0, model: opts.model ?? "haiku" };
       if (opts.effort) info.effort = opts.effort;
@@ -635,6 +641,7 @@ export function createAdapter({ delayMs = 25, writeRules: persistRules = false, 
       let turnPrompt = null; // the promptId of the turn that is running: what its file changes belong to
       const announce = (setFrom = null) => emit("session", { ...info, ...(setFrom ? { setFrom } : {}) });
       announce();
+      if (starts === "no") say(NO_WORDS);
       let saidConnection = "";
       const sayConnection = (report) => {
         if (JSON.stringify(report) !== saidConnection) emit("connection", report);

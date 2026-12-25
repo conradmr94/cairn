@@ -25,7 +25,7 @@ export function createArrive(page) {
   let goingTo = null; // the folder of the project chosen, until its session's own state says where it is
   let due = null; // the session just gone to, until it is known whether to stand in the doorway or go straight in
   let seenAt = null; // since when its conversation has been there to read
-  let taken = false; // the next session is the one just arrived in, picked up: it was arrived in already
+  let taken = null; // { cwd, next? }: the next session is the one just arrived in, picked up: it was arrived in already
 
   // Whatever is being written there, wherever the cursor is: from then on nothing is put in front of it.
   page.nodes.sessionScreen.addEventListener("input", () => void (due = null), true);
@@ -63,10 +63,10 @@ export function createArrive(page) {
     const begin = (text) => {
       const one = oneLineOf(text) || next;
       if (one) lines.setHere(page.here(), one);
-      if (next && one === next) lines.setNext(state.cwd, ""); // begun with; another line leaves this one for next time
+      const begun = next && one === next; // begun with; another line leaves this one for next time
       page.moments.close();
-      if (!reading || sn.resume.disabled) return;
-      taken = true;
+      if (!reading || sn.resume.disabled) return void (begun && lines.setNext(state.cwd, ""));
+      taken = { cwd: state.cwd, next: begun ? next : null }; // the line goes once it has begun: it may not, when something is asked first
       picking();
       sn.resume.click(); // the kit's own Resume: a session that another program holds is asked about first
     };
@@ -89,7 +89,9 @@ export function createArrive(page) {
     /** A session has been chosen, or one is being started; `pickDone(r)` with the answer, which forgets it when it failed. */
     picking,
     pickDone(r) {
-      if (!r?.ok) pickedAt = null;
+      if (r?.ok) return;
+      pickedAt = null;
+      taken = null;
     },
     /** Into a session, by its address. `forRequest`: to answer what waits there. */
     goIn(href, cwd, forRequest = false) {
@@ -105,12 +107,15 @@ export function createArrive(page) {
       goingTo = cwd ?? null;
     },
     /** A session has come: whether it was chosen here a moment ago, and whether for its request. Asked once, for each. */
-    landed() {
+    landed(cwd = null) {
+      const { lines } = page;
       const picked = pickedAt !== null && performance.now() - pickedAt < PICK_MS;
       const said = { picked, forRequest: toRequest };
-      due = taken ? null : page.which;
+      const here = taken && (cwd === null || cwd === taken.cwd);
+      if (here && taken.next && lines.next(taken.cwd) === taken.next) lines.setNext(taken.cwd, "");
+      due = here ? null : page.which;
       seenAt = null;
-      taken = false;
+      taken = null;
       pickedAt = null;
       toRequest = false;
       return said;

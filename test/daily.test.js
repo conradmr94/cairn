@@ -279,6 +279,7 @@ test("Undivided was started again: the page says so and offers the reload, nothi
   write(w.$("prompt"), "a message half written");
   w.answers.restarted = true;
   write(w.$("here-one"), "the axis labels");
+  w.$("fresh-text").value = "and a first message for another session";
   await w.clock(1000);
   assert.equal(w.$("restarted").hidden, false);
   assert.match(text(w, "restarted"), /^Undivided was started again\. Reload this page to go on\./);
@@ -292,6 +293,7 @@ test("Undivided was started again: the page says so and offers the reload, nothi
   // The page read again, under the new launch: the session does not run there, and what was written is still here.
   const again = await open(t, working({ id: SID }), { written: kept, search: "?s=LA" });
   assert.equal(again.$("prompt").value, "a message half written");
+  assert.equal(again.$("fresh-text").value, "and a first message for another session");
   assert.deepEqual(again.puts.filter((p) => p.here), [{ cwd: undefined, sessionId: SID, here: "the axis labels" }], "and the line is kept now");
   assert.equal(kept.kept.size, 0, "taken out once");
 });

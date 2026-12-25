@@ -58,11 +58,12 @@ export const WORDS = {
 const QUIET = ["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_DISABLE_FEATURE_FLAGS", "DISABLE_GROWTHBOOK"];
 const on = (v) => typeof v === "string" && ["1", "true", "yes", "on"].includes(v.trim().toLowerCase());
 
-export function refusalHere({ connection, env = {}, user = { env: {} }, private: holds = false, query = null }) {
+export function refusalHere({ connection, env = {}, user = { env: {} }, private: holds = false, offline = false, query = null }) {
   if (connection.kind !== "login") return `This session runs on ${connection.name}. It needs your Claude login instead.`;
   const force = { ...env, ...user.env }; // the person's settings win, as in Claude Code
   const quiet = QUIET.find((k) => on(force[k]));
   if (quiet) return `${quiet} is set, and Claude Code does not connect while it is. Take it out and start Undivided again.`;
+  if (offline) return WORDS.setting;
   if (holds) return WORDS.private;
   if (query && typeof query.enableRemoteControl !== "function") return WORDS.version;
   return null;
@@ -227,6 +228,7 @@ export function createClaudeAi({ start, running, refuse: refusal, emit, say, red
     saw,
     ended() {
       const was = stands;
+      const unsure = doubt;
       const why = attempt ? WORDS.gone : null;
       if (attempt) {
         const mine = attempt;
@@ -235,7 +237,7 @@ export function createClaudeAi({ start, running, refuse: refusal, emit, say, red
       }
       doubt = false;
       if (was !== "off") tell("off", why);
-      return was === "connected" || was === "reconnecting";
+      return was === "connected" || was === "reconnecting" || unsure;
     },
     get on() {
       return doubt || (stands !== "off" && stands !== "lost");

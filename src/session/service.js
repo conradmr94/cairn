@@ -297,6 +297,7 @@ export function createSessionService({ adapter, closeTimeoutMs = CLOSE_TIMEOUT_M
     try {
       adapter.checkOptions({ mode, model, effort, ...(connection !== undefined ? { connection } : {}), ...(cwd ? { cwd } : {}) });
     } catch (err) {
+      if (err?.name === "ProgramsAsked") throw err; // it is a question, not a refusal
       throw new ActRefused(String(err?.message ?? err), "bad_options");
     }
   }

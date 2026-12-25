@@ -108,6 +108,7 @@ export async function mindful(t, { search = "", sessions = [], past = [], states
     if (connections && u === "/api/connections") return json(200, { ...connections.list(), canChange });
     const capsOf = /^\/api\/capabilities\?connection=(.*)$/.exec(u);
     if (capsOf) return json(200, await fake.capabilities({ connection: decodeURIComponent(capsOf[1]) }));
+    if (u.startsWith("/api/programs?")) return json(200, answers.programs ? answers.programs(u) : { cwd: null, state: "none", list: [], more: 0, mark: "" }); // what a project starts by itself
     if (u.startsWith("/api/ready") && answers.ready) return json(200, answers.ready(u));
     if (u === "/api/sessions") return lists.sessions instanceof Error ? json(500, { error: lists.sessions.message }) : json(200, lists.sessions);
     const pastOne = /^\/api\/past\/([^/?]+)/.exec(u);

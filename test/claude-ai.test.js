@@ -138,6 +138,11 @@ test("a disconnect that is not confirmed counts as connected until it is", async
   done();
   await waitFor(() => events.at(-1).stands === "off");
   assert.deepEqual([c.on, lines], [false, [WORDS.off]]);
+  const { c: other } = connection({ off: () => new Promise(() => {}) });
+  await other.connect();
+  await other.disconnect();
+  assert.equal(other.ended(), true, "its process ended before it said so: that is worth a line too");
+  assert.deepEqual([other.on, other.ended()], [false, false]);
 });
 
 test("what Claude Code says later: lost stays lost, and it is told to stop trying", async () => {

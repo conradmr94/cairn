@@ -18,6 +18,7 @@
 //   elsewhere.js     another session needs an answer                                     (elsewhere.css)
 //   wait.js, read.js the quiet view, and something to read in it                         (read.css)
 //   bell.js          a sound when a session needs you and you are not looking
+//   programs.js      whether a project's own programs may start: the question before a session, and the answer in More
 //   connect.js       going on with this session on claude.ai: the word for it, and the page before it
 //   again.js         after ten minutes away
 //   leave.js         the way out and back in
@@ -52,6 +53,7 @@ import { createPanels } from "./panels.js";
 import { createControls } from "./controls.js";
 import { createBox } from "./box.js";
 import { createConnect } from "./connect.js";
+import { createPrograms } from "./programs.js";
 import { createWait, isUnheard } from "./wait.js";
 import { createRead } from "./read.js";
 import { createBell } from "./bell.js";
@@ -142,6 +144,7 @@ export function createView(actions, kit, own) {
   const answer = (page.answer = createAnswer(page));
   const controls = (page.controls = createControls(page));
   const connect = (page.connect = createConnect(page));
+  const programs = (page.programs = createPrograms(page));
   const elsewhere = (page.elsewhere = createElsewhere(page));
   const panels = (page.panels = createPanels(page));
   const wait = (page.wait = createWait(page));
@@ -217,7 +220,7 @@ export function createView(actions, kit, own) {
     if (arrived || (changed && !inSession)) moments.close(false);
     if (changed && !inSession && page.seen) leave.hasLeft(page.seen);
     page.which = which;
-    const { picked, forRequest } = arrived ? arrive.landed() : { picked: false, forRequest: false };
+    const { picked, forRequest } = arrived ? arrive.landed(knownCwd(which)) : { picked: false, forRequest: false };
     if (arrived) {
       page.seen = { which, past: reading, cwd: knownCwd(which), stands: "closed", href: hereHref(), sessionId: null };
       arrive.headFor(null); // said once, for the arrival; from here the session and the lists say where it is
@@ -327,12 +330,13 @@ export function createView(actions, kit, own) {
   // What a reload would have lost: a draft, and a line the server does not have yet.
   const written = takeWritten();
   box.restore(written?.drafts);
+  pages.fresh.restore(written?.first);
   lines.restore(written?.lines);
   readLines();
   /** You are leaving this window, or it is closing: what was not kept yet is, and that you were here. */
   function away() {
     lines.flush();
-    keepWritten({ drafts: box.written(), lines: lines.unsent() });
+    keepWritten({ drafts: box.written(), lines: lines.unsent(), first: pages.fresh.written() });
     if (page.state?.cwd && (page.meta?.handle || page.meta?.reading)) lines.visit(page.state.cwd);
   }
   document.addEventListener("visibilitychange", () => document.hidden && away());
@@ -345,5 +349,5 @@ export function createView(actions, kit, own) {
     readLines();
   }
 
-  return { ...session, update, returned, listens: () => bell.listens, ...createKeys(page) };
+  return { ...session, update, returned, askPrograms: programs.ask, notBegun: () => arrive.pickDone(null), listens: () => bell.listens, ...createKeys(page) };
 }

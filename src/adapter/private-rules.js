@@ -62,7 +62,7 @@ function privateFiles({ env, connection, user, file }) {
   const claude = claudeFolder(env);
   const files = [[claude, ".credentials.json*"], [home, ".claude.json*"], [claude, ".claude.json*"], [path.join(claude, "backups"), "**"]];
   for (const dir of new Set([path.join(home, path.basename(path.dirname(connectionsPath()))), ...(file ? [path.dirname(file)] : [])])) {
-    for (const name of ["connections*.json*", "auth.json*", "lines*.json*"]) files.push([dir, name]);
+    for (const name of ["connections*.json*", "auth.json*", "lines*.json*", "programs*.json*"]) files.push([dir, name]);
   }
   files.push([path.join(home, path.relative(os.homedir(), path.dirname(oldAuthPath()))), "auth.json*"]);
   // A link (a folder of settings kept elsewhere): the file it leads to is the one that holds the keys.
@@ -91,6 +91,13 @@ function rulePath(dir, name, home) {
   if (within(dir, home)) return `~/${[written(path.relative(home, dir)), name].filter(Boolean).join("/")}`;
   const drive = /^([a-z]):/i.exec(dir); // Windows: C:\x is //c/x
   return `/${written(drive ? `/${drive[1].toLowerCase()}${dir.slice(2)}` : dir).replace(/\/$/, "")}/${name}`;
+}
+
+/** A project's own rules that refuse or ask (connections.js, `limits`), for settings that are not the project's: { deny, ask }. */
+export function limitRules(project, env) {
+  const all = project.map((s) => s.limits).filter(Boolean);
+  const whole = (root) => (rule) => rule.replace(/^(\w+)\(\/(?!\/)(.*)\)$/s, (r, tool, rest) => (["Read", "Edit", "Write", "NotebookEdit", "Glob", "Grep"].includes(tool) ? `${tool}(${rulePath(root, rest, homeOf(env))})` : r));
+  return { deny: all.flatMap((l) => l.deny.map(whole(l.root))), ask: all.flatMap((l) => l.ask.map(whole(l.root))) };
 }
 
 export const sessionFolders = ({ env, cwd, folders = [] }) => [cwd, ...folders.map((d) => path.resolve(cwd, d.replace(/^~(?=$|[\\/])/, () => homeOf(env))))];

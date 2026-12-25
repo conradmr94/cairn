@@ -732,6 +732,9 @@ export function createStore(deps = {}) {
   /** A refusal that is only returned: the control it belongs to shows it. */
   const refuse = (error, extra = {}) => ({ ok: false, error, ...extra });
 
+  /** A refusal because nobody has said whether the project's own programs may start: { ok: false, error, programs } for the page to ask, with no banner. Else null. */
+  const programsOf = (r) => (r.status === 409 && r.data?.programs && Array.isArray(r.data.programs.list) ? refuse(r.error, { status: 409, programs: r.data.programs }) : null);
+
   /** The route of the session being looked at: the attached live one, or the past one being read (never a watched one's own stream). */
   function changesBase() {
     if (meta.handle) return `/api/sessions/${enc(meta.handle)}`;
@@ -795,10 +798,23 @@ export function createStore(deps = {}) {
       if (model) body.model = model;
       if (effort) body.effort = effort;
       if (connection) body.connection = connection;
-      const r = await post("/api/sessions", body);
-      if (!r.ok) return r;
+      setMeta({ error: null });
+      const r = await post("/api/sessions", body, { quiet: true });
+      if (!r.ok) return programsOf(r) ?? fail(r.error, { status: r.status, id: r.id, data: r.data });
       attach(r.id);
       return { ok: true, id: r.id };
+    },
+    /** What a project in a folder starts by itself, and whether it may: { ok: true, programs: { cwd, state, list, more, mark } }. Nothing is started. */
+    async programs(cwd) {
+      const r = await lookup(`/api/programs?cwd=${enc(cwd)}`);
+      return r.ok ? { ok: true, programs: r.body } : r;
+    },
+    /** A person's answer for a folder: { cwd, start, seen }. When there is something else by now than what was shown: { ok: false, programs }. */
+    async setPrograms({ cwd, start, seen } = {}) {
+      if (typeof start !== "boolean") return refuse("Say whether they may start.");
+      const r = await post("/api/programs", { cwd, start, ...(seen === undefined ? {} : { seen }) }, { quiet: true });
+      if (r.ok) return { ok: true, programs: r };
+      return programsOf(r) ?? refuse(r.error);
     },
     async connections() {
       const r = await lookup("/api/connections");
@@ -1053,7 +1069,7 @@ export function createStore(deps = {}) {
       if (r.status === 409 && r.data?.heldElsewhere === true && r.data?.needsConfirm === true) {
         return { ok: false, error: r.error, needsConfirm: true, ...(typeof r.data.heldStatus === "string" ? { heldStatus: r.data.heldStatus } : {}) };
       }
-      return fail(r.error);
+      return programsOf(r) ?? fail(r.error);
     },
     /** Closes a session (the attached one when no id is given), then refreshes the lists. */
     async close(id = meta.handle) {
@@ -1121,7 +1137,7 @@ export function createStore(deps = {}) {
       if (typeof own?.model === "string" && own.model) body.model = own.model;
       if (typeof own?.effort === "string" && own.effort) body.effort = own.effort;
       const r = await post("/api/sessions", body, { quiet: true });
-      if (!r.ok) return refuse(r.error);
+      if (!r.ok) return programsOf(r) ?? refuse(r.error);
       attach(r.id);
       setMeta({ notice: at === undefined ? "This is a fork: a new session with the same conversation. The original session is kept as it was." : "This is a fork from before that prompt: a new session. The original session is kept as it was." });
       await metaApi.refreshSessions();
@@ -1167,6 +1183,8 @@ export function createStore(deps = {}) {
       if (files === true && more > 0) body.more = more;
       const r = await post(`/api/sessions/${enc(meta.handle)}/rewind`, body, { quiet: true });
       if (!r.ok) {
+        const asks = programsOf(r);
+        if (asks) return asks;
         const changed = r.status === 409 && r.data?.changed === true ? dryRun(r.data) : null;
         return refuse(r.error, changed ? { status: r.status, changed } : r.status ? { status: r.status } : {});
       }

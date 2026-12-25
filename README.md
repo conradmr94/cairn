@@ -73,7 +73,7 @@ The design follows published work on attention and interruption where there is s
 
 Your Claude Code login, as in the terminal. Or a key you add: Anthropic, OpenRouter, or another gateway that speaks Anthropic's format. Bedrock, Vertex AI and Foundry work as Claude Code is already set up for them. You choose, and the page says in words which one a session runs on. Undivided gives Claude Code one credential, and the one address it is for. [Connections](docs/guide.md#connections) says where keys are kept, and what this does not cover.
 
-Your settings, hooks, MCP servers, skills and subagents work as they do in the terminal. Undivided changes what you see and leaves the agent's work alone.
+Your settings, hooks, MCP servers, skills and subagents work as they do in the terminal. A project that brings hooks or MCP servers of its own is asked about once, before any of them starts. Undivided changes what you see and leaves the agent's work alone.
 
 ## What it does not do
 

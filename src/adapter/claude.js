@@ -132,6 +132,9 @@
 //   MEMORY.md from there, whatever that is a link to, and lets commands read that folder, and a project's settings could name one.
 // - /compact and /clear go through send() as the slash commands they are. /compact keeps the session id and is marked;
 //   /clear starts a new session id, which the mapper announces, and the next query resumes that one.
+// - A project's own programs (programs.js): hooks, MCP servers and settings that run commands. open() and checkOptions() throw ProgramsAsked while the
+//   folder brings some and nobody has said whether they may start. After a "no" a session has `settingSources: ["user"]`, so nothing of the project's
+//   is loaded. An answer that is changed counts from the next message, for which Claude Code is started again.
 // - claude.ai: nothing connects a session but claudeAi.connect(), which is called for a person's press only. `remoteControlAtStartup: false` is pinned
 //   for every session (the Claude Code of today heeds that setting in a terminal only; a later one may not), and SendUserFile is asked about
 //   (private-rules.js). A new process is never connected: the event `claude_ai` says "off" at the end of each. /clear sent here disconnects first,
@@ -172,8 +175,9 @@ import { checkImages, describeImages, imageBlocks } from "./images.js";
 import { checkCommand, cliOnlyNames, offeredCommands, slashName, terminalCommandsOf } from "./commands.js";
 import { ActRefused, checkTitle, rewindAnswer } from "./acts.js";
 import { childEnv, ConnectionRefused, connectionRefusal, describeChosen, describeReport, createKeyStream, HEADERS_WORDS, pinnedSettings, readProjectSettings, readUserSettings, redact, workingTrees } from "../connections.js";
-import { BYPASS_WORDS, claudeFolder, HOME_WORDS, holdsPrivate, privatePlaces, privateRules, sessionFolders } from "./private-rules.js";
+import { BYPASS_WORDS, claudeFolder, HOME_WORDS, holdsPrivate, limitRules, privatePlaces, privateRules, sessionFolders } from "./private-rules.js";
 import { createClaudeAi, refusalHere, WORDS } from "./claude-ai.js";
+import { createPrograms, LATER_WORDS, NO_PROMPT, NO_WORDS } from "./programs.js";
 import { keysBeside, keysInTranscript } from "./transcript-keys.js";
 import { createLinkGuard, createWaiting, LINK_NOTICE, loadedWords, openedByRules, openedFolders, PARTLY_WORDS, sessionHooks, touched } from "./private-links.js";
 
@@ -234,7 +238,7 @@ function pidAlive(pid) {
   }
 }
 
-export function createAdapter({ query, sessions, env = process.env, connections = null, pathToClaudeCodeExecutable, capabilitiesRetryMs = 30_000, commandsTtlMs = 5 * 60_000, commandsRetryMs = 10_000, commandsMax = 8, registryDir, now = Date.now, isAlive = pidAlive, heldWindowMs = HELD_WINDOW_MS } = {}) {
+export function createAdapter({ query, sessions, env = process.env, connections = null, programs = createPrograms({ env }), pathToClaudeCodeExecutable, capabilitiesRetryMs = 30_000, commandsTtlMs = 5 * 60_000, commandsRetryMs = 10_000, commandsMax = 8, registryDir, now = Date.now, isAlive = pidAlive, heldWindowMs = HELD_WINDOW_MS } = {}) {
   let sdk = null;
   const loadSdk = () => (sdk ??= import("@anthropic-ai/claude-agent-sdk"));
   const getQuery = async () => query ?? (await loadSdk()).query;
@@ -314,14 +318,16 @@ export function createAdapter({ query, sessions, env = process.env, connections 
   const withoutKeys = (value) => (connections ? connections.redact(value) : value);
 
   /**
-   * What a query on a connection starts with: { connection, user, env, of, private, options }. `options` are the environment and the pinned
+   * What a query on a connection starts with: { connection, user, env, of, private, starts, options }. `options` are the environment and the pinned
    * settings, `of` is what private-rules.js is asked with, and `private` whether the session's folders have the private files in them.
-   * Throws ConnectionRefused when the connection cannot be used, or when a credential would go where it does not belong.
+   * `starts` is what programs.js says of the project's own programs; with "no" nothing of the project's is loaded.
+   * Throws ConnectionRefused when the connection cannot be used, or when a credential would go where it does not belong, and ProgramsAsked when the
+   * project brings programs of its own and nobody has said whether they may start.
    */
-  const connect = (name, cwd) => connectTo(connections ? connections.resolve(name) : LOGIN_ONLY, cwd);
+  const connect = (name, cwd, how) => connectTo(connections ? connections.resolve(name) : LOGIN_ONLY, cwd, how);
 
-  /** The same for a connection that is already known, on the person's settings as they are now. `cwd`: the folder, when it is for one. */
-  function connectTo(connection, cwd) {
+  /** The same for a connection that is already known, on the person's settings as they are now. `cwd`: the folder, when it is for one. `unasked`: what the project would start is held back by the caller, so nobody has to have been asked. */
+  function connectTo(connection, cwd, { unasked = false } = {}) {
     const user = readUserSettings(env);
     const project = cwd ? readProjectSettings(cwd) : [];
     const no = connectionRefusal(env, connection, user, project);
@@ -330,8 +336,13 @@ export function createAdapter({ query, sessions, env = process.env, connections 
     const of = { env, cwd, connection, user, folders: foldersOf(user, project), file: connections?.file };
     const loaded = cwd && loadedWords(loadsOf(of, sessionFolders(of)));
     if (loaded) throw new ConnectionRefused(loaded, "link");
-    const settings = { ...pinnedSettings(env, connection, user), autoMemoryDirectory: user.memory ?? "", permissions: { ...privateRules(of), disableBypassPermissionsMode: "disable" }, remoteControlAtStartup: false };
-    return { connection, user, env: child, of, private: holdsPrivate(of), options: { env: child, settings, settingsDelivery: "initialize" } };
+    const starts = !cwd ? "none" : unasked ? programs.look(cwd).state : programs.check(cwd); // last: what a folder would start is not asked about where no session can run anyway
+    const own = privateRules(of);
+    const limits = limitRules(starts === "no" ? project : [], env); // the project's settings are not loaded then: what they hold back is said here
+    const rules = { deny: [...own.deny, ...limits.deny], ask: [...own.ask, ...limits.ask] };
+    const offline = starts === "no" && project.some((s) => s.offline); // it forbids claude.ai, and its settings are not loaded
+    const settings = { ...pinnedSettings(env, connection, user), autoMemoryDirectory: user.memory ?? "", permissions: { ...rules, disableBypassPermissionsMode: "disable" }, remoteControlAtStartup: false, ...(offline ? { disableRemoteControl: true } : {}) };
+    return { connection, user, env: child, of, private: holdsPrivate(of), starts, offline, options: { env: child, settings, settingsDelivery: "initialize", ...(starts === "no" ? { settingSources: ["user"] } : {}) } };
   }
 
   /** The folders that settings add to a session's own. The memory's is the person's alone: a project's does not count. */
@@ -373,17 +384,17 @@ export function createAdapter({ query, sessions, env = process.env, connections 
   // prompt, the task tools, the environment and the executable. The settings sources are left to the SDK's default (the user's and
   // the project's), which is what makes a project's own skills and commands known. open() adds what is for a turn to these.
   function startOptions(cwd, connected) {
-    const o = { cwd, systemPrompt: { type: "preset", preset: "claude_code" }, allowedTools: [...TASK_TOOLS], ...connected.options };
+    const o = { cwd, systemPrompt: { type: "preset", preset: "claude_code", ...(connected.starts === "no" ? { append: NO_PROMPT } : {}) }, allowedTools: [...TASK_TOOLS], ...connected.options };
     if (pathToClaudeCodeExecutable) o.pathToClaudeCodeExecutable = pathToClaudeCodeExecutable;
     return o;
   }
 
   // A folder's commands (see "A folder's commands" above): a list or a failure per folder, the oldest dropped past commandsMax.
-  const folderCache = new Map(); // cwd -> { value: Command[] | null, until }  (null: it failed)
+  const folderCache = new Map(); // the answer about its programs and cwd -> { value: Command[] | null, until }  (null: it failed)
   const folderInFlight = new Map(); // cwd -> Promise<{ value, until }>
 
   async function askFolder(cwd) {
-    const connected = connect(undefined, cwd);
+    const connected = connect(undefined, cwd, { unasked: true }); // nothing of the project's is started here, whatever was answered
     const fn = await getQuery();
     const input = createChannel(); // nothing is ever sent to it: no prompt, so no model is asked and nothing is saved
     // Nobody has started a session in this folder: its hooks are not run and its MCP servers are not connected to, only its commands are read.
@@ -448,6 +459,9 @@ export function createAdapter({ query, sessions, env = process.env, connections 
   }
 
   return {
+    /** What a project starts by itself, and what the person answered (programs.js). */
+    programs,
+
     /** Whether another process has each session open (see "Held elsewhere" above). Never throws. */
     async heldElsewhere(entries = []) {
       const out = new Map();
@@ -478,20 +492,21 @@ export function createAdapter({ query, sessions, env = process.env, connections 
     /** What `/` offers in a session started in `cwd` (see "A folder's commands" above). Never throws. */
     async commandsIn(cwd) {
       if (typeof cwd !== "string" || !cwd) return (await capabilities()).commands;
-      let found = folderCache.get(cwd);
+      const of = `${programs.look(cwd).state} ${cwd}`; // another answer about the project's programs is another list
+      let found = folderCache.get(of);
       if (!found || found.until <= now()) {
-        let asking = folderInFlight.get(cwd);
+        let asking = folderInFlight.get(of);
         if (!asking) {
           asking = askFolder(cwd)
             .then((value) => ({ value, until: now() + commandsTtlMs }), () => ({ value: null, until: now() + commandsRetryMs }))
             .then((r) => {
-              folderCache.delete(cwd);
-              folderCache.set(cwd, r);
+              folderCache.delete(of);
+              folderCache.set(of, r);
               while (folderCache.size > commandsMax) folderCache.delete(folderCache.keys().next().value);
               return r;
             })
-            .finally(() => folderInFlight.delete(cwd));
-          folderInFlight.set(cwd, asking);
+            .finally(() => folderInFlight.delete(of));
+          folderInFlight.set(of, asking);
         }
         found = await asking;
       }
@@ -664,6 +679,7 @@ export function createAdapter({ query, sessions, env = process.env, connections 
       push(mapper.note({}));
       if (connections) push([mapper.event("connection", describeChosen(connected.connection))]);
       if (connected.private) push([mapper.event("notice", { message: HOME_WORDS })]);
+      if (connected.starts === "no") push([mapper.event("notice", { message: NO_WORDS })]);
       if (connected.user.bypass && opts.mode == null) push([mapper.event("notice", { message: BYPASS_WORDS })]);
       if (connected.user.addsHeaders && ["login", "cloud"].includes(connected.connection.kind)) push([mapper.event("notice", { message: HEADERS_WORDS })]);
 
@@ -685,10 +701,10 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         folder: path.basename(cwd),
         refuse(q) {
           try {
-            const { connection, user, of } = connectTo(connected.connection, cwd); // as things are now
-            return refusalHere({ connection, env, user, private: holdsPrivate({ ...of, folders: [...of.folders, ...letIn()] }), query: q });
+            const { connection, user, of, offline } = connectTo(connected.connection, cwd); // as things are now
+            return refusalHere({ connection, env, user, offline, private: holdsPrivate({ ...of, folders: [...of.folders, ...letIn()] }), query: q });
           } catch (e) {
-            return e.message;
+            return e?.code === "programs" ? LATER_WORDS : e.message;
           }
         },
       });
@@ -991,14 +1007,22 @@ export function createAdapter({ query, sessions, env = process.env, connections 
 
       /** Whether the person's settings, or whether they can be used here, are not what the running process was started on. */
       function settingsChanged() {
+        if (cur?.q && ![null, connected.starts === "no"].includes(startsNow())) return true;
         if (!cur?.q || (connected.connection.kind !== "login" && connected.connection.kind !== "cloud")) return false; // with a saved key they do not count
         try {
           const next = connectTo(connected.connection, cwd);
           if (next.user.unread) return false; // half written, perhaps: what runs goes on as it is, on one pair of address and key
           return JSON.stringify(next.options.settings) !== JSON.stringify(connected.options.settings);
-        } catch {
-          return true; // the new process says why, in words
+        } catch (e) {
+          return e?.code !== "programs"; // the new process says why, in words. Programs that came to the folder meanwhile are asked about when a session starts
         }
+      }
+      /** Whether the project's programs are kept from starting, as answered by now; null when it brings some that nobody has been asked about. */
+      let saidStarts = null; // what was said of it last, when a process was ended for it
+      const startsWords = (without) => (without ? "This project's own programs, settings, skills and commands are left out now." : "What this project brings, its settings, skills and commands among them, is loaded now.");
+      function startsNow() {
+        const { state } = programs.look(cwd);
+        return state === "ask" ? null : state === "no";
       }
 
       /** Ends the running process between two turns, so that the next message starts one on the settings as they are now. */
@@ -1008,7 +1032,10 @@ export function createAdapter({ query, sessions, env = process.env, connections 
         c.replaced = true;
         push(mapper.lost());
         const left = claudeAi.ended() ? WORDS.ended : "";
-        if (changed) push([mapper.event("notice", { message: `Your Claude Code settings changed. Claude Code starts again on them for this session.${left && ` ${left}`}` })]);
+        const starts = startsNow();
+        const why = starts === null || starts === (connected.starts === "no") ? "Your Claude Code settings changed. Claude Code starts again on them for this session." : `Claude Code starts again for this session. ${startsWords(starts)}`;
+        saidStarts = starts;
+        if (changed) push([mapper.event("notice", { message: `${why}${left && ` ${left}`}` })]);
         else if (left) push([mapper.event("notice", { message: left })]);
         c.input.end();
         try { c.q.close(); } catch { /* it has gone already */ }
@@ -1026,7 +1053,15 @@ export function createAdapter({ query, sessions, env = process.env, connections 
           if (closed) return null;
           // The person's settings may have changed since the session was opened, or since its last process ended: what is pinned above them, and
           // whether the session may run at all, is worked out again for each process.
-          connected = connectTo(connected.connection, cwd);
+          const without = connected.starts === "no";
+          try {
+            connected = connectTo(connected.connection, cwd);
+          } catch (e) {
+            throw e?.code === "programs" ? new ConnectionRefused(LATER_WORDS, "programs") : e;
+          }
+          const now = connected.starts === "no";
+          if (now !== without && saidStarts !== now) push([mapper.event("notice", { message: startsWords(now) })]); // the last process had ended by itself
+          saidStarts = null;
           const words = await mayNotLoad();
           if (words) throw new ConnectionRefused(words, "link");
           if (closed) return null;

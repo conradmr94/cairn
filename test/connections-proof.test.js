@@ -161,7 +161,10 @@ async function run(t, { add = null, shell = {}, mine = null, project = null, loc
   if (add) await connections.add({ ...add, use: true });
   const from = lab.hits.length;
   const events = [];
-  const session = createAdapter({ env, connections }).open({ cwd });
+  const adapter = createAdapter({ env, connections });
+  const { state, mark } = adapter.programs.look(cwd);
+  if (state === "ask") await adapter.programs.answer(cwd, { start: true, seen: mark }); // what is shown here holds where the person let the project's programs start
+  const session = adapter.open({ cwd });
   t.after(() => session.close());
   const reading = (async () => {
     for await (const e of session.events) events.push(e);

@@ -497,5 +497,11 @@ export function createFresh(document, actions) {
     get isOpen() {
       return !node.hidden;
     },
+    focus: () => text.focus(),
+    /** The first message, as far as it is written: over a reload it is put back, and stands there when the window is opened again. */
+    written: () => text.value,
+    restore(first) {
+      if (typeof first === "string" && !text.value) text.value = first;
+    },
   };
 }

@@ -79,6 +79,25 @@ test("arriving in a past session: Only read the conversation starts nothing, and
   assert.deepEqual(b.posts.map((p) => p.body?.resume), [PAST_GAMMA], "resumed, once, because you asked");
 });
 
+test("Begin on a past session that is asked about first: the line for next time goes only once it has begun", async (t) => {
+  const past = { search: `?p=${PAST_GAMMA}`, past: [pastRow(PAST_GAMMA, "/work/alpha", "the weekly view", 20)], states: { [PAST_GAMMA]: { ...ended(20), id: PAST_GAMMA } } };
+  const w = await mindful(t, { ...past, lines: structuredClone(NEXT) });
+  let asks = true;
+  w.answers.post = (u) => (u !== "/api/sessions" ? undefined : asks ? { status: 409, body: { error: "It brings programs.", programs: { cwd: "/work/alpha", state: "ask", list: [{ from: ".mcp.json", runs: "MCP server a: b" }], more: 0, mark: "m" } } } : { id: "LA" });
+  await w.clock(500);
+  const cleared = () => w.puts.filter((p) => p.next === null).length;
+  button(w, "Begin").click();
+  await w.clock(100);
+  assert.equal(kind(w), "programs");
+  await w.press("Escape");
+  await w.clock(1500);
+  assert.deepEqual([kind(w), cleared()], [null, 0], "not now: nothing began, and the line stands");
+  asks = false;
+  w.$("resume").click();
+  await w.clock(1500);
+  assert.equal(w.changes().length, 2);
+});
+
 /** A session at work, with a sentence to say. */
 const working = (extra = {}) => stateOf("LA", "/work/alpha", {
   phase: "working", turnStartedAt: iso(T0 - 6 * MIN), items: [{ ...item("i1", "prompt", "bring in the paper scans"), ts: iso(T0 - 6 * MIN) }, { id: "s1", type: "step", agentId: null, tool: "Read", label: "Read scans/2024-02.pdf", ok: null, ts: iso(T0) }], ...extra,

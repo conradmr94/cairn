@@ -51,6 +51,7 @@ export function createControls(page) {
     tray.hidden = false;
     trayToggle.setAttribute("aria-expanded", "true");
     renderTray();
+    page.programs.opened();
     page.answer.place(); // in a narrow window a request that waits stands aside for it
     page.lightChanged();
     if (focusIn) trayHead.focus();

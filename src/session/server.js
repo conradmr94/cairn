@@ -38,6 +38,13 @@
 //                                       connection (none given: the one in use) and, if not, what to do first, in a sentence (ready.js). For
 //                                       the Claude login it asks Claude Code who is signed in (it can start a process): no prompt is sent, and
 //                                       nothing about the account is in the answer. Needs the token.
+//   GET  /api/programs?cwd=             { cwd, state, list: [{ from, runs }], more, mark }: what a project in that folder starts by itself (hooks, MCP
+//                                       servers, settings that run commands), and whether it may: "none" (there is nothing), "trusted" (Claude Code
+//                                       has the folder as trusted), "yes", "no" or "ask". `X-Undivided-Token` as a POST. Nothing is started.
+//   POST /api/programs                  { cwd, start, seen? } -> the same: a person's answer for that folder. To let them start, `seen` has to be
+//                                       the `mark` of the list that was shown; 409 with the list of now when it is another one.
+//   Each of the three POST /api/sessions that open a session, and a rewind, answers 409 { error, programs: the same } while the state is "ask":
+//   nothing was started or written. The page asks the person, and then sends it again.
 //   GET  /api/dirs?path=&hidden=        { path, parent, home, dirs, truncated }: the names of the folders inside `path` (absolute, or
 //                                       starting with ~; the home folder when not given), sorted, at most 500; hidden ones only with
 //                                       hidden=1. For choosing where a session starts. Names only. 400 for a path that is not absolute,
@@ -624,6 +631,15 @@ export async function startSessionServer({ adapter, connections = null, fake = f
     return fail(res, 502, "Undivided could not read the past sessions");
   }
 
+  /** What a folder would start by itself, as the page gets it (src/adapter/programs.js). */
+  const programsOf = (cwd, { state, list, more, mark }) => ({ cwd, state, list, more, mark });
+  /** Nobody has said whether the project's own programs may start: 409 with what they are, for the page to ask. False when it is something else. */
+  function programsAsked(res, e) {
+    if (e?.name !== "ProgramsAsked") return false;
+    json(res, 409, { error: e.message, programs: programsOf(e.cwd, e.look) });
+    return true;
+  }
+
   /** A session another process seems to hold: 409 in words, with what a client needs to ask the user. */
   function heldRefusal(res, e) {
     return json(res, 409, { error: e.message, heldElsewhere: true, ...(e.heldStatus ? { heldStatus: e.heldStatus } : {}), ...(e.needsConfirm ? { needsConfirm: true } : {}) });
@@ -654,12 +670,14 @@ export async function startSessionServer({ adapter, connections = null, fake = f
       return json(res, 200, { id: live.id, ...(runsOn && connections?.list().connections.length > 1 ? { connection: runsOn } : {}) });
     } catch (e) {
       if (e instanceof AlreadyLive || e instanceof TooManySessions || e instanceof NotSupported || e instanceof BadSessionId || e instanceof RunningElsewhere || e instanceof HeldElsewhere) return pastFailure(res, e);
+      if (programsAsked(res, e)) return;
       return fail(res, 400, e?.message ?? "could not resume the session");
     }
   }
 
   /** What a session act (rename, fork, rewind) refused or failed at, as a response; false when it is not one of those. */
   function actFailure(res, e) {
+    if (programsAsked(res, e)) return true;
     if (e instanceof BadTitle) return fail(res, 400, e.message), true;
     if (e instanceof NoSuchPrompt || e instanceof PastNotFound) return fail(res, 404, e.message), true;
     if (e instanceof BadSessionId) return fail(res, 400, e.message), true;
@@ -769,6 +787,19 @@ export async function startSessionServer({ adapter, connections = null, fake = f
       }
       return dropFile(res, cwd, body);
     }
+    if (url.pathname === "/api/programs") {
+      const body = await readJson(req, res, maxBodyBytes);
+      if (!adapter.programs) return fail(res, 501, "this adapter does not look at what a project starts");
+      const checked = await checkCwd(body.cwd);
+      if (checked.error) return fail(res, 400, checked.error);
+      try {
+        return json(res, 200, programsOf(checked.cwd, await adapter.programs.answer(checked.cwd, { start: body.start, seen: body.seen })));
+      } catch (e) {
+        if (programsAsked(res, e)) return;
+        if (e?.name === "ProgramsRefused") return fail(res, e.status, e.message);
+        throw e;
+      }
+    }
     const change = /^\/api\/connections(?:\/(use|remove))?$/.exec(url.pathname);
     if (change) return connectionPost(req, res, change[1] ?? "add");
     const sh = /^\/api\/sessions\/([^/]+)\/shell(?:\/([^/]+)\/stop)?$/.exec(url.pathname);
@@ -792,6 +823,7 @@ export async function startSessionServer({ adapter, connections = null, fake = f
         live = service.create({ cwd, mode, model, effort, ...(connection !== undefined ? { connection } : {}) });
       } catch (e) {
         if (e instanceof TooManySessions) return fail(res, 429, e.message);
+        if (programsAsked(res, e)) return;
         return fail(res, 400, e?.message ?? "could not start the session");
       }
       return json(res, 200, { id: live.id });
@@ -1193,6 +1225,13 @@ export async function startSessionServer({ adapter, connections = null, fake = f
         if (e instanceof LinesRefused) return fail(res, e.status, e.message);
         throw e;
       }
+    }
+    if (url.pathname === "/api/programs") {
+      // Commands out of a project's files: not for a page that has no token. Nothing is read before this, and nothing is started.
+      if (!tokenOk(req.headers["x-undivided-token"])) return fail(res, 403, "a valid X-Undivided-Token is required");
+      const checked = await checkCwd(url.searchParams.get("cwd"));
+      if (checked.error) return fail(res, 400, checked.error);
+      return json(res, 200, adapter.programs ? programsOf(checked.cwd, adapter.programs.look(checked.cwd)) : { cwd: checked.cwd, state: "none", list: [], more: 0, mark: "" });
     }
     if (url.pathname === "/api/ready") {
       // It can start a Claude Code process: not for a page that has no token.
